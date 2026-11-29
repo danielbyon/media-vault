@@ -72,5 +72,6 @@ CollectionProjection(
       UUID(00000000-0000-0000-0000-000000000030)
     ])
   ),
-  revision: 1
+  revision: 1,
+  recoveryFiltered: true
 )
