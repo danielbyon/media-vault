@@ -544,17 +544,21 @@ public struct MediaLibraryFeature {
         if mediaLibrary.collections.currentSession() == session {
             switch read {
             case let .ready(projection):
-                return handleLibrarySnapshotLoaded(
+                let effect = handleLibrarySnapshotLoaded(
                     .success(projection.library),
                     generation: mediaLibrary.currentResourceLoadGeneration,
                     state: &state,
                 )
+                reconcileVisibleImportFeedback(in: projection.library, state: &state)
+                return effect
             case let .libraryOnly(library, _):
-                return handleLibrarySnapshotLoaded(
+                let effect = handleLibrarySnapshotLoaded(
                     .success(library),
                     generation: mediaLibrary.currentResourceLoadGeneration,
                     state: &state,
                 )
+                reconcileVisibleImportFeedback(in: library, state: &state)
+                return effect
             case .loading:
                 state.clearProjection(forRefresh: true)
                 state.isLoading = true
@@ -719,6 +723,25 @@ public struct MediaLibraryFeature {
                 state.recoveredIngestionIDs.insert(ingestionID)
             }
         }
+    }
+
+    /// Clears feedback for an import whose asset appears in a successful Library snapshot.
+    private func reconcileVisibleImportFeedback(
+        in snapshot: MediaLibrarySnapshot,
+        state: inout State,
+    ) {
+        guard let feedback = state.importFeedback,
+              let ingestionID = feedback.ingestionID,
+              feedback.error != .assetLimitReached,
+              snapshot.assets.contains(where: { $0.id == ingestionID })
+        else {
+            return
+        }
+
+        if state.error == feedback.error {
+            state.error = nil
+        }
+        state.importFeedback = nil
     }
 
     private func handleAcceptedImportFailure(

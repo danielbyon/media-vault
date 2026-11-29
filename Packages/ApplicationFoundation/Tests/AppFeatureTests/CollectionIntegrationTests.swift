@@ -384,6 +384,129 @@ struct CollectionIntegrationTests {
         await lock(store)
     }
 
+    @Test(
+        "A replacement read reconciles feedback after compacted timestamp recovery",
+        arguments: [false, true],
+    )
+    func replacementReadReconcilesCompactedTimestampRecovery(replacementReadFails: Bool) async throws {
+        let importedAt = Date(timeIntervalSinceReferenceDate: 817_987_654.0000001)
+        let fixture = try CollectionDatabaseFixture { database, resourceRoot in
+            try .forCollectionsTesting(
+                database: database,
+                resourceRoot: resourceRoot,
+                now: { importedAt },
+            )
+        }
+        let pause = DeliveryPause()
+        defer { pause.release() }
+        let capturedProjection = LockIsolated<CollectionProjection?>(nil)
+        let holdNextRead = LockIsolated(false)
+        let failNextReadAfterLoad = LockIsolated(false)
+        let withholdChanges = LockIsolated(false)
+        var client = fixture.client
+        let load = client.collections.load
+        let changes = client.collections.changes
+        client.collections.load = { session in
+            let projection = try await load(session)
+            if holdNextRead.withValue({ hold in
+                defer { hold = false }
+                return hold
+            }) {
+                capturedProjection.setValue(projection)
+                try await pause.hold()
+            }
+            if failNextReadAfterLoad.withValue({ fail in
+                defer { fail = false }
+                return fail
+            }) {
+                throw DeliveryPause.Failure.timedOut
+            }
+            return projection
+        }
+        client.collections.changes = { session in
+            let upstream = changes(session)
+            return AsyncStream { continuation in
+                let task = Task {
+                    var iterator = upstream.makeAsyncIterator()
+                    while let revision = await iterator.next() {
+                        if !withholdChanges.value {
+                            continuation.yield(revision)
+                        }
+                    }
+                    continuation.finish()
+                }
+                continuation.onTermination = { _ in task.cancel() }
+            }
+        }
+        let store = await authenticatedStore(client)
+        withholdChanges.setValue(true)
+
+        let file = FileManager.default
+            .temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".png")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let bytes = try #require(Data(base64Encoded:
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        try bytes.write(to: file)
+
+        await store.send(.shell(.library(.fileSelected(file)))).finish(timeout: .seconds(10))
+        await store.receive(\.shell.library.acceptedImportFailed, timeout: .seconds(10))
+        #expect(store.state.shell.library.error == .importFailed)
+
+        let session = try #require(store.state.shell.collections.session)
+        holdNextRead.setValue(true)
+        let supersededReadTask = await store.send(.shell(.collections(.retry(session: session))))
+        let supersededReadID = store.state.shell.collections.readID
+        try await pause.waitForDelivery()
+
+        let recovered = try #require(capturedProjection.value)
+        #expect(recovered.library.assets.count == 1)
+        #expect(recovered.library.assets[0].importedAt == Date(timeIntervalSinceReferenceDate: 817_987_654))
+        let journalRowCount = try await fixture.readPersisted { database in
+            try Int.fetchOne(database, sql: "SELECT COUNT(*) FROM media_ingestion_journal") ?? -1
+        }
+        #expect(journalRowCount == 0)
+
+        if replacementReadFails {
+            failNextReadAfterLoad.setValue(true)
+        }
+        let replacementReadTask = await store.send(.shell(.collections(.retry(session: session))))
+        await receiveRead(store)
+        let replacementReadID = store.state.shell.collections.readID
+        #expect(replacementReadID > supersededReadID)
+
+        if replacementReadFails {
+            #expect(store.state.shell.collections.failed)
+            #expect(store.state.shell.collections.projection == nil)
+            #expect(store.state.shell.library.error == .importFailed)
+
+            // A result from the canceled recovery read must not replace the failed replacement read.
+            await store.send(.shell(.collections(.loaded(
+                session,
+                readID: supersededReadID,
+                .success(recovered),
+            ))))
+            #expect(store.state.shell.collections.failed)
+            #expect(store.state.shell.collections.projection == nil)
+            #expect(store.state.shell.library.error == .importFailed)
+
+            let retryTask = await store.send(.shell(.collections(.retry(session: session))))
+            await receiveRead(store)
+            await retryTask.finish(timeout: .seconds(10))
+        }
+
+        let visible = try #require(store.state.shell.collections.projection)
+        #expect(visible.library.assets == recovered.library.assets)
+        #expect(store.state.shell.library.assets == recovered.library.assets)
+        #expect(store.state.shell.library.error == nil)
+
+        pause.release()
+        await supersededReadTask.finish(timeout: .seconds(10))
+        await replacementReadTask.finish(timeout: .seconds(10))
+        await store.skipReceivedActions(strict: false)
+        await lock(store)
+    }
+
     @Test("A stale accepted-import callback cannot replace current feedback after Lock and reauthentication")
     func staleAcceptedImportFailureAfterReauthentication() async throws {
         let fixture = try CollectionDatabaseFixture { try .forCollectionsTesting(database: $0, resourceRoot: $1) }
