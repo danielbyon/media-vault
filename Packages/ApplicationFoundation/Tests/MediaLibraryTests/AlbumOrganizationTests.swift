@@ -121,9 +121,10 @@ struct AlbumOrganizationTests {
         do {
             _ = try await fixture.snapshot()
             Issue.record("A fallback Library read enabled collection controls")
-        } catch let CollectionProjectionFailure.organizationUnavailable(library, revision) {
+        } catch let CollectionProjectionFailure.organizationUnavailable(library, revision, recoveryFiltered) {
             #expect(library.assets == [asset])
             #expect(revision == ready.revision)
+            #expect(!recoveryFiltered)
         }
         await #expect(throws: MediaLibraryStoreError.unavailable) {
             try await fixture.edit(.setFavorite(assetID: asset.id, value: true))

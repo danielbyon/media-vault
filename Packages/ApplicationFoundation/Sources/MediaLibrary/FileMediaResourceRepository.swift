@@ -672,7 +672,7 @@ public actor MediaLibraryImporter {
 
     /// A journal query failure still permits ordinary Library browsing. Organization needs a complete read.
     func loadLibrarySnapshotWhileGated(authorize: @Sendable () throws -> Void = {}) async throws
-        -> (library: MediaLibrarySnapshot, journalAvailable: Bool) {
+        -> (library: MediaLibrarySnapshot, journalAvailable: Bool, recoveryFiltered: Bool) {
         try Task.checkCancellation()
         try authorize()
 
@@ -684,15 +684,16 @@ public actor MediaLibraryImporter {
         } catch {
             // Journal read failures do not invalidate already committed assets.
             try authorize()
-            return try await (MediaLibrarySnapshot(assets: store.loadAssets()), false)
+            return try await (MediaLibrarySnapshot(assets: store.loadAssets()), false, false)
         }
 
         guard !snapshot.hasUnidentifiedAssetRows else {
             // Unknown rows prevent recovery and admission, but do not hide valid committed assets.
+            // Keep this projection from reconciling feedback because recovery did not finish.
             return (MediaLibrarySnapshot(
                 assets: existingAssets.filter { !snapshot.unreadableAssetIDs.contains($0.id) },
                 pendingDuplicateDecisions: pendingDuplicateDecisions(in: snapshot.entries),
-            ), true)
+            ), true, false)
         }
 
         try authorize()
@@ -714,13 +715,14 @@ public actor MediaLibraryImporter {
                     recoveredIngestionIDs: recoveredIngestionIDs,
                 ),
                 false,
+                true,
             )
         }
         return (MediaLibrarySnapshot(
             assets: assets,
             pendingDuplicateDecisions: pendingDuplicateDecisions(in: latestSnapshot.entries),
             recoveredIngestionIDs: recoveredIngestionIDs,
-        ), true)
+        ), true, true)
     }
 
     private func pendingDuplicateDecisions(

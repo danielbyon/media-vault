@@ -19,6 +19,18 @@ import VaultFeature
 @Suite("Collection commands through the authenticated shell")
 @MainActor
 struct CollectionIntegrationTests {
+    enum RecoveryReplacement: Equatable, Sendable {
+        case recoveryFiltered
+        case rawJournalFailure
+        case unidentifiedJournalRow
+    }
+
+    enum LibraryOnlyRead: Equatable, Sendable {
+        case journalQueryFailure
+        case recoveryFilteredAlbumFailure
+        case unidentifiedRowAlbumFailure
+    }
+
     @Test("Empty, multi-selection and inline creation persist the submitted memberships together")
     func creationRoutesAndRollback() async throws {
         let fixture = try CollectionDatabaseFixture { try .forCollectionsTesting(database: $0, resourceRoot: $1) }
@@ -505,6 +517,227 @@ struct CollectionIntegrationTests {
         await replacementReadTask.finish(timeout: .seconds(10))
         await store.skipReceivedActions(strict: false)
         await lock(store)
+    }
+
+    @Test(
+        "A delayed accepted-import failure is reconciled only by recovery-filtered visibility",
+        arguments: [
+            RecoveryReplacement.recoveryFiltered,
+            .rawJournalFailure,
+            .unidentifiedJournalRow,
+        ],
+    )
+    func delayedAcceptedImportFailureAfterReplacementRead(replacement: RecoveryReplacement) async throws {
+        let importedAt = Date(timeIntervalSinceReferenceDate: 817_987_654.0000001)
+        let fixture = try CollectionDatabaseFixture { database, resourceRoot in
+            try .forCollectionsTesting(
+                database: database,
+                resourceRoot: resourceRoot,
+                now: { importedAt },
+            )
+        }
+        let pause = DeliveryPause()
+        defer { pause.release() }
+        let capturedProjection = LockIsolated<CollectionProjection?>(nil)
+        let holdNextRead = LockIsolated(false)
+        let withholdChanges = LockIsolated(false)
+        var client = fixture.client
+        let load = client.collections.load
+        let changes = client.collections.changes
+        client.collections.load = { session in
+            let projection = try await load(session)
+            if holdNextRead.withValue({ hold in
+                defer { hold = false }
+                return hold
+            }) {
+                capturedProjection.setValue(projection)
+                try await pause.hold()
+            }
+            return projection
+        }
+        client.collections.changes = { session in
+            let upstream = changes(session)
+            return AsyncStream { continuation in
+                let task = Task {
+                    var iterator = upstream.makeAsyncIterator()
+                    while let revision = await iterator.next() {
+                        if !withholdChanges.value {
+                            continuation.yield(revision)
+                        }
+                    }
+                    continuation.finish()
+                }
+                continuation.onTermination = { _ in task.cancel() }
+            }
+        }
+        let store = await authenticatedStore(client)
+        withholdChanges.setValue(true)
+
+        let file = FileManager.default
+            .temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".png")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let bytes = try #require(Data(base64Encoded:
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        try bytes.write(to: file)
+
+        let generation = client.currentResourceLoadGeneration
+        var importFailed = false
+        do {
+            _ = try await client.importFileOutcomeIfCurrent(file, generation: generation)
+        } catch {
+            importFailed = true
+        }
+        #expect(importFailed)
+        let journalIDs = try await fixture.readPersisted { database in
+            try String.fetchAll(database, sql: "SELECT id FROM media_ingestion_journal WHERE state = 'received'")
+        }
+        #expect(journalIDs.count == 1)
+        let ingestionID = try #require(journalIDs.first.flatMap(UUID.init(uuidString:)))
+
+        let session = try #require(store.state.shell.collections.session)
+        holdNextRead.setValue(true)
+        let supersededReadTask = await store.send(.shell(.collections(.retry(session: session))))
+        let supersededReadID = store.state.shell.collections.readID
+        try await pause.waitForDelivery()
+
+        let recovered = try #require(capturedProjection.value)
+        #expect(recovered.library.assets.map(\.id) == [ingestionID])
+        let compactedJournalRowCount = try await fixture.readPersisted { database in
+            try Int.fetchOne(database, sql: "SELECT COUNT(*) FROM media_ingestion_journal") ?? -1
+        }
+        #expect(compactedJournalRowCount == 0)
+
+        if replacement == .rawJournalFailure {
+            try await fixture.database.write { database in
+                try database.execute(sql: "ALTER TABLE media_ingestion_journal RENAME COLUMN id TO broken_id")
+            }
+            let journalIDColumnIsMissing = try await fixture.readPersisted { database in
+                try !database.columns(in: "media_ingestion_journal").contains { $0.name == "id" }
+            }
+            #expect(journalIDColumnIsMissing)
+        } else if replacement == .unidentifiedJournalRow {
+            try await insertUnidentifiedJournalRow(in: fixture)
+        }
+        let replacementReadTask = await store.send(.shell(.collections(.retry(session: session))))
+        if replacement == .rawJournalFailure {
+            await store.receive(\.shell.collections.organizationUnavailable, timeout: .seconds(10))
+            await store.skipReceivedActions(strict: false)
+            #expect(store.state.shell.collections.failed)
+            #expect(store.state.shell.library.assets == recovered.library.assets)
+        } else {
+            await receiveRead(store)
+        }
+        #expect(store.state.shell.collections.readID > supersededReadID)
+        if replacement != .rawJournalFailure {
+            #expect(store.state.shell.collections.projection?.library.assets == recovered.library.assets)
+        }
+        if replacement == .unidentifiedJournalRow {
+            #expect(store.state.shell.collections.projection?.recoveryFiltered == false)
+        }
+
+        await store.send(.shell(.library(.acceptedImportFailed(
+            generation: generation,
+            ingestionID: ingestionID,
+            error: .persistenceFailed,
+        ))))
+        .finish()
+
+        #expect(store.state.shell.library.assets == recovered.library.assets)
+        #expect(store.state.shell.library.error == (replacement == .recoveryFiltered ? nil : .importFailed))
+
+        pause.release()
+        await supersededReadTask.finish(timeout: .seconds(10))
+        await replacementReadTask.finish(timeout: .seconds(10))
+        await store.skipReceivedActions(strict: false)
+        await lock(store)
+    }
+
+    @Test(
+        "Library-only visibility reconciles import feedback only after journal validation",
+        arguments: [
+            LibraryOnlyRead.journalQueryFailure,
+            .recoveryFilteredAlbumFailure,
+            .unidentifiedRowAlbumFailure,
+        ],
+    )
+    func libraryOnlyReadRequiresRecoveryFilteringBeforeReconciliation(read: LibraryOnlyRead) async throws {
+        let fixture = try CollectionDatabaseFixture { try .forCollectionsTesting(database: $0, resourceRoot: $1) }
+        let withholdChanges = LockIsolated(false)
+        var client = fixture.client
+        let changes = client.collections.changes
+        client.collections.changes = { session in
+            let upstream = changes(session)
+            return AsyncStream { continuation in
+                let task = Task {
+                    var iterator = upstream.makeAsyncIterator()
+                    while let revision = await iterator.next() {
+                        if !withholdChanges.value {
+                            continuation.yield(revision)
+                        }
+                    }
+                    continuation.finish()
+                }
+                continuation.onTermination = { _ in task.cancel() }
+            }
+        }
+        let store = await authenticatedStore(client)
+        withholdChanges.setValue(true)
+        let asset = try await fixture.importImage(.red)
+        let generation = client.currentResourceLoadGeneration
+        await store.send(.shell(.library(.acceptedImportFailed(
+            generation: generation,
+            ingestionID: asset.id,
+            error: .persistenceFailed,
+        ))))
+        .finish()
+        #expect(store.state.shell.library.error == .importFailed)
+
+        if read == .journalQueryFailure {
+            try await fixture.database.write { database in
+                try database.execute(sql: "ALTER TABLE media_ingestion_journal RENAME COLUMN id TO broken_id")
+            }
+        } else if read == .unidentifiedRowAlbumFailure {
+            try await insertUnidentifiedJournalRow(in: fixture)
+        }
+        if read != .journalQueryFailure {
+            try await fixture.database.write { database in
+                try database.execute(sql: "ALTER TABLE albums RENAME COLUMN name TO broken_name")
+            }
+        }
+
+        let session = try #require(store.state.shell.collections.session)
+        let readTask = await store.send(.shell(.collections(.retry(session: session))))
+        await store.receive(\.shell.collections.organizationUnavailable, timeout: .seconds(10))
+        await store.skipReceivedActions(strict: false)
+
+        #expect(store.state.shell.collections.failed)
+        #expect(store.state.shell.library.assets == [asset])
+        #expect(store.state.shell.library.error == (read == .recoveryFilteredAlbumFailure ? nil : .importFailed))
+
+        await readTask.finish(timeout: .seconds(10))
+        await lock(store)
+    }
+
+    private func insertUnidentifiedJournalRow(in fixture: CollectionDatabaseFixture) async throws {
+        try await fixture.database.write { database in
+            try database.execute(
+                sql: """
+                INSERT INTO media_ingestion_journal (
+                    id, resource_id, state, source_filename, imported_at,
+                    source_uti, byte_count, sha256, captured_at
+                ) VALUES (?, ?, 'received', 'unidentified.png', 1725000000, NULL, NULL, NULL, NULL)
+                """,
+                arguments: ["not-an-asset-uuid", UUID().uuidString],
+            )
+        }
+        let unidentifiedRowCount = try await fixture.readPersisted { database in
+            try Int.fetchOne(
+                database,
+                sql: "SELECT COUNT(*) FROM media_ingestion_journal WHERE id = 'not-an-asset-uuid'",
+            ) ?? 0
+        }
+        #expect(unidentifiedRowCount == 1)
     }
 
     @Test("A stale accepted-import callback cannot replace current feedback after Lock and reauthentication")

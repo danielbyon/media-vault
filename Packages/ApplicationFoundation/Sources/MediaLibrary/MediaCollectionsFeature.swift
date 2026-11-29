@@ -20,8 +20,8 @@ public struct MediaCollectionsFeature {
         case loading
         /// Both reads succeeded for the current session and revision.
         case ready(CollectionProjection)
-        /// Recovery succeeded, so Library can display its snapshot while album controls are unavailable.
-        case libraryOnly(MediaLibrarySnapshot, revision: UInt64)
+        /// Library assets remain visible while album controls are unavailable.
+        case libraryOnly(MediaLibrarySnapshot, revision: UInt64, recoveryFiltered: Bool)
         /// Recovery could not establish which assets are visible.
         case failed
     }
@@ -123,8 +123,14 @@ public struct MediaCollectionsFeature {
         case retry(session: CollectionSession)
         /// Delivers a recovered projection or a Library read failure.
         case loaded(CollectionSession, readID: UInt64, Result<CollectionProjection, MediaLibraryStoreError>)
-        /// Delivers the recovered Library snapshot when its album read failed.
-        case organizationUnavailable(CollectionSession, readID: UInt64, library: MediaLibrarySnapshot, revision: UInt64)
+        /// Delivers the Library snapshot and whether journal processing filtered its assets.
+        case organizationUnavailable(
+            CollectionSession,
+            readID: UInt64,
+            library: MediaLibrarySnapshot,
+            revision: UInt64,
+            recoveryFiltered: Bool,
+        )
         /// The view captures all three values when presenting the control or picker.
         case submit(CollectionCommand, session: CollectionSession, revision: UInt64, readID: UInt64)
         /// Reports the outcome of one accepted edit.
@@ -136,7 +142,7 @@ public struct MediaCollectionsFeature {
                  let .observationEnded(session),
                  let .retry(session),
                  let .loaded(session, _, _),
-                 let .organizationUnavailable(session, _, _, _),
+                 let .organizationUnavailable(session, _, _, _, _),
                  let .submit(_, session, _, _),
                  let .editCompleted(session, _, _):
                 session
@@ -199,9 +205,9 @@ public struct MediaCollectionsFeature {
                         state: &state,
                     )
                 }
-            case let .organizationUnavailable(_, readID, library, revision):
+            case let .organizationUnavailable(_, readID, library, revision, recoveryFiltered):
                 return finish(
-                    .libraryOnly(library, revision: revision),
+                    .libraryOnly(library, revision: revision, recoveryFiltered: recoveryFiltered),
                     revision: revision,
                     readID: readID,
                     session: session,
@@ -281,8 +287,14 @@ public struct MediaCollectionsFeature {
             do {
                 let projection = try await client.load(session)
                 await send(.loaded(session, readID: readID, .success(projection)))
-            } catch let CollectionProjectionFailure.organizationUnavailable(library, revision) {
-                await send(.organizationUnavailable(session, readID: readID, library: library, revision: revision))
+            } catch let CollectionProjectionFailure.organizationUnavailable(library, revision, recoveryFiltered) {
+                await send(.organizationUnavailable(
+                    session,
+                    readID: readID,
+                    library: library,
+                    revision: revision,
+                    recoveryFiltered: recoveryFiltered,
+                ))
             } catch {
                 await send(.loaded(session, readID: readID, .failure(.unavailable)))
             }

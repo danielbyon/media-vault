@@ -19,27 +19,39 @@ public struct CollectionSession: Hashable, Sendable {
     }
 }
 
-/// The recovery-filtered Library and its organization metadata at one point in the store's execution order.
+/// Library assets and organization metadata read at one point in the store's execution order.
 public struct CollectionProjection: Equatable, Sendable {
-    /// The canonical assets admitted by ingestion recovery.
+    /// The canonical assets shown in the Library projection.
     public let library: MediaLibrarySnapshot
     /// Album and Favorite metadata filtered to those assets.
     public let contents: AlbumContents
     /// The last durable operation covered by this read.
     public let revision: UInt64
+    /// Whether journal recovery filtered the Library assets for this read.
+    public let recoveryFiltered: Bool
 
-    /// Combines a recovered Library and organization read made under the same store gate.
-    public init(library: MediaLibrarySnapshot, contents: AlbumContents, revision: UInt64) {
+    /// Combines the Library and organization reads made under the same store gate.
+    public init(
+        library: MediaLibrarySnapshot,
+        contents: AlbumContents,
+        revision: UInt64,
+        recoveryFiltered: Bool = true,
+    ) {
         self.library = library
         self.contents = contents
         self.revision = revision
+        self.recoveryFiltered = recoveryFiltered
     }
 }
 
-/// An organization read failed after ingestion had already established which assets may be shown.
+/// Collection controls are unavailable, but the Library snapshot can still be displayed.
 public enum CollectionProjectionFailure: Error, Equatable, Sendable {
-    /// Library can display these assets while collection controls wait for a successful retry.
-    case organizationUnavailable(library: MediaLibrarySnapshot, revision: UInt64)
+    /// Whether journal recovery filtered the Library assets returned with this failure.
+    case organizationUnavailable(
+        library: MediaLibrarySnapshot,
+        revision: UInt64,
+        recoveryFiltered: Bool,
+    )
 }
 
 /// A user edit to committed media. Creation and batch membership changes are atomic.

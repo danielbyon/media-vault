@@ -24,12 +24,15 @@ extension MediaLibraryImporter {
                 try access.require(session)
                 return try await store.withDurableOperation(notifyingCollections: false) {
                     let authorize: @Sendable () throws -> Void = { try access.require(session) }
-                    let (library, journalAvailable) = try await self.loadLibrarySnapshotWhileGated(authorize: authorize)
+                    let (library, journalAvailable, recoveryFiltered) = try await self.loadLibrarySnapshotWhileGated(
+                        authorize: authorize,
+                    )
                     try authorize()
                     guard journalAvailable else {
                         throw CollectionProjectionFailure.organizationUnavailable(
                             library: library,
                             revision: access.revision,
+                            recoveryFiltered: recoveryFiltered,
                         )
                     }
 
@@ -46,10 +49,16 @@ extension MediaLibraryImporter {
                         throw CollectionProjectionFailure.organizationUnavailable(
                             library: library,
                             revision: access.revision,
+                            recoveryFiltered: recoveryFiltered,
                         )
                     }
                     try authorize()
-                    return CollectionProjection(library: library, contents: contents, revision: access.revision)
+                    return CollectionProjection(
+                        library: library,
+                        contents: contents,
+                        revision: access.revision,
+                        recoveryFiltered: recoveryFiltered,
+                    )
                 }
             },
             apply: { command, session, revision in
@@ -63,7 +72,9 @@ extension MediaLibraryImporter {
 
                     // Recovery can advance durable work even if the subsequent edit fails.
                     defer { access.didChange() }
-                    let (library, journalAvailable) = try await self.loadLibrarySnapshotWhileGated(authorize: authorize)
+                    let (library, journalAvailable, _) = try await self.loadLibrarySnapshotWhileGated(
+                        authorize: authorize,
+                    )
                     try authorize()
                     guard journalAvailable else {
                         throw MediaLibraryStoreError.unavailable

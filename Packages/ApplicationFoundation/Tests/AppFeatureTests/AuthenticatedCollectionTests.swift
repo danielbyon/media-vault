@@ -62,12 +62,17 @@ struct AuthenticatedCollectionTests {
         let library = MediaLibrarySnapshot(assets: [second])
         await store.send(.shell(.collections(.retry(session: nextSession))))
         let partialRead = try #require(await reads.next())
-        partialRead.resume(throwing: CollectionProjectionFailure.organizationUnavailable(library: library, revision: 0))
+        partialRead.resume(throwing: CollectionProjectionFailure.organizationUnavailable(
+            library: library,
+            revision: 0,
+            recoveryFiltered: true,
+        ))
         await store.receive(.shell(.collections(.organizationUnavailable(
             nextSession,
             readID: 2,
             library: library,
             revision: 0,
+            recoveryFiltered: true,
         ))))
         #expect(store.state.shell.library.assets == [second])
         #expect(store.state.shell.collections.failed)
@@ -143,6 +148,7 @@ struct AuthenticatedCollectionTests {
             readID: 2,
             library: old.library,
             revision: 1,
+            recoveryFiltered: true,
         ))))
         await store.send(.shell(.library(.librarySnapshotLoadCompleted(generation: 0, result: .success(old.library)))))
         await store.send(.shell(.library(.importOutcomeCompleted(
