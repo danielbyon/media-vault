@@ -365,7 +365,7 @@ struct MediaLibraryFeatureTests {
             generation: 0,
             result: .success(snapshot),
         )) {
-            $0.error = nil
+            $0.error = .importFailed
             $0.isDuplicatePromptPresented = true
         }
 

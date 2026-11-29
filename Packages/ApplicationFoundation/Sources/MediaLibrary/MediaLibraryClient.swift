@@ -198,7 +198,7 @@ public struct MediaLibraryClient: Sendable {
     public func importFileIfCurrent(_ url: URL, generation: UInt64) async throws -> MediaAsset {
         switch try await importFileOutcomeIfCurrent(url, generation: generation) {
         case let .imported(asset):
-            return asset
+            asset
         case .duplicatePending:
             throw MediaImportError.duplicateDecisionRequired
         }
@@ -308,11 +308,17 @@ extension MediaLibraryClient: DependencyKey {
         }
     }
 
-    /// Builds the same client used by the app with a temporary database, local source files and observable commit boundaries.
+    /// Creates the app client with a temporary database and hooks for writer tests.
+    ///
+    /// - Parameter now: Supplies import timestamps for deterministic ingestion tests.
     @_spi(Testing)
     public static func forCollectionsTesting(
         database: any DatabaseWriter,
         resourceRoot: URL,
+        now: @escaping @Sendable () -> Date = { Date(timeIntervalSince1970: 1_725_000_000) },
+        beforeWriterSubmission: @escaping @Sendable () async -> Void = {},
+        afterWriterSubmission: @escaping @Sendable () -> Void = {},
+        afterCancellationRequested: @escaping @Sendable () -> Void = {},
         beforeAuthorization: @escaping @Sendable () -> Void = {},
         afterAuthorization: @escaping @Sendable () -> Void = {},
         afterTransaction: @escaping @Sendable () -> Void = {},
@@ -323,8 +329,11 @@ extension MediaLibraryClient: DependencyKey {
             resourceRoot: resourceRoot,
             source: .localFile,
             entitlement: .testValue,
-            now: { Date(timeIntervalSince1970: 1_725_000_000) },
+            now: now,
             hooks: .init(
+                beforeWriterSubmission: beforeWriterSubmission,
+                afterWriterSubmission: afterWriterSubmission,
+                afterCancellationRequested: afterCancellationRequested,
                 beforeAuthorization: beforeAuthorization,
                 afterAuthorization: afterAuthorization,
                 afterTransaction: afterTransaction,

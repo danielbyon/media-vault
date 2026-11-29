@@ -9,8 +9,11 @@ import Foundation
 import GRDB
 import Synchronization
 
-/// Checkpoints for deterministic tests of the SQLite writer. The live writer uses empty callbacks.
+/// Lets tests pause the SQLite writer at queue and commit boundaries.
 struct AlbumTransactionHooks: Sendable {
+    var beforeWriterSubmission: @Sendable () async -> Void = {}
+    var afterWriterSubmission: @Sendable () -> Void = {}
+    var afterCancellationRequested: @Sendable () -> Void = {}
     var beforeAuthorization: @Sendable () -> Void = {}
     var afterAuthorization: @Sendable () -> Void = {}
     var afterTransaction: @Sendable () -> Void = {}
@@ -53,6 +56,7 @@ struct AlbumWriter: Sendable {
     func execute(_ command: CollectionCommand, session: CollectionSession) async throws {
         let cancelled = Mutex(false)
         try await withTaskCancellationHandler {
+            await hooks.beforeWriterSubmission()
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 database.asyncWriteWithoutTransaction { db in
                     let result = Result {
@@ -66,9 +70,11 @@ struct AlbumWriter: Sendable {
                     hooks.afterTransaction()
                     continuation.resume(with: result)
                 }
+                hooks.afterWriterSubmission()
             }
         } onCancel: {
             cancelled.withLock { $0 = true }
+            hooks.afterCancellationRequested()
         }
     }
 

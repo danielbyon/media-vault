@@ -6,6 +6,7 @@
 //
 
 import ConcurrencyExtras
+import Dispatch
 import Foundation
 import GRDB
 @_spi(Testing) import MediaLibrary
@@ -24,6 +25,105 @@ struct CollectionTransactionOutcomeTests {
         case automaticRollback
         case independentVeto
         case cancelledBeforeExecution
+    }
+
+    @Test
+    @MainActor
+    func `cancellation after writer submission skips queued edit and releases gate`() async throws {
+        let writerReady = DispatchSemaphore(value: 0)
+        let writerSubmitted = DispatchSemaphore(value: 0)
+        let cancellationRecorded = DispatchSemaphore(value: 0)
+        let blockerEntered = DispatchSemaphore(value: 0)
+        let releaseBlocker = DispatchSemaphore(value: 0)
+        let submissionGate = AsyncStream<Void>.makeStream()
+        let pauseFirstSubmission = LockIsolated(true)
+        let writerCallbackCompletions = LockIsolated(0)
+        let observerInstallations = LockIsolated(0)
+        let authorizations = LockIsolated(0)
+        let terminations = LockIsolated(0)
+        let fixture = try CollectionDatabaseFixture { database, root in
+            try .forCollectionsTesting(
+                database: database,
+                resourceRoot: root,
+                beforeWriterSubmission: {
+                    let shouldPause = pauseFirstSubmission.withValue { pause in
+                        defer { pause = false }
+                        return pause
+                    }
+                    guard shouldPause else {
+                        return
+                    }
+
+                    writerReady.signal()
+                    for await _ in submissionGate.stream {
+                        break
+                    }
+                },
+                afterWriterSubmission: { writerSubmitted.signal() },
+                afterCancellationRequested: { cancellationRecorded.signal() },
+                beforeAuthorization: { authorizations.withValue { $0 += 1 } },
+                afterTransaction: { writerCallbackCompletions.withValue { $0 += 1 } },
+                afterObserverInstalled: { _ in observerInstallations.withValue { $0 += 1 } },
+            )
+        }
+        let collections = fixture.client.collections
+        let session = collections.beginSession()
+        let asset = try await fixture.importImage(.red)
+        let ready = try await collections.load(session)
+        let albumID = UUID()
+        let attempt = Task.detached {
+            defer { terminations.withValue { $0 += 1 } }
+            try await collections.apply(
+                .create(id: albumID, name: "Cancelled edit", assetIDs: [asset.id], date: .distantPast),
+                session,
+                ready.revision,
+            )
+        }
+        try await waitForSignal(writerReady, description: "pre-submission hook")
+
+        fixture.database.asyncWriteWithoutTransaction { _ in
+            blockerEntered.signal()
+            releaseBlocker.wait()
+        }
+        defer { releaseBlocker.signal() }
+        try await waitForSignal(blockerEntered, description: "database queue blocker")
+        submissionGate.continuation.yield(())
+        try await waitForSignal(writerSubmitted, description: "writer submission")
+
+        attempt.cancel()
+        try await waitForSignal(cancellationRecorded, description: "cancellation handler")
+        releaseBlocker.signal()
+
+        do {
+            try await attempt.value
+            Issue.record("The queued album edit completed after cancellation")
+        } catch is CancellationError {}
+
+        #expect(terminations.value == 1)
+        #expect(writerCallbackCompletions.value == 1)
+        #expect(observerInstallations.value == 0)
+        #expect(authorizations.value == 0)
+
+        let persistedOrganizationRows = try await fixture.readPersisted { db in
+            let albums = try Int.fetchOne(
+                db,
+                sql: "SELECT COUNT(*) FROM albums WHERE id = ?",
+                arguments: [albumID.uuidString],
+            ) ?? 0
+            let memberships = try Int.fetchOne(
+                db,
+                sql: "SELECT COUNT(*) FROM album_memberships WHERE album_id = ?",
+                arguments: [albumID.uuidString],
+            ) ?? 0
+            return albums + memberships
+        }
+        #expect(persistedOrganizationRows == 0)
+
+        collections.endSession()
+        try await fixture.verifyWriterReuse(
+            session: collections.beginSession(),
+            authorizationCount: { authorizations.value },
+        )
     }
 
     @Test(arguments: Outcome.allCases)
@@ -184,4 +284,13 @@ private final class IndependentCommitVeto: TransactionObserver, Sendable {
 
     func databaseDidRollback(_: Database) {}
     func databaseDidCommit(_: Database) {}
+}
+
+private func waitForSignal(_ semaphore: DispatchSemaphore, description: String) async throws {
+    let signaled: Bool = await withCheckedContinuation { continuation in
+        DispatchQueue.global().async {
+            continuation.resume(returning: semaphore.wait(timeout: .now() + .seconds(10)) == .success)
+        }
+    }
+    try #require(signaled, "Timed out waiting for \(description)")
 }

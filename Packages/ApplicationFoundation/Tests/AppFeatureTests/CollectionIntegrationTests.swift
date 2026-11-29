@@ -213,6 +213,241 @@ struct CollectionIntegrationTests {
         await lock(store)
     }
 
+    @Test("Coordinated recovery clears feedback from its recovered timestamped import", arguments: [false, true])
+    func timestampRoundTripRecoveryClearsImportFeedback(importCompletesFirst: Bool) async throws {
+        let importedAt = Date(timeIntervalSinceReferenceDate: 817_987_654.0000001)
+        let fixture = try CollectionDatabaseFixture { database, resourceRoot in
+            try .forCollectionsTesting(
+                database: database,
+                resourceRoot: resourceRoot,
+                now: { importedAt },
+            )
+        }
+        let pause = DeliveryPause()
+        defer { pause.release() }
+        let capturedProjection = LockIsolated<CollectionProjection?>(nil)
+        let holdNextRead = LockIsolated(false)
+        let withholdChanges = LockIsolated(false)
+        var client = fixture.client
+        let load = client.collections.load
+        let changes = client.collections.changes
+        client.collections.load = { session in
+            let projection = try await load(session)
+            if holdNextRead.withValue({ hold in
+                defer { hold = false }
+                return hold
+            }) {
+                capturedProjection.setValue(projection)
+                try await pause.hold()
+            }
+            return projection
+        }
+        client.collections.changes = { session in
+            let upstream = changes(session)
+            return AsyncStream { continuation in
+                let task = Task {
+                    var iterator = upstream.makeAsyncIterator()
+                    while let revision = await iterator.next() {
+                        if !withholdChanges.value {
+                            continuation.yield(revision)
+                        }
+                    }
+                    continuation.finish()
+                }
+                continuation.onTermination = { _ in task.cancel() }
+            }
+        }
+        let store = await authenticatedStore(client)
+        if !importCompletesFirst {
+            holdNextRead.setValue(true)
+        } else {
+            withholdChanges.setValue(true)
+        }
+
+        let file = FileManager.default
+            .temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".png")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let bytes = try #require(Data(base64Encoded:
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        try bytes.write(to: file)
+
+        await store.send(.shell(.library(.fileSelected(file)))).finish(timeout: .seconds(10))
+        let recovered: CollectionProjection
+        if importCompletesFirst {
+            await store.receive(\.shell.library.acceptedImportFailed, timeout: .seconds(10))
+            #expect(store.state.shell.library.error == .importFailed)
+            withholdChanges.setValue(false)
+            let session = try #require(store.state.shell.collections.session)
+            await store.send(.shell(.collections(.retry(session: session)))).finish(timeout: .seconds(10))
+            await receiveRead(store)
+            recovered = try #require(store.state.shell.collections.projection)
+        } else {
+            try await pause.waitForDelivery()
+            #expect(store.state.shell.library.error == nil)
+            recovered = try #require(capturedProjection.value)
+            pause.release()
+            await receiveRead(store)
+        }
+        #expect(recovered.library.assets.count == 1)
+        #expect(recovered.library.assets[0].importedAt == Date(timeIntervalSinceReferenceDate: 817_987_654))
+
+        #expect(store.state.shell.library.error == nil)
+        #expect(store.state.shell.library.assets == recovered.library.assets)
+        await lock(store)
+    }
+
+    @Test("A blocked timestamped recovery keeps its import feedback until the journal item commits")
+    func blockedTimestampRecoveryKeepsImportFeedback() async throws {
+        let importedAt = Date(timeIntervalSinceReferenceDate: 817_987_654.0000001)
+        let resourceRoot = LockIsolated<URL?>(nil)
+        let fixture = try CollectionDatabaseFixture { database, root in
+            resourceRoot.setValue(root)
+            return try .forCollectionsTesting(
+                database: database,
+                resourceRoot: root,
+                now: { importedAt },
+            )
+        }
+        let withholdChanges = LockIsolated(false)
+        var client = fixture.client
+        let changes = client.collections.changes
+        client.collections.changes = { session in
+            let upstream = changes(session)
+            return AsyncStream { continuation in
+                let task = Task {
+                    var iterator = upstream.makeAsyncIterator()
+                    while let revision = await iterator.next() {
+                        if !withholdChanges.value {
+                            continuation.yield(revision)
+                        }
+                    }
+                    continuation.finish()
+                }
+                continuation.onTermination = { _ in task.cancel() }
+            }
+        }
+        let store = await authenticatedStore(client)
+        withholdChanges.setValue(true)
+
+        let file = FileManager.default
+            .temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".png")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let bytes = try #require(Data(base64Encoded:
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        try bytes.write(to: file)
+
+        await store.send(.shell(.library(.fileSelected(file)))).finish(timeout: .seconds(10))
+        await store.receive(\.shell.library.acceptedImportFailed, timeout: .seconds(10))
+        #expect(store.state.shell.library.error == .importFailed)
+
+        let root = try #require(resourceRoot.value)
+        let resources = try FileMediaResourceRepository(
+            rootURL: root,
+            protectionOperation: { _ in },
+        )
+        let stagingDirectory = root.appendingPathComponent(".staging", isDirectory: true)
+        let stagedFiles = try FileManager.default.contentsOfDirectory(
+            at: stagingDirectory,
+            includingPropertiesForKeys: nil,
+        )
+        #expect(stagedFiles.count == 1)
+        let stagingURL = try #require(stagedFiles.first)
+        let resourceID = try #require(UUID(uuidString: stagingURL.lastPathComponent))
+        let finalURL = root.appendingPathComponent(resourceID.uuidString.lowercased())
+        resources.removeStagingIfPresent(at: stagingURL)
+        resources.removeFinalizedResourceIfPresent(for: resourceID)
+        #expect(!FileManager.default.fileExists(atPath: stagingURL.path))
+        #expect(!FileManager.default.fileExists(atPath: finalURL.path))
+
+        let session = try #require(store.state.shell.collections.session)
+        await store.send(.shell(.collections(.retry(session: session)))).finish(timeout: .seconds(10))
+        await receiveRead(store)
+
+        #expect(store.state.shell.library.error == .importFailed)
+        #expect(store.state.shell.library.assets.isEmpty)
+        #expect(store.state.shell.collections.projection?.library.assets.isEmpty == true)
+        #expect(try await SQLiteMediaLibraryStore(database: fixture.database).loadAssets().isEmpty)
+
+        try bytes.write(to: stagingURL)
+        try resources.protectStaging(for: resourceID)
+        await store.send(.shell(.collections(.retry(session: session)))).finish(timeout: .seconds(10))
+        await receiveRead(store)
+
+        let committedAssets = try await SQLiteMediaLibraryStore(database: fixture.database).loadAssets()
+        #expect(committedAssets.count == 1)
+        #expect(committedAssets[0].importedAt == Date(timeIntervalSinceReferenceDate: 817_987_654))
+        #expect(store.state.shell.collections.projection?.library.assets == committedAssets)
+        #expect(store.state.shell.library.error == nil)
+        withholdChanges.setValue(false)
+        await lock(store)
+    }
+
+    @Test("A stale accepted-import callback cannot replace current feedback after Lock and reauthentication")
+    func staleAcceptedImportFailureAfterReauthentication() async throws {
+        let fixture = try CollectionDatabaseFixture { try .forCollectionsTesting(database: $0, resourceRoot: $1) }
+        let client = fixture.client
+        let store = await authenticatedStore(client)
+        let staleGeneration = client.currentResourceLoadGeneration
+
+        await lock(store)
+        await store.send(.beginAuthentication)
+        await store.send(.authenticationCredentialChanged("password"))
+        await store.send(.submitAuthentication)
+        await receiveRead(store)
+
+        let currentGeneration = client.currentResourceLoadGeneration
+        #expect(currentGeneration != staleGeneration)
+        await store.send(.shell(.library(.importOutcomeCompleted(
+            generation: currentGeneration,
+            result: .failure(.assetLimitReached),
+        ))))
+        .finish()
+        await store.send(.shell(.library(.acceptedImportFailed(
+            generation: staleGeneration,
+            ingestionID: UUID(),
+            error: .persistenceFailed,
+        ))))
+        .finish()
+
+        #expect(store.state.shell.library.error == .assetLimitReached)
+        await lock(store)
+    }
+
+    @Test("An unrelated duplicate completion preserves quota feedback after reauthentication")
+    func unrelatedDuplicateCompletionPreservesQuotaFeedbackAfterReauthentication() async throws {
+        let fixture = try CollectionDatabaseFixture { try .forCollectionsTesting(database: $0, resourceRoot: $1) }
+        let client = fixture.client
+        let store = await authenticatedStore(client)
+        let originalGeneration = client.currentResourceLoadGeneration
+
+        await store.send(.shell(.library(.importOutcomeCompleted(
+            generation: originalGeneration,
+            result: .failure(.assetLimitReached),
+        ))))
+        .finish()
+        #expect(store.state.shell.library.error == .assetLimitReached)
+
+        await lock(store)
+        await store.send(.beginAuthentication)
+        await store.send(.authenticationCredentialChanged("password"))
+        await store.send(.submitAuthentication)
+        await receiveRead(store)
+
+        let currentGeneration = client.currentResourceLoadGeneration
+        #expect(currentGeneration != originalGeneration)
+        await store.send(.shell(.library(.duplicateDecisionCompleted(
+            id: UUID(),
+            generation: currentGeneration,
+            result: .success(.skipped),
+        ))))
+        .finish()
+
+        #expect(store.state.shell.library.error == .assetLimitReached)
+        await lock(store)
+    }
+
     private func authenticatedStore(_ client: MediaLibraryClient) async -> TestStoreOf<VaultFeature> {
         let store = TestStore(initialState: VaultFeature.State(phase: .locked, configuredKind: .password)) {
             VaultFeature()

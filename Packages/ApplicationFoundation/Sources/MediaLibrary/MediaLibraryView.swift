@@ -49,13 +49,15 @@ public struct MediaLibraryView: View {
         self.onLock = onLock
     }
 
-    /// Renders committed stills, an empty state, import progress, and import errors.
+    /// Shows Library assets, import controls, and retry actions for failed reads.
     public var body: some View {
         let eligibleIDs = Set(collections?.projection?.library.assets.map(\.id) ?? [])
         return ScrollView {
             VStack(spacing: 16) {
                 if store.isLoading {
                     ProgressView("Loading Library")
+                } else if store.collectionReadUnavailable {
+                    collectionReadUnavailableState
                 } else if store.assets.isEmpty {
                     emptyState
                 } else {
@@ -73,7 +75,8 @@ public struct MediaLibraryView: View {
                         .frame(maxWidth: .infinity)
                 }
 
-                if let error = store.error {
+                if let error = store.error,
+                   !(store.collectionReadUnavailable && error == .resourceUnavailable) {
                     errorPanel(error)
                 }
             }
@@ -175,6 +178,18 @@ public struct MediaLibraryView: View {
         .buttonStyle(.borderedProminent)
         .disabled(!canStartImport)
         .accessibilityHint("Choose one still image from Files")
+    }
+
+    private var collectionReadUnavailableState: some View {
+        ContentUnavailableView {
+            Label("Library unavailable", systemImage: "photo.on.rectangle.angled")
+        } description: {
+            Text("The Library could not be loaded.")
+        } actions: {
+            Button("Retry") {
+                store.send(.collectionReadRetryTapped)
+            }
+        }
     }
 
     private var emptyState: some View {

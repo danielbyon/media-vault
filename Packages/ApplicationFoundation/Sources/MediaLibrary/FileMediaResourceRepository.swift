@@ -391,8 +391,12 @@ public actor MediaLibraryImporter {
 
     /// Imports one image or reports that it needs a duplicate decision.
     public func importFileOutcome(at sourceURL: URL) async throws -> MediaImportOutcome {
-        try await store.withDurableOperation {
-            try await importFileOutcomeWhileGated(at: sourceURL, sessionGeneration: nil)
+        do {
+            return try await store.withDurableOperation {
+                try await importFileOutcomeWhileGated(at: sourceURL, sessionGeneration: nil)
+            }
+        } catch let failure as AcceptedMediaImportFailure {
+            throw failure.error
         }
     }
 
@@ -484,11 +488,11 @@ public actor MediaLibraryImporter {
         do {
             return try await resume(entry, sessionGeneration: sessionGeneration)
         } catch let error as MediaImportError {
-            throw error
+            throw AcceptedMediaImportFailure(ingestionID: entry.id, error: error)
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            throw MediaImportError.persistenceFailed
+            throw AcceptedMediaImportFailure(ingestionID: entry.id, error: .persistenceFailed)
         }
     }
 
@@ -695,17 +699,27 @@ public actor MediaLibraryImporter {
         let blockedIDs = await reconcile(snapshot: snapshot, using: existingAssets)
         try authorize()
         let assets = try await store.loadAssets().filter { !blockedIDs.contains($0.id) }
+        let eligibleAssetIDs = Set(assets.map(\.id))
+        let recoveredIngestionIDs = Set(snapshot.entries.map(\.id)).intersection(eligibleAssetIDs)
         let latestSnapshot: MediaIngestionJournalSnapshot
         do {
             try authorize()
             latestSnapshot = try await store.ingestionJournal.snapshot()
         } catch {
             try authorize()
-            return (MediaLibrarySnapshot(assets: assets), false)
+            return (
+                MediaLibrarySnapshot(
+                    assets: assets,
+                    pendingDuplicateDecisions: [],
+                    recoveredIngestionIDs: recoveredIngestionIDs,
+                ),
+                false,
+            )
         }
         return (MediaLibrarySnapshot(
             assets: assets,
             pendingDuplicateDecisions: pendingDuplicateDecisions(in: latestSnapshot.entries),
+            recoveredIngestionIDs: recoveredIngestionIDs,
         ), true)
     }
 

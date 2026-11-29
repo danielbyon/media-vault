@@ -6,6 +6,7 @@
 //
 
 import ComposableArchitecture
+import CustomDump
 import Dependencies
 import Foundation
 import FoundationTestSupport
@@ -18,6 +19,21 @@ import SwiftUI
 import Synchronization
 import Testing
 @testable import MediaLibrary
+
+/// Keeps internal recovery bookkeeping out of Library projection snapshots.
+extension MediaLibrarySnapshot: CustomDumpReflectable {
+    /// Returns the Library values included in a projection snapshot.
+    public var customDumpMirror: Mirror {
+        Mirror(
+            self,
+            children: [
+                "assets": assets,
+                "pendingDuplicateDecisions": pendingDuplicateDecisions,
+            ],
+            displayStyle: .struct,
+        )
+    }
+}
 
 @MainActor
 @Suite("Media library snapshots")
