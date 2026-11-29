@@ -199,10 +199,17 @@ public struct VaultShellView: View {
         NavigationStack {
             TabView(selection: selectedTab) {
                 Tab("Library", systemImage: "photo.on.rectangle.angled", value: .library) {
-                    MediaLibraryView(store: store.scope(state: \.library, action: \.library))
+                    MediaLibraryView(
+                        store: store.scope(state: \.library, action: \.library),
+                        collections: store.scope(state: \.collections, action: \.collections),
+                        onLock: onLock,
+                    )
                 }
                 Tab("Collections", systemImage: "rectangle.stack", value: .collections) {
-                    placeholder("Collections", systemImage: "rectangle.stack")
+                    MediaCollectionsView(
+                        store: store.scope(state: \.collections, action: \.collections),
+                        onLock: onLock,
+                    )
                 }
                 Tab("Browser", systemImage: "safari", value: .browser) {
                     BrowserView(store: store.scope(state: \.browser, action: \.browser))
@@ -283,14 +290,6 @@ public struct VaultShellView: View {
         case .browser:
             "Browser"
         }
-    }
-
-    private func placeholder(_ title: String, systemImage: String) -> some View {
-        ContentUnavailableView(
-            title,
-            systemImage: systemImage,
-            description: Text("This destination is ready for its next feature."),
-        )
     }
 }
 

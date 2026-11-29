@@ -12,6 +12,7 @@ import ComposableArchitecture
 import Dependencies
 import Foundation
 import FoundationTestSupport
+import MediaLibrary
 import SnapshotTesting
 import SwiftUI
 import Testing
@@ -65,8 +66,15 @@ struct VaultFeatureViewSnapshotTests {
 
     @Test("The authenticated shell renders its collections destination")
     func authenticatedShellCollectionsRegularWidthIPad() {
+        var state = authenticatedShellState(selectedTab: .collections)
+        let session = CollectionSession(id: UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1)))
+        state.shell.collections = .init(session: session, projection: .init(
+            library: .init(assets: []),
+            contents: .init(),
+            revision: 0,
+        ))
         assertSnapshot(
-            of: rootView(vault: authenticatedShellState(selectedTab: .collections)),
+            of: rootView(vault: state),
             as: .image(layout: .device(config: DeterministicTestSupport.regularWidthIPad)),
         )
     }

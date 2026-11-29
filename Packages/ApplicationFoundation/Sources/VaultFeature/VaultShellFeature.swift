@@ -14,7 +14,7 @@ public enum VaultShellTab: String, CaseIterable, Equatable, Hashable, Sendable {
     /// The authenticated media library destination.
     case library
 
-    /// The collections destination placeholder.
+    /// Albums and Favorites for the current session.
     case collections
 
     /// The authenticated browser destination.
@@ -23,8 +23,7 @@ public enum VaultShellTab: String, CaseIterable, Equatable, Hashable, Sendable {
 
 /// The authenticated navigation shell.
 ///
-/// This feature owns top-level navigation and composes the authenticated Library state. It
-/// intentionally does not know how credentials are stored or how Collections will be implemented.
+/// Library and Collections share the same recovered snapshot while the shell is unlocked.
 @Reducer
 public struct VaultShellFeature {
     /// State for the authenticated navigation shell.
@@ -42,6 +41,9 @@ public struct VaultShellFeature {
         /// The authenticated Library feature state.
         public var library: MediaLibraryFeature.State
 
+        /// Albums, Favorites and their eligible assets for this session.
+        public var collections: MediaCollectionsFeature.State
+
         /// The standalone authenticated browser feature state.
         public var browser: BrowserFeature.State
 
@@ -51,12 +53,14 @@ public struct VaultShellFeature {
             settingsPresented: Bool = false,
             isSessionLocked: Bool = false,
             library: MediaLibraryFeature.State = .init(),
+            collections: MediaCollectionsFeature.State = .init(),
             browser: BrowserFeature.State = .init(),
         ) {
             self.selectedTab = selectedTab
             self.settingsPresented = settingsPresented
             self.isSessionLocked = isSessionLocked
             self.library = library
+            self.collections = collections
             self.browser = browser
         }
     }
@@ -75,6 +79,9 @@ public struct VaultShellFeature {
         /// Forwards Library actions.
         case library(MediaLibraryFeature.Action)
 
+        /// Forwards collection edits and results from the shell's change listener.
+        case collections(MediaCollectionsFeature.Action)
+
         /// Forwards Browser actions.
         case browser(BrowserFeature.Action)
     }
@@ -86,6 +93,14 @@ public struct VaultShellFeature {
     public var body: some ReducerOf<Self> {
         Scope(state: \.library, action: \.library) {
             MediaLibraryFeature()
+        }
+        Scope(state: \.collections, action: \.collections) {
+            MediaCollectionsFeature()
+        }
+        .onChange(of: \State.collections.readState) { _, state in
+            MediaLibraryFeature()
+                .publishCollectionRead(state.collections.readState, into: &state.library)
+                .map(Action.library)
         }
         Scope(state: \.browser, action: \.browser) {
             BrowserFeature()
@@ -114,7 +129,14 @@ public struct VaultShellFeature {
                 state.settingsPresented = true
             case .settingsDismissed:
                 state.settingsPresented = false
+            case let .library(.collectionRefreshRequested(session)):
+                guard !state.isSessionLocked, state.collections.session == session else {
+                    return .none
+                }
+
+                return .send(.collections(.retry(session: session)))
             case .library,
+                 .collections,
                  .browser:
                 return .none
             }

@@ -9,11 +9,13 @@ import ComposableArchitecture
 import Dependencies
 import Foundation
 import FoundationTestSupport
+import GRDB
 import ObjectiveC
 import PersistenceSupport
 import SnapshotTesting
 import SnapshotTestingCustomDump
 import SwiftUI
+import Synchronization
 import Testing
 @testable import MediaLibrary
 
@@ -176,6 +178,152 @@ struct MediaLibrarySnapshotTests {
         )
     }
 
+    @Test("The stored asset and its two album memberships retain independent dates")
+    func persistedAlbumChronology() async throws {
+        let database = try PersistenceStore.makeInMemory()
+        let store = SQLiteMediaLibraryStore(database: database)
+        let asset = SnapshotFixtures.asset
+        let firstAlbum = SnapshotFixtures.album
+        let secondAlbum = Album(
+            id: requiredUUID("00000000-0000-0000-0000-000000000061"),
+            name: "Travel",
+            createdAt: firstAlbum.createdAt.addingTimeInterval(60),
+        )
+        let scanID = requiredUUID("00000000-0000-0000-0000-000000000070")
+        let scanResourceID = requiredUUID("00000000-0000-0000-0000-000000000071")
+        let scan = MediaAsset(
+            id: scanID,
+            kind: .stillImage,
+            importedAt: asset.importedAt.addingTimeInterval(120),
+            resources: [MediaResource(
+                id: scanResourceID,
+                role: .original,
+                relativePath: scanResourceID.uuidString.lowercased(),
+                sourceFilename: "scan.png",
+                sourceUTI: "public.png",
+                byteCount: 90,
+                sha256: String(repeating: "2", count: 64),
+            )],
+        )
+        try await store.commit(asset)
+        try await store.commit(scan)
+        let contents = try await database.write { db in
+            for (offset, album) in [firstAlbum, secondAlbum].enumerated() {
+                try AlbumStorage.apply(
+                    .create(id: album.id, name: album.name, assetIDs: [], date: album.createdAt),
+                    in: db,
+                )
+                let addedAt = firstAlbum.createdAt.addingTimeInterval(TimeInterval(3_600 * (offset + 1)))
+                try AlbumStorage.apply(.add(albumID: album.id, assetIDs: [asset.id], date: addedAt), in: db)
+            }
+            try AlbumStorage.apply(.setFavorite(assetID: asset.id, value: true), in: db)
+            try AlbumStorage.apply(
+                .add(albumID: firstAlbum.id, assetIDs: [scanID], date: firstAlbum.createdAt.addingTimeInterval(90)),
+                in: db,
+            )
+            return try AlbumStorage.contents(in: db, visibleIDs: [asset.id, scanID])
+        }
+        let projection = try await CollectionProjection(
+            library: MediaLibrarySnapshot(assets: store.loadAssets()),
+            contents: contents,
+            revision: 1,
+        )
+        assertSnapshot(of: projection, as: .customDump)
+    }
+
+    @Test("Collections shows a favorite and a named album on a compact phone")
+    func populatedCollectionsCompactPhone() {
+        let view = NavigationStack {
+            MediaCollectionsView(store: collectionStore(), onLock: {})
+                .navigationTitle("Collections")
+        }
+        assertSnapshot(of: view, as: .image(layout: .device(config: DeterministicTestSupport.compactPhone)))
+    }
+
+    @Test("A favorite can be removed from the global Favorites view")
+    func favoritesCompactPhone() {
+        let view = NavigationStack {
+            CollectionDetail(
+                destination: .favorites,
+                store: collectionStore(),
+                session: SnapshotFixtures.session,
+                onLock: {},
+            )
+        }
+        assertSnapshot(of: view, as: .image(layout: .device(config: DeterministicTestSupport.compactPhone)))
+    }
+
+    @Test("An album exposes its members and membership controls")
+    func albumDetailRegularWidthIPad() {
+        let view = NavigationStack {
+            CollectionDetail(
+                destination: .album(SnapshotFixtures.album.id),
+                store: collectionStore(),
+                session: SnapshotFixtures.session,
+                onLock: {},
+            )
+        }
+        assertSnapshot(of: view, as: .image(layout: .device(config: DeterministicTestSupport.regularWidthIPad)))
+    }
+
+    @Test("Creating an album from selection uses a dedicated Library picker")
+    func newAlbumFromSelectionCompactPhone() {
+        assertSnapshot(
+            of: editor(.fromSelection),
+            as: .image(layout: .device(config: DeterministicTestSupport.compactPhone)),
+        )
+    }
+
+    @Test("Add to Album offers existing albums and inline creation")
+    func addToAlbumCompactPhone() {
+        assertSnapshot(
+            of: editor(.addToAlbum([SnapshotFixtures.assetID])),
+            as: .image(layout: .device(config: DeterministicTestSupport.compactPhone)),
+        )
+    }
+
+    @Test("Deleting an album explains what happens to its Library items")
+    func deleteAlbumConfirmationCompactPhone() {
+        assertSnapshot(
+            of: editor(.delete(SnapshotFixtures.album.id)),
+            as: .image(layout: .device(config: DeterministicTestSupport.compactPhone)),
+        )
+    }
+
+    @Test("Inline album naming keeps the selected Library item")
+    func inlineAlbumNamingCompactPhone() {
+        let view = AlbumEditorView(
+            route: .init(purpose: .addToAlbum([SnapshotFixtures.assetID]), authority: SnapshotFixtures.authority),
+            store: collectionStore(),
+            onLock: {},
+            name: "Coast",
+            namingInline: true,
+            close: {},
+        )
+        assertSnapshot(of: view, as: .image(layout: .device(config: DeterministicTestSupport.compactPhone)))
+    }
+
+    private func editor(_ purpose: AlbumEditorPurpose) -> some View {
+        AlbumEditorView(
+            route: .init(purpose: purpose, authority: SnapshotFixtures.authority),
+            store: collectionStore(),
+            onLock: {},
+            selection: purpose == .fromSelection
+                ? [SnapshotFixtures.assetID]
+                : [],
+            close: {},
+        )
+    }
+
+    private func collectionStore() -> StoreOf<MediaCollectionsFeature> {
+        Store(initialState: MediaCollectionsFeature.State(
+            session: SnapshotFixtures.session,
+            projection: SnapshotFixtures.projection,
+        )) {
+            MediaCollectionsFeature()
+        }
+    }
+
     private func view(state: MediaLibraryFeature.State) -> some View {
         let store = withDependencies {
             $0.mediaLibrary.loadAssets = { [] }
@@ -184,8 +332,134 @@ struct MediaLibrarySnapshotTests {
                 MediaLibraryFeature()
             }
         }
-        return MediaLibraryView(store: store, loadsOnAppear: false)
+        return MediaLibraryView(store: store, loadsOnAppear: false, collections: collectionStore())
             .environment(\.colorScheme, .light)
+    }
+}
+
+@MainActor
+@Suite("Album editor presentation")
+struct AlbumEditorPresentationTests {
+    @Test("A failed write preserves the name and requires review against the replacement read")
+    func failedWriteKeepsEligibleDraft() async {
+        let projection = SnapshotFixtures.projection
+        let extraID = requiredUUID("00000000-0000-0000-0000-000000000070")
+        let pendingAsset = MediaAsset(
+            id: extraID,
+            kind: .stillImage,
+            importedAt: SnapshotFixtures.importedAt,
+            resources: [],
+        )
+        let initial = CollectionProjection(
+            library: .init(assets: projection.library.assets + [pendingAsset]),
+            contents: projection.contents,
+            revision: projection.revision,
+        )
+        let store = store(initial: initial, apply: { throw MediaLibraryStoreError.unavailable }, load: { projection })
+        var draft = AlbumEditorDraft(
+            purpose: .fromSelection,
+            authority: SnapshotFixtures.authority,
+            name: "Coast",
+            selection: [SnapshotFixtures.assetID, extraID],
+        )
+        let write = store.send(.submit(
+            .create(
+                id: requiredUUID("00000000-0000-0000-0000-000000000071"),
+                name: draft.name,
+                assetIDs: draft.selection,
+                date: SnapshotFixtures.importedAt,
+            ),
+            session: SnapshotFixtures.session,
+            revision: 1,
+            readID: 0,
+        ))
+        draft.submittedID = store.editID
+        await write.finish()
+        #expect(store.editFailed)
+        #expect(draft.phase(in: store.state) == .refreshNeeded)
+        await store.send(.retry(session: SnapshotFixtures.session)).finish()
+        #expect(draft.phase(in: store.state) == .review)
+        draft.review(projection, readID: store.readID)
+        #expect(draft.name == "Coast")
+        #expect(draft.selection == [SnapshotFixtures.assetID])
+        #expect(draft.phase(in: store.state) == .editing)
+        #expect(draft.phase(in: .init()) == .expired)
+    }
+
+    @Test("A saved edit followed by a failed refresh can only retry the read")
+    func savedEditCanRetryRead() async {
+        let projection = SnapshotFixtures.projection
+        let reads = Mutex(0)
+        let writes = Mutex(0)
+        let store = store(apply: { writes.withLock { $0 += 1 } }, load: {
+            let attempt = reads.withLock { count in
+                count += 1
+                return count
+            }
+            if attempt == 1 {
+                throw MediaLibraryStoreError.unavailable
+            }
+            return projection
+        })
+        var draft = AlbumEditorDraft(purpose: .empty, authority: SnapshotFixtures.authority, name: "Coast")
+        let write = store.send(.submit(
+            .create(
+                id: SnapshotFixtures.album.id,
+                name: draft.name,
+                assetIDs: [],
+                date: SnapshotFixtures.importedAt,
+            ),
+            session: SnapshotFixtures.session,
+            revision: 1,
+            readID: 0,
+        ))
+        draft.submittedID = store.editID
+        await write.finish()
+        #expect(!store.editFailed)
+        #expect(draft.phase(in: store.state) == .refreshNeeded)
+        await store.send(.retry(session: SnapshotFixtures.session)).finish()
+        #expect(draft.phase(in: store.state) == .savedReadFailed)
+        await store.send(.retry(session: SnapshotFixtures.session)).finish()
+        #expect(draft.phase(in: store.state) == .saved)
+        #expect(writes.withLock { $0 } == 1)
+    }
+
+    @Test("Membership date orders album items and asset ID breaks ties")
+    func albumOrder() {
+        let ids = [3, 2, 1].map { requiredUUID("00000000-0000-0000-0000-00000000000\($0)") }
+        let assets = ids.map { MediaAsset(
+            id: $0,
+            kind: .stillImage,
+            importedAt: SnapshotFixtures.importedAt,
+            resources: [],
+        ) }
+        var contents = AlbumContents()
+        contents.memberships = zip(ids, [20, 10, 20]).map { id, date in
+            AlbumMembership(albumID: SnapshotFixtures.album.id, assetID: id, addedAt: Date(timeIntervalSince1970: date))
+        }
+        let projection = CollectionProjection(library: .init(assets: assets), contents: contents, revision: 1)
+        #expect(projection.members(of: SnapshotFixtures.album.id).map(\.id) == [ids[2], ids[0], ids[1]])
+    }
+
+    private func store(
+        initial: CollectionProjection = SnapshotFixtures.projection,
+        apply: @escaping @Sendable () throws -> Void,
+        load: @escaping @Sendable () throws -> CollectionProjection,
+    ) -> StoreOf<MediaCollectionsFeature> {
+        let session = SnapshotFixtures.session
+        return withDependencies {
+            $0.mediaLibrary.collections.currentSession = { session }
+            $0.mediaLibrary.collections.revision = { 1 }
+            $0.mediaLibrary.collections.apply = { _, _, _ in try apply() }
+            $0.mediaLibrary.collections.load = { _ in try load() }
+        } operation: {
+            Store(initialState: MediaCollectionsFeature.State(
+                session: session,
+                projection: initial,
+            )) {
+                MediaCollectionsFeature()
+            }
+        }
     }
 }
 
@@ -196,6 +470,25 @@ private enum SnapshotFixtures {
     static let imageData = requiredData(
         base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
     )
+    static let session = CollectionSession(id: requiredUUID("00000000-0000-0000-0000-000000000062"))
+    static let authority = CollectionEditAuthority(session: session, revision: 1, readID: 0)
+    static let album = Album(
+        id: requiredUUID("00000000-0000-0000-0000-000000000060"),
+        name: "Summer",
+        createdAt: importedAt.addingTimeInterval(3_600),
+    )
+    static var projection: CollectionProjection {
+        var contents = AlbumContents()
+        contents.albums = [album]
+        contents.favoriteIDs = [assetID]
+        contents.memberships = [.init(
+            albumID: album.id,
+            assetID: assetID,
+            addedAt: album.createdAt.addingTimeInterval(3_600),
+        )]
+        return .init(library: .init(assets: [asset]), contents: contents, revision: 1)
+    }
+
     static let resource = MediaResource(
         id: resourceID,
         role: .original,

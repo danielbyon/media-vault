@@ -111,6 +111,14 @@ public struct MediaLibraryFeature {
         /// Whether the first pending duplicate prompt is visible.
         public var isDuplicatePromptPresented: Bool
 
+        /// When set, the shell publishes assets and duplicate decisions from the joint collection read.
+        fileprivate var collectionSession: CollectionSession?
+
+        /// Bytes hidden until the next collection read confirms which originals are still visible.
+        fileprivate var refreshResourceData: [UUID: Data] = [:]
+        /// Each original keeps its request ID until the read finishes or recovery withholds it.
+        fileprivate var resourceRequests: [UUID: UUID] = [:]
+
         fileprivate var hasLoaded: Bool
         /// Authentication generation that presented the first pending duplicate decision.
         var duplicateDecisionGeneration: UInt64?
@@ -133,9 +141,37 @@ public struct MediaLibraryFeature {
             dismissedDuplicatePrompt = false
         }
 
+        /// Clears metadata retained across Lock before starting the authenticated read.
+        public mutating func beginCollectionSession(_ session: CollectionSession) {
+            collectionSession = session
+            if error != .assetLimitReached {
+                error = nil
+            }
+            clearProjection()
+            isLoading = true
+        }
+
+        fileprivate mutating func clearProjection(forRefresh: Bool = false) {
+            if forRefresh {
+                refreshResourceData.merge(resourceData) { _, current in current }
+            } else {
+                refreshResourceData.removeAll()
+                resourceRequests.removeAll()
+            }
+            assets.removeAll()
+            resourceData.removeAll()
+            pendingDuplicateDecisions.removeAll()
+            duplicateDecisionGeneration = nil
+            isDuplicatePromptPresented = false
+            hasLoaded = false
+        }
+
         /// Clears cached preview bytes and marks durable resources for reload after authentication.
         public mutating func commitSessionLock() -> Effect<Action> {
             isSessionLocked = true
+            collectionSession = nil
+            refreshResourceData.removeAll()
+            resourceRequests.removeAll()
             isLoading = false
             isPickerPresented = false
             isImporting = false
@@ -172,6 +208,7 @@ public struct MediaLibraryFeature {
                 && lhs.isPickerPresented == rhs.isPickerPresented
                 && lhs.isImporting == rhs.isImporting
                 && lhs.isSessionLocked == rhs.isSessionLocked
+                && lhs.collectionSession == rhs.collectionSession
                 && lhs.error == rhs.error
                 && lhs.entitlementStatus == rhs.entitlementStatus
                 && lhs.pendingDuplicateDecisions == rhs.pendingDuplicateDecisions
@@ -183,6 +220,9 @@ public struct MediaLibraryFeature {
     public enum Action: Equatable, Sendable {
         /// Starts the durable Library load.
         case task
+
+        /// Requests a fresh joint read from the shell that owns this session.
+        case collectionRefreshRequested(CollectionSession)
 
         /// Requests presentation of the Files picker.
         case importTapped
@@ -244,6 +284,7 @@ public struct MediaLibraryFeature {
         case resourceLoadCompleted(
             resourceID: UUID,
             generation: UInt64,
+            requestID: UUID? = nil,
             result: Result<Data, MediaLibraryStoreError>,
         )
 
@@ -360,7 +401,14 @@ public struct MediaLibraryFeature {
             }
         }
 
+        if let session = state.collectionSession,
+           let effect = reduceJointLibrary(into: &state, action: action, session: session) {
+            return effect
+        }
+
         switch action {
+        case .collectionRefreshRequested:
+            return .none
         case .task:
             return handleTask(state: &state)
         case .importTapped:
@@ -412,8 +460,8 @@ public struct MediaLibraryFeature {
                 result: result,
                 state: &state,
             )
-        case let .resourceLoadCompleted(resourceID, generation, result):
-            guard mediaLibrary.currentResourceLoadGeneration == generation else {
+        case let .resourceLoadCompleted(resourceID, generation, requestID, result):
+            guard requestID == nil, mediaLibrary.currentResourceLoadGeneration == generation else {
                 return .none
             }
 
@@ -445,6 +493,120 @@ public struct MediaLibraryFeature {
         case .retryTapped:
             return handleRetry(state: &state)
         }
+    }
+
+    /// Updates Library in the same reduction that publishes or invalidates Collections.
+    public func publishCollectionRead(
+        _ read: MediaCollectionsFeature.ReadState,
+        into state: inout State,
+    ) -> Effect<Action> {
+        guard let session = state.collectionSession, !state.isSessionLocked else {
+            return .none
+        }
+
+        if mediaLibrary.collections.currentSession() == session {
+            switch read {
+            case let .ready(projection):
+                return handleLibrarySnapshotLoaded(
+                    .success(projection.library),
+                    generation: mediaLibrary.currentResourceLoadGeneration,
+                    state: &state,
+                )
+            case let .libraryOnly(library, _):
+                return handleLibrarySnapshotLoaded(
+                    .success(library),
+                    generation: mediaLibrary.currentResourceLoadGeneration,
+                    state: &state,
+                )
+            case .loading:
+                state.clearProjection(forRefresh: true)
+                state.isLoading = true
+                return .none
+            case .waiting,
+                 .failed:
+                break
+            }
+        }
+        state.clearProjection()
+        state.isLoading = read == .loading
+        if !state.isLoading, state.error == nil {
+            state.error = .resourceUnavailable
+        }
+        return .cancel(id: CancelID.resourceLoads)
+    }
+
+    /// The durable gate schedules the joint read after an import or duplicate decision. Completion
+    /// callbacks update operation feedback only, since the read may already include a later edit.
+    private func reduceJointLibrary(
+        into state: inout State,
+        action: Action,
+        session: CollectionSession,
+    ) -> Effect<Action>? {
+        guard session == mediaLibrary.collections.currentSession() else {
+            state.clearProjection()
+            state.isLoading = false
+            return Effect.none
+        }
+
+        switch action {
+        case .task:
+            if state.dismissedDuplicatePrompt {
+                state.dismissedDuplicatePrompt = false
+                state.isDuplicatePromptPresented = !state.pendingDuplicateDecisions.isEmpty
+            }
+            return Effect.none
+        case .assetsLoadCompleted,
+             .librarySnapshotLoadCompleted,
+             .assetsRefreshedAfterQuotaDenial:
+            return Effect.none
+        case let .importCompleted(generation, result):
+            return jointImportFeedback(result.map { _ in () }, generation: generation, state: &state)
+        case let .importOutcomeCompleted(generation, result):
+            if generation == mediaLibrary.currentResourceLoadGeneration, case .success(.duplicatePending) = result {
+                state.dismissedDuplicatePrompt = false
+                state.isDuplicatePromptPresented = !state.pendingDuplicateDecisions.isEmpty
+            }
+            return jointImportFeedback(result.map { _ in () }, generation: generation, state: &state)
+        case let .duplicateDecisionCompleted(_, generation, result):
+            return jointImportFeedback(result.map { _ in () }, generation: generation, state: &state)
+        case let .resourceLoadCompleted(id, generation, requestID, result):
+            guard generation == mediaLibrary.currentResourceLoadGeneration,
+                  let requestID,
+                  state.resourceRequests[id] == requestID else {
+                return Effect.none
+            }
+
+            state.resourceRequests[id] = nil
+            if state.isLoading {
+                if case let .success(data) = result {
+                    state.refreshResourceData[id] = data
+                }
+                return Effect.none
+            }
+            return handleResourceLoaded(resourceID: id, result: result, state: &state)
+        default:
+            return nil
+        }
+    }
+
+    private func jointImportFeedback(
+        _ result: Result<Void, MediaImportError>,
+        generation: UInt64,
+        state: inout State,
+    ) -> Effect<Action> {
+        guard generation == mediaLibrary.currentResourceLoadGeneration else {
+            return .none
+        }
+
+        state.isImporting = false
+        state.entitlementStatus = .available
+        switch result {
+        case .success:
+            state.error = nil
+        case let .failure(error):
+            state.error = featureError(for: error)
+        }
+        return .none
     }
 
     private func handleTask(state: inout State) -> Effect<Action> {
@@ -552,15 +714,22 @@ public struct MediaLibraryFeature {
         case let .success(snapshot):
             state.isLoading = false
             state.hasLoaded = true
-            if state.error != .assetLimitReached {
-                state.error = nil
-            }
             state.assets = snapshot.assets
             state.pendingDuplicateDecisions = snapshot.pendingDuplicateDecisions
             state.duplicateDecisionGeneration = generation
             state.isDuplicatePromptPresented =
                 !snapshot.pendingDuplicateDecisions.isEmpty && !state.dismissedDuplicatePrompt
-            return loadResourceEffects(for: snapshot.assets)
+            guard state.collectionSession != nil else {
+                if state.error != .assetLimitReached {
+                    state.error = nil
+                }
+                return loadResourceEffects(for: snapshot.assets)
+            }
+
+            if state.error == .resourceUnavailable {
+                state.error = nil
+            }
+            return reconcileResourceReads(for: snapshot.assets, state: &state)
         case .failure:
             state.isLoading = false
             state.error = .resourceUnavailable
@@ -829,7 +998,7 @@ public struct MediaLibraryFeature {
         case let .success(data):
             state.resourceData[resourceID] = data
         case .failure:
-            if state.error != .assetLimitReached {
+            if state.error == nil || (state.collectionSession == nil && state.error != .assetLimitReached) {
                 state.error = .resourceUnavailable
             }
         }
@@ -953,6 +1122,9 @@ public struct MediaLibraryFeature {
         default:
             state.error = nil
             state.hasLoaded = false
+            if let session = state.collectionSession {
+                return .send(.collectionRefreshRequested(session))
+            }
             return .send(.task)
         }
     }
@@ -982,10 +1154,33 @@ public struct MediaLibraryFeature {
         }
     }
 
+    private func reconcileResourceReads(for assets: [MediaAsset], state: inout State) -> Effect<Action> {
+        let resources = assets.flatMap(\.resources)
+        let visibleIDs = Set(resources.map(\.id))
+        state.resourceData.merge(state.refreshResourceData) { current, _ in current }
+        state.refreshResourceData.removeAll()
+        state.resourceData = state.resourceData.filter { visibleIDs.contains($0.key) }
+        state.resourceRequests = state.resourceRequests.filter { visibleIDs.contains($0.key) }
+
+        let requestID = UUID()
+        let missing = resources.filter { resource in
+            guard state.resourceData[resource.id] == nil, state.resourceRequests[resource.id] == nil else {
+                return false
+            }
+
+            state.resourceRequests[resource.id] = requestID
+            return true
+        }
+        return loadResourceEffects(for: missing, requestID: requestID)
+    }
+
     private func loadResourceEffects(for assets: [MediaAsset]) -> Effect<Action> {
+        loadResourceEffects(for: assets.flatMap(\.resources), requestID: nil)
+    }
+
+    private func loadResourceEffects(for resources: [MediaResource], requestID: UUID?) -> Effect<Action> {
         let resourceReadGeneration = mediaLibrary.currentResourceLoadGeneration
         let mediaLibraryClient = mediaLibrary
-        let resources = assets.flatMap(\.resources)
         return .merge(
             resources.map { resource in
                 .run { send in
@@ -1007,6 +1202,7 @@ public struct MediaLibraryFeature {
                         await send(.resourceLoadCompleted(
                             resourceID: resource.id,
                             generation: resourceReadGeneration,
+                            requestID: requestID,
                             result: .success(data),
                         ))
                     } catch let error as MediaLibraryStoreError {
@@ -1017,6 +1213,7 @@ public struct MediaLibraryFeature {
                         await send(.resourceLoadCompleted(
                             resourceID: resource.id,
                             generation: resourceReadGeneration,
+                            requestID: requestID,
                             result: .failure(error),
                         ))
                     } catch {
@@ -1027,6 +1224,7 @@ public struct MediaLibraryFeature {
                         await send(.resourceLoadCompleted(
                             resourceID: resource.id,
                             generation: resourceReadGeneration,
+                            requestID: requestID,
                             result: .failure(.unavailable),
                         ))
                     }

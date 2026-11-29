@@ -662,42 +662,51 @@ public actor MediaLibraryImporter {
     /// Loads committed assets and valid duplicate decisions waiting for the user.
     public func loadLibrarySnapshot() async throws -> MediaLibrarySnapshot {
         try await store.withDurableOperation {
-            try await loadLibrarySnapshotWhileGated()
+            try await loadLibrarySnapshotWhileGated().library
         }
     }
 
-    private func loadLibrarySnapshotWhileGated() async throws -> MediaLibrarySnapshot {
+    /// A journal query failure still permits ordinary Library browsing. Organization needs a complete read.
+    func loadLibrarySnapshotWhileGated(authorize: @Sendable () throws -> Void = {}) async throws
+        -> (library: MediaLibrarySnapshot, journalAvailable: Bool) {
         try Task.checkCancellation()
+        try authorize()
 
         let existingAssets = try await store.loadAssets()
         let snapshot: MediaIngestionJournalSnapshot
         do {
+            try authorize()
             snapshot = try await store.ingestionJournal.snapshot()
         } catch {
             // Journal read failures do not invalidate already committed assets.
-            return try await MediaLibrarySnapshot(assets: store.loadAssets())
+            try authorize()
+            return try await (MediaLibrarySnapshot(assets: store.loadAssets()), false)
         }
 
         guard !snapshot.hasUnidentifiedAssetRows else {
             // Unknown rows prevent recovery and admission, but do not hide valid committed assets.
-            return MediaLibrarySnapshot(
+            return (MediaLibrarySnapshot(
                 assets: existingAssets.filter { !snapshot.unreadableAssetIDs.contains($0.id) },
                 pendingDuplicateDecisions: pendingDuplicateDecisions(in: snapshot.entries),
-            )
+            ), true)
         }
 
+        try authorize()
         let blockedIDs = await reconcile(snapshot: snapshot, using: existingAssets)
+        try authorize()
         let assets = try await store.loadAssets().filter { !blockedIDs.contains($0.id) }
         let latestSnapshot: MediaIngestionJournalSnapshot
         do {
+            try authorize()
             latestSnapshot = try await store.ingestionJournal.snapshot()
         } catch {
-            return MediaLibrarySnapshot(assets: assets)
+            try authorize()
+            return (MediaLibrarySnapshot(assets: assets), false)
         }
-        return MediaLibrarySnapshot(
+        return (MediaLibrarySnapshot(
             assets: assets,
             pendingDuplicateDecisions: pendingDuplicateDecisions(in: latestSnapshot.entries),
-        )
+        ), true)
     }
 
     private func pendingDuplicateDecisions(

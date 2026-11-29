@@ -8,6 +8,7 @@
 import Dependencies
 import Entitlement
 import Foundation
+import GRDB
 import PersistenceSupport
 import Synchronization
 
@@ -60,6 +61,8 @@ final class MediaLibraryResourceLoadFence: Sendable {
 
 /// The dependency boundary used by the TCA media-library feature.
 public struct MediaLibraryClient: Sendable {
+    /// Shares the protected database and its durable-operation gate with the importer.
+    public var collections = MediaCollectionsClient.unavailable()
     /// Loads all assets committed to the vault store.
     public var loadAssets: @Sendable () async throws -> [MediaAsset]
 
@@ -184,6 +187,7 @@ public struct MediaLibraryClient: Sendable {
 
     /// Advances the resource-read generation at the synchronous global-lock boundary.
     public func advanceResourceLoadGeneration() {
+        collections.endSession()
         resourceLoadFence.advance()
     }
 
@@ -291,52 +295,101 @@ extension MediaLibraryClient: DependencyKey {
                 [.protectionKey: FileProtectionType.complete],
                 ofItemAtPath: databaseURL.path,
             )
-            let store = SQLiteMediaLibraryStore(database: database)
-            let resources = try FileMediaResourceRepository(
-                rootURL: libraryRoot.appendingPathComponent("resources", isDirectory: true),
-            )
-            let resourceLoadFence = MediaLibraryResourceLoadFence()
-            let importer = MediaLibraryImporter(
-                store: store,
-                resources: resources,
+            return try configured(
+                database: database,
+                resourceRoot: libraryRoot.appendingPathComponent("resources", isDirectory: true),
+                source: .live,
                 entitlement: .liveValue,
-                sessionIsCurrent: { resourceLoadFence.isCurrent($0) },
-                sessionAdmission: { resourceLoadFence.claimImportAdmission(generation: $0) },
-            )
-
-            return Self(
-                loadAssets: { try await importer.loadAssets() },
-                loadLibrarySnapshot: { try await importer.loadLibrarySnapshot() },
-                importFile: { try await importer.importFile(at: $0) },
-                importFileOutcome: { try await importer.importFileOutcome(at: $0) },
-                resolveDuplicateDecision: { id, choice in
-                    try await importer.resolveDuplicateDecision(for: id, choice: choice)
-                },
-                resourceData: { try resources.data(for: $0) },
-                resourceDataSynchronously: { try resources.data(for: $0) },
-                resourceLoadFence: resourceLoadFence,
-                importFileOutcomeForSession: { url, generation in
-                    try await importer.importFileOutcome(at: url, sessionGeneration: generation)
-                },
-                resolveDuplicateDecisionForSession: { id, choice, generation in
-                    try await importer.resolveDuplicateDecision(
-                        for: id,
-                        choice: choice,
-                        sessionGeneration: generation,
-                    )
-                },
+                now: Date.init,
+                hooks: .init(),
             )
         } catch {
             return unavailableValue
         }
     }
 
+    /// Builds the same client used by the app with a temporary database, local source files and observable commit boundaries.
+    @_spi(Testing)
+    public static func forCollectionsTesting(
+        database: any DatabaseWriter,
+        resourceRoot: URL,
+        beforeAuthorization: @escaping @Sendable () -> Void = {},
+        afterAuthorization: @escaping @Sendable () -> Void = {},
+        afterTransaction: @escaping @Sendable () -> Void = {},
+        afterObserverInstalled: @escaping @Sendable (Database) -> Void = { _ in },
+    ) throws -> Self {
+        try configured(
+            database: database,
+            resourceRoot: resourceRoot,
+            source: .localFile,
+            entitlement: .testValue,
+            now: { Date(timeIntervalSince1970: 1_725_000_000) },
+            hooks: .init(
+                beforeAuthorization: beforeAuthorization,
+                afterAuthorization: afterAuthorization,
+                afterTransaction: afterTransaction,
+                afterObserverInstalled: afterObserverInstalled,
+            ),
+        )
+    }
+
+    private static func configured(
+        database: any DatabaseWriter,
+        resourceRoot: URL,
+        source: MediaSourceClient,
+        entitlement: EntitlementClient,
+        now: @escaping @Sendable () -> Date,
+        hooks: AlbumTransactionHooks,
+    ) throws -> Self {
+        let store = SQLiteMediaLibraryStore(database: database)
+        let resources = try FileMediaResourceRepository(
+            rootURL: resourceRoot,
+        )
+        let resourceLoadFence = MediaLibraryResourceLoadFence()
+        let importer = MediaLibraryImporter(
+            store: store,
+            resources: resources,
+            source: source,
+            entitlement: entitlement,
+            now: now,
+            sessionIsCurrent: { resourceLoadFence.isCurrent($0) },
+            sessionAdmission: { resourceLoadFence.claimImportAdmission(generation: $0) },
+        )
+
+        var client = Self(
+            loadAssets: { try await importer.loadAssets() },
+            loadLibrarySnapshot: { try await importer.loadLibrarySnapshot() },
+            importFile: { try await importer.importFile(at: $0) },
+            importFileOutcome: { try await importer.importFileOutcome(at: $0) },
+            resolveDuplicateDecision: { id, choice in
+                try await importer.resolveDuplicateDecision(for: id, choice: choice)
+            },
+            resourceData: { try resources.data(for: $0) },
+            resourceDataSynchronously: { try resources.data(for: $0) },
+            resourceLoadFence: resourceLoadFence,
+            importFileOutcomeForSession: { url, generation in
+                try await importer.importFileOutcome(at: url, sessionGeneration: generation)
+            },
+            resolveDuplicateDecisionForSession: { id, choice, generation in
+                try await importer.resolveDuplicateDecision(
+                    for: id,
+                    choice: choice,
+                    sessionGeneration: generation,
+                )
+            },
+        )
+        client.collections = importer.makeCollectionsClient(store: store, database: database, hooks: hooks)
+        return client
+    }
+
     private static var unavailableValue: Self {
-        Self(
+        var client = Self(
             loadAssets: { throw MediaLibraryStoreError.unavailable },
             importFile: { _ in throw MediaImportError.persistenceFailed },
             resourceData: { _ in throw MediaLibraryStoreError.unavailable },
         )
+        client.collections = .unavailable(grantSession: true)
+        return client
     }
 }
 

@@ -1,0 +1,76 @@
+CollectionProjection(
+  library: MediaLibrarySnapshot(
+    assets: [
+      [0]: MediaAsset(
+        id: UUID(00000000-0000-0000-0000-000000000030),
+        kind: .stillImage,
+        importedAt: Date(2024-08-30T06:40:00.000Z),
+        capturedAt: Date(2024-08-30T06:23:20.000Z),
+        resources: [
+          [0]: MediaResource(
+            id: UUID(00000000-0000-0000-0000-000000000031),
+            role: .original,
+            relativePath: "00000000-0000-0000-0000-000000000031",
+            sourceFilename: "holiday-photo.png",
+            sourceUTI: "public.png",
+            byteCount: 68,
+            sha256: "1111111111111111111111111111111111111111111111111111111111111111"
+          )
+        ]
+      ),
+      [1]: MediaAsset(
+        id: UUID(00000000-0000-0000-0000-000000000070),
+        kind: .stillImage,
+        importedAt: Date(2024-08-30T06:42:00.000Z),
+        capturedAt: nil,
+        resources: [
+          [0]: MediaResource(
+            id: UUID(00000000-0000-0000-0000-000000000071),
+            role: .original,
+            relativePath: "00000000-0000-0000-0000-000000000071",
+            sourceFilename: "scan.png",
+            sourceUTI: "public.png",
+            byteCount: 90,
+            sha256: "2222222222222222222222222222222222222222222222222222222222222222"
+          )
+        ]
+      )
+    ],
+    pendingDuplicateDecisions: []
+  ),
+  contents: AlbumContents(
+    albums: [
+      [0]: Album(
+        id: UUID(00000000-0000-0000-0000-000000000060),
+        name: "Summer",
+        createdAt: Date(2024-08-30T07:40:00.000Z)
+      ),
+      [1]: Album(
+        id: UUID(00000000-0000-0000-0000-000000000061),
+        name: "Travel",
+        createdAt: Date(2024-08-30T07:41:00.000Z)
+      )
+    ],
+    memberships: [
+      [0]: AlbumMembership(
+        albumID: UUID(00000000-0000-0000-0000-000000000060),
+        assetID: UUID(00000000-0000-0000-0000-000000000030),
+        addedAt: Date(2024-08-30T08:40:00.000Z)
+      ),
+      [1]: AlbumMembership(
+        albumID: UUID(00000000-0000-0000-0000-000000000060),
+        assetID: UUID(00000000-0000-0000-0000-000000000070),
+        addedAt: Date(2024-08-30T07:41:30.000Z)
+      ),
+      [2]: AlbumMembership(
+        albumID: UUID(00000000-0000-0000-0000-000000000061),
+        assetID: UUID(00000000-0000-0000-0000-000000000030),
+        addedAt: Date(2024-08-30T09:40:00.000Z)
+      )
+    ],
+    favoriteIDs: Set([
+      UUID(00000000-0000-0000-0000-000000000030)
+    ])
+  ),
+  revision: 1
+)
