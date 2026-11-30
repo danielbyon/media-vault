@@ -117,6 +117,7 @@ public struct VaultFeature {
         public mutating func commitGlobalLock(
             advanceResourceLoadGeneration: () -> Void,
             advanceBrowserProfileConfigurationGeneration: @Sendable (UInt64) -> Void,
+            gridPreferencesClient: MediaGridPreferencesClient = .noOp,
         ) -> Effect<VaultFeature.Action> {
             guard phase != .locked || isWorking || pendingHiddenVerificationID != nil else {
                 return .none
@@ -142,7 +143,7 @@ public struct VaultFeature {
             shell.isSessionLocked = true
             shell.browser.isSessionLocked = true
             let libraryLock = shell.library.commitSessionLock()
-            let collectionsLock = shell.collections.clearSession()
+            let collectionsLock = shell.collections.clearSession(preferencesClient: gridPreferencesClient)
 
             return .merge(
                 .cancel(id: VaultEffectID.setup),
@@ -314,6 +315,7 @@ extension VaultFeature {
             return state.commitGlobalLock(
                 advanceResourceLoadGeneration: mediaLibrary.advanceResourceLoadGeneration,
                 advanceBrowserProfileConfigurationGeneration: browserProfileConfigurationFence.advance,
+                gridPreferencesClient: mediaLibrary.gridPreferences,
             )
         case let .sessionSettingsChanged(settings):
             guard state.phase == .authenticated, state.sessionSettings != settings else {
@@ -657,7 +659,14 @@ extension VaultFeature {
         }
 
         state.shell.library.beginCollectionSession(session)
-        return state.shell.collections.observe(session, client: client).map { .shell(.collections($0)) }
+        return state.shell
+            .collections
+            .observe(
+                session,
+                client: client,
+                preferencesClient: mediaLibrary.gridPreferences,
+            )
+            .map { .shell(.collections($0)) }
     }
 
     private func submitSetup(state: inout State) -> Effect<Action> {

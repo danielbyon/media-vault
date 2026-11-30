@@ -6,6 +6,8 @@
 //
 
 import ComposableArchitecture
+import CoreFoundation
+import CoreGraphics
 import CustomDump
 import Dependencies
 import Foundation
@@ -18,6 +20,7 @@ import SnapshotTestingCustomDump
 import SwiftUI
 import Synchronization
 import Testing
+import UIKit
 @testable import MediaLibrary
 
 /// Keeps internal recovery bookkeeping out of Library projection snapshots.
@@ -172,11 +175,52 @@ struct MediaLibrarySnapshotTests {
         )
     }
 
+    @Test("Adaptive library grid renders UIKit images and date headers at twelve sizes")
+    func adaptiveLibraryGridSnapshots() {
+        let imageData = (0 ..< 28).map(gridImageData(index:))
+        let assets = gridAssets(imageData: imageData)
+        let dataByResourceID = Dictionary(uniqueKeysWithValues: zip(assets, imageData).compactMap { asset, data in
+            asset.resources.first.map { ($0.id, data) }
+        })
+        let cache = MediaGridImageCache(byteLimit: 128 * 1_024 * 1_024)
+        for width: CGFloat in [320, 428, 640] {
+            let pixelSizes = gridRenditionPixelSizes(for: width)
+            for (asset, data) in zip(assets, imageData) {
+                guard let resource = asset.resources.first, let image = UIImage(data: data) else {
+                    continue
+                }
+
+                let rendition = MediaGridImage(value: image)
+                for pixelSize in pixelSizes {
+                    let key = MediaGridRenditionKey(resource: resource, maximumPixelSize: pixelSize)
+                    cache.insert(rendition, for: key, generation: cache.generation)
+                }
+            }
+        }
+        let imagePipeline = MediaGridImagePipeline(cache: cache, currentResourceGeneration: { 0 }) { resource, _, _ in
+            dataByResourceID[resource.id]
+        }
+        let state = MediaLibraryFeature.State(assets: assets)
+        let layouts: [(String, SwiftUISnapshotLayout)] = [
+            ("compact-phone", .device(config: DeterministicTestSupport.compactPhone)),
+            ("large-phone", .device(config: DeterministicTestSupport.largePhone)),
+            ("regular-ipad", .device(config: DeterministicTestSupport.regularWidthIPad)),
+        ]
+
+        for (widthName, layout) in layouts {
+            for density in MediaGridDensity.allCases {
+                assertSnapshot(
+                    of: view(state: state, density: density, pipeline: imagePipeline),
+                    as: .image(layout: layout),
+                    named: "library-grid-\(widthName)-\(density.rawValue)",
+                )
+            }
+        }
+    }
+
     @Test("A committed still fits a regular-width iPad")
     func committedStillRegularWidthIPad() {
-        var state = MediaLibraryFeature.State(assets: [SnapshotFixtures.asset])
-        state.resourceData[SnapshotFixtures.resourceID] = SnapshotFixtures.imageData
-
+        let state = MediaLibraryFeature.State(assets: [SnapshotFixtures.asset])
         assertSnapshot(
             of: view(state: state),
             as: .image(layout: .device(config: DeterministicTestSupport.regularWidthIPad)),
@@ -331,25 +375,113 @@ struct MediaLibrarySnapshotTests {
         )
     }
 
-    private func collectionStore() -> StoreOf<MediaCollectionsFeature> {
-        Store(initialState: MediaCollectionsFeature.State(
+    private func collectionStore(density: MediaGridDensity? = nil) -> StoreOf<MediaCollectionsFeature> {
+        var state = MediaCollectionsFeature.State(
             session: SnapshotFixtures.session,
             projection: SnapshotFixtures.projection,
-        )) {
+        )
+        if let density {
+            var preferences = MediaGridPreferences.defaults(for: .library)
+            preferences.density = density
+            state.gridPreferences[.library] = preferences
+        }
+        return Store(initialState: state) {
             MediaCollectionsFeature()
         }
     }
 
-    private func view(state: MediaLibraryFeature.State) -> some View {
+    private func view(
+        state: MediaLibraryFeature.State,
+        density: MediaGridDensity? = nil,
+        pipeline injectedPipeline: MediaGridImagePipeline? = nil,
+    ) -> some View {
+        let imagePipeline = injectedPipeline ?? MediaGridImagePipeline(
+            cache: MediaGridImageCache(),
+            currentResourceGeneration: { 0 },
+        ) { _, _, _ in
+            SnapshotFixtures.imageData
+        }
         let store = withDependencies {
             $0.mediaLibrary.loadAssets = { [] }
+            $0.mediaLibrary.gridImagePipeline = imagePipeline
         } operation: {
             Store(initialState: state) {
                 MediaLibraryFeature()
             }
         }
-        return MediaLibraryView(store: store, loadsOnAppear: false, collections: collectionStore())
-            .environment(\.colorScheme, .light)
+        return withDependencies {
+            $0.mediaLibrary.gridImagePipeline = imagePipeline
+        } operation: {
+            MediaLibraryView(store: store, loadsOnAppear: false, collections: collectionStore(density: density))
+                .environment(\.colorScheme, .light)
+                .environment(\.locale, Locale(identifier: "en_US"))
+                .environment(\.calendar, Calendar(identifier: .gregorian))
+                .environment(\.timeZone, snapshotUTCTimeZone())
+        }
+    }
+
+    private func gridAssets(imageData: [Data]) -> [MediaAsset] {
+        imageData.enumerated().map { index, data in
+            let assetID = requiredUUID(String(format: "00000000-0000-0000-0000-%012d", 80_000 + index))
+            let resourceID = requiredUUID(String(format: "00000000-0000-0000-0000-%012d", 81_000 + index))
+            let resource = MediaResource(
+                id: resourceID,
+                role: .original,
+                relativePath: "grid/\(resourceID.uuidString.lowercased()).png",
+                sourceFilename: String(format: "photo-%02d.png", index),
+                sourceUTI: "public.png",
+                byteCount: Int64(data.count),
+                sha256: String(repeating: "a", count: 64),
+            )
+            return MediaAsset(
+                id: assetID,
+                kind: .stillImage,
+                importedAt: SnapshotFixtures.importedAt.addingTimeInterval(TimeInterval(-(index / 7) * 86_400)),
+                resources: [resource],
+            )
+        }
+    }
+
+    private func gridImageData(index: Int) -> Data {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64), format: format)
+        let color = UIColor(
+            hue: CGFloat(index % 12) / 12,
+            saturation: 0.72,
+            brightness: 0.88,
+            alpha: 1,
+        )
+        return renderer.image { context in
+            color.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+            UIColor.white.withAlphaComponent(0.82).setFill()
+            context.cgContext.fillEllipse(in: CGRect(x: 8 + index % 12, y: 10, width: 26, height: 26))
+            UIColor.black.withAlphaComponent(0.24).setFill()
+            context.fill(CGRect(x: 0, y: 48, width: 64, height: 16))
+        }
+        .pngData() ?? SnapshotFixtures.imageData
+    }
+
+    private func snapshotUTCTimeZone() -> TimeZone {
+        guard let timeZone = TimeZone(secondsFromGMT: 0) else {
+            preconditionFailure("The zero-offset time zone must be available to Library snapshots.")
+        }
+
+        return timeZone
+    }
+
+    private func gridRenditionPixelSizes(for width: CGFloat) -> Set<Int> {
+        let horizontalSectionInsets: CGFloat = 4
+        let spacing: CGFloat = 2
+        return Set(MediaGridDensity.allCases.flatMap { density in
+            let cellWidth = density.itemWidth(in: width - horizontalSectionInsets, spacing: spacing)
+            return [CGFloat(2), 3].flatMap { scale in
+                let expected = Int((cellWidth * scale).rounded(.up))
+                // Nearby entries absorb UIKit's point-to-pixel rounding at the configured widths.
+                return (-4 ... 4).map { max(1, expected + $0) }
+            }
+        })
     }
 }
 

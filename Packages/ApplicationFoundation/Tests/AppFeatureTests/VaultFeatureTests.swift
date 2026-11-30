@@ -11,11 +11,11 @@ import DecoySupport
 import Dependencies
 import Entitlement
 import Foundation
-import MediaLibrary
 import Sharing
 import Testing
 import WebKit
 @testable import BrowserFeature
+@testable import MediaLibrary
 @testable import VaultFeature
 
 @Suite("Vault feature")
@@ -653,7 +653,6 @@ struct VaultFeatureTests {
         )
         var initialState = VaultFeature.State(phase: .authenticated)
         initialState.shell.library.isImporting = true
-        initialState.shell.library.resourceData[UUID(90_003)] = Data([0x42])
         let store = TestStore(initialState: initialState) { VaultFeature() }
         store.exhaustivity = .off(showSkippedAssertions: false)
 
@@ -666,7 +665,6 @@ struct VaultFeatureTests {
         #expect(store.state.phase == .locked)
         #expect(!store.state.shell.library.isImporting)
         #expect(store.state.shell.library.assets == [importedAsset])
-        #expect(store.state.shell.library.resourceData.isEmpty)
     }
 
     @Test(
@@ -959,7 +957,6 @@ struct VaultFeatureTests {
             generation: 0,
             result: .success(MediaLibrarySnapshot(assets: [existingAsset])),
         ))))
-        #expect(store.state.shell.library.resourceData.isEmpty)
         #expect(resourceReads.value.isEmpty)
         importedAssetContinuation.finish()
         #expect(importCancellationObserved.value)
@@ -999,13 +996,7 @@ struct VaultFeatureTests {
             $0.shell.library.isLoading = false
             $0.shell.library.assets = [existingAsset, importedAsset]
         }
-        await store.receive(.shell(.library(.resourceLoadCompleted(
-            resourceID: existingResource.id,
-            generation: 1,
-            result: .success(Data([0x42])),
-        )))) {
-            $0.shell.library.resourceData[existingResource.id] = Data([0x42])
-        }
+
         await store.finish()
 
         #expect(store.state.phase == .authenticated)
@@ -1013,17 +1004,16 @@ struct VaultFeatureTests {
         #expect(!store.state.shell.library.isImporting)
         #expect(!store.state.shell.library.isPickerPresented)
         #expect(store.state.shell.library.assets == [existingAsset, importedAsset])
-        #expect(store.state.shell.library.resourceData[existingResource.id] == Data([0x42]))
-        #expect(resourceReads.value == [existingResource.id])
+        #expect(resourceReads.value.isEmpty)
 
         loadedAssetsContinuation.finish()
         loadStartedContinuation.finish()
         importStartedContinuation.finish()
     }
 
-    @Test("Global lock cancels a pending Library resource read")
+    @Test("Global lock invalidates an in-flight grid rendition")
     @MainActor
-    func globalLockCancelsPendingLibraryResourceRead() async {
+    func globalLockInvalidatesPendingGridRendition() async throws {
         let resource = MediaResource(
             id: UUID(),
             role: .original,
@@ -1033,53 +1023,51 @@ struct VaultFeatureTests {
             byteCount: 1,
             sha256: String(repeating: "c", count: 64),
         )
-        let asset = MediaAsset(
-            id: UUID(),
-            kind: .stillImage,
-            importedAt: Date(timeIntervalSince1970: 3),
-            resources: [resource],
-        )
-        let (started, startedContinuation) = AsyncStream.makeStream(of: UUID.self)
+        let imageData =
+            try #require(
+                Data(
+                    base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+                ),
+            )
+        let cache = MediaGridImageCache()
+        let (started, startedContinuation) = AsyncStream.makeStream(of: Void.self)
         let (release, releaseContinuation) = AsyncStream.makeStream(of: Void.self)
         var startedIterator = started.makeAsyncIterator()
-        let resourceReads = LockIsolated<[UUID]>([])
-        let cancellationObserved = LockIsolated(false)
+        var mediaLibrary = MediaLibraryClient(
+            loadAssets: { [] },
+            importFile: { _ in throw MediaImportError.persistenceFailed },
+            resourceData: { _ in imageData },
+        )
+        let pipeline = MediaGridImagePipeline(cache: cache, currentResourceGeneration: { 0 }) { _, _, _ in
+            startedContinuation.yield(())
+            for await _ in release {
+                break
+            }
+            return imageData
+        }
+        mediaLibrary.gridImageCache = cache
+        mediaLibrary.gridImagePipeline = pipeline
 
         let store = TestStore(initialState: VaultFeature.State(phase: .authenticated)) {
             VaultFeature()
         } withDependencies: {
-            $0.mediaLibrary.resourceData = { resource in
-                startedContinuation.yield(resource.id)
-                for await _ in release {
-                    break
-                }
-                guard !Task.isCancelled else {
-                    cancellationObserved.withValue { $0 = true }
-                    return Data([0x42])
-                }
-
-                resourceReads.withValue { $0.append(resource.id) }
-                return Data([0x42])
-            }
+            $0.mediaLibrary = mediaLibrary
         }
         store.exhaustivity = .off(showSkippedAssertions: false)
 
-        await store.send(.shell(.library(.assetsLoadCompleted(
-            generation: 0,
-            result: .success([asset]),
-        ))))
-        let startedResourceID = await startedIterator.next()
-        #expect(startedResourceID == resource.id)
+        let request = Task { await pipeline.image(for: resource, maximumPixelSize: 64) }
+        #expect(await startedIterator.next() != nil)
+        let generationBeforeLock = cache.generation
 
         await store.send(.lock)
         await store.receive(.shell(.browser(.sessionLocked)))
         releaseContinuation.yield(())
-        await store.finish()
 
-        #expect(store.state.shell.library.isSessionLocked)
-        #expect(store.state.shell.library.resourceData.isEmpty)
-        #expect(resourceReads.value.isEmpty)
-        #expect(cancellationObserved.value)
+        #expect(store.state.phase == .locked)
+        #expect(cache.generation == generationBeforeLock + 1)
+        #expect(await request.value == nil)
+        #expect(pipeline.cachedImage(for: resource, maximumPixelSize: 64) == nil)
+        await store.finish()
 
         startedContinuation.finish()
         releaseContinuation.finish()
@@ -1171,17 +1159,6 @@ struct VaultFeatureTests {
             $0.shell.browser.isSessionLocked = false
         }
 
-        await store.send(.shell(.library(.resourceLoadCompleted(
-            resourceID: resource.id,
-            generation: 0,
-            result: .success(Data([0x24])),
-        ))))
-        await store.send(.shell(.library(.resourceLoadCompleted(
-            resourceID: resource.id,
-            generation: 0,
-            result: .failure(.unavailable),
-        ))))
-        #expect(store.state.shell.library.resourceData.isEmpty)
         #expect(store.state.shell.library.error == nil)
 
         await store.send(.shell(.library(.task))) {
@@ -1194,22 +1171,13 @@ struct VaultFeatureTests {
             $0.shell.library.isLoading = false
             $0.shell.library.assets = [asset]
         }
-        await store.receive(.shell(.library(.resourceLoadCompleted(
-            resourceID: resource.id,
-            generation: 1,
-            result: .success(Data([0x42])),
-        )))) {
-            $0.shell.library.resourceData[resource.id] = Data([0x42])
-        }
 
         #expect(mediaLibrary.currentResourceLoadGeneration == 1)
-        #expect(resourceCalls.value == 1)
-        #expect(store.state.shell.library.resourceData[resource.id] == Data([0x42]))
+        #expect(resourceCalls.value == 0)
 
         await store.send(.lock)
         await store.receive(.shell(.browser(.sessionLocked)))
         #expect(mediaLibrary.currentResourceLoadGeneration == 2)
-        #expect(store.state.shell.library.resourceData.isEmpty)
         await store.send(.lock)
         #expect(mediaLibrary.currentResourceLoadGeneration == 2)
         await store.finish()

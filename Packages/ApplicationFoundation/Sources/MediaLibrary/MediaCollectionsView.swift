@@ -6,6 +6,7 @@
 //
 
 import ComposableArchitecture
+import CoreFoundation
 import Dependencies
 import Foundation
 import SwiftUI
@@ -123,8 +124,28 @@ struct CollectionDetail: View {
     private var selectionAuthority: CollectionEditAuthority?
     @State
     private var selectedIDs: Set<UUID> = []
+    @State
+    private var focusedAssetID: UUID?
+    @State
+    private var dateContext = MediaGridDateContext.current
+    @Environment(\.calendar)
+    private var calendar
+    @Environment(\.locale)
+    private var locale
+    @Environment(\.timeZone)
+    private var timeZone
     @Environment(\.dismiss)
     private var dismiss
+    @Dependency(\.mediaLibrary)
+    private var mediaLibrary
+
+    private var environmentDateContext: MediaGridDateContext {
+        MediaGridDateContext(calendar: calendar, locale: locale, timeZone: timeZone)
+    }
+
+    private func refreshDateContext() {
+        dateContext = environmentDateContext
+    }
 
     var body: some View {
         Group {
@@ -135,24 +156,86 @@ struct CollectionDetail: View {
             }
         }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { CollectionLockButton(onLock: onLock) }
+            ToolbarItem(placement: .topBarLeading) {
+                if let projection = store.projection, !assets(in: projection).isEmpty {
+                    Button(selectionAuthority == nil ? "Select Items" : "Cancel Selection") {
+                        if selectionAuthority == nil {
+                            selectionAuthority = authority(for: projection)
+                            focusedAssetID = nil
+                        } else {
+                            endSelection()
+                        }
+                    }
+                    .accessibilityIdentifier("media-collection.select-items")
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                if let album = currentAlbum, let projection = store.projection {
+                    Menu {
+                        Button("Add Items", systemImage: "plus") {
+                            open(.addItems(album.id), authority: authority(for: projection))
+                        }
+                        Button("Delete Album", role: .destructive) {
+                            open(.delete(album.id), authority: authority(for: projection))
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .accessibilityLabel("Album actions")
+                }
+                CollectionLockButton(onLock: onLock)
+            }
         }
         .albumEditor($editor, store: store, onLock: onLock)
         .onChange(of: store.readID) { _, _ in
             endSelection()
+            focusedAssetID = nil
         }
+        .onAppear { refreshDateContext() }
+        .onChange(of: calendar) { _, _ in refreshDateContext() }
+        .onChange(of: locale) { _, _ in refreshDateContext() }
+        .onChange(of: timeZone) { _, _ in refreshDateContext() }
+        .onReceive(MediaGridSystemDateChanges.publisher) { _ in refreshDateContext() }
+        .onDisappear {
+            endSelection()
+            focusedAssetID = nil
+        }
+    }
+
+    private var gridDestination: MediaGridDestination {
+        switch destination {
+        case .favorites:
+            .favorites
+        case let .album(id):
+            .album(id)
+        }
+    }
+
+    private var sortFields: [MediaGridSortField] {
+        destination == .favorites ? [.dateAdded, .dateCaptured] : []
+    }
+
+    private var currentAlbum: Album? {
+        guard case let .album(id) = destination else {
+            return nil
+        }
+
+        return store.projection?.contents.albums.first(where: { $0.id == id })
     }
 
     @ViewBuilder
     private func contents(_ projection: CollectionProjection) -> some View {
         switch destination {
         case .favorites:
-            list(title: "Favorites", assets: projection.library.assets.filter {
-                projection.contents.favoriteIDs.contains($0.id)
-            }, album: nil, projection: projection)
+            grid(
+                title: "Favorites",
+                assets: projection.library.assets.filter { projection.contents.favoriteIDs.contains($0.id) },
+                album: nil,
+                projection: projection,
+            )
         case let .album(id):
             if let album = projection.contents.albums.first(where: { $0.id == id }) {
-                list(
+                grid(
                     title: album.name,
                     assets: projection.members(of: id),
                     album: album,
@@ -165,79 +248,169 @@ struct CollectionDetail: View {
         }
     }
 
-    private func list(
+    private func grid(
         title: String,
         assets: [MediaAsset],
         album: Album?,
         projection: CollectionProjection,
     ) -> some View {
-        let authority = CollectionEditAuthority(session: session, revision: projection.revision, readID: store.readID)
-        return List {
-            Section {
-                if assets.isEmpty {
-                    Text(album == nil ? "No favorites yet." : "This album is empty.")
-                        .foregroundStyle(.secondary)
-                } else {
-                    Button(selectionAuthority == nil ? "Select Items" : "Cancel Selection") {
-                        if selectionAuthority == nil {
-                            selectionAuthority = authority
-                        } else {
-                            endSelection()
-                        }
-                    }
-                    ForEach(assets) { asset in
-                        if selectionAuthority != nil {
-                            AssetSelectionRow(asset: asset, selection: $selectedIDs)
-                        } else {
-                            LabeledContent {
-                                FavoriteButton(
-                                    assetID: asset.id,
-                                    projection: projection,
-                                    store: store,
-                                    authority: authority,
+        let preferenceDestination = album.map { MediaGridDestination.album($0.id) } ?? .favorites
+        let preferences = store.gridPreferences[preferenceDestination] ?? .defaults(for: preferenceDestination)
+        let albumAddedAtByAssetID = Dictionary(uniqueKeysWithValues: projection.contents
+            .memberships
+            .filter { $0.albumID == album?.id }
+            .map { ($0.assetID, $0.addedAt) })
+        let sections = MediaGridProjection.make(
+            assets: assets,
+            destination: preferenceDestination,
+            preferences: preferences,
+            dateContext: dateContext,
+            albumAddedAtByAssetID: albumAddedAtByAssetID,
+        )
+        let authority = authority(for: projection)
+
+        return VStack(spacing: 0) {
+            HStack {
+                Spacer()
+                MediaGridOptionsMenu(
+                    preferences: preferences,
+                    sortFields: sortFields,
+                    onChange: { setGridPreferences($0) },
+                )
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 4)
+
+            if assets.isEmpty {
+                ContentUnavailableView(
+                    album == nil ? "No favorites yet." : "This album is empty.",
+                    systemImage: album == nil ? "heart" : "rectangle.stack",
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                MediaGridCollectionView(
+                    sections: sections,
+                    density: preferences.density,
+                    focusedAssetID: focusedAssetID,
+                    selectedAssetIDs: selectedIDs,
+                    selectionEnabled: selectionAuthority != nil,
+                    imagePipeline: mediaLibrary.gridImagePipeline,
+                    isAssetEligible: { assetID, resource in
+                        store.withState { state in
+                            state.session != nil
+                                && state.allowsGridRendition(
+                                    assetID: assetID,
+                                    resource: resource,
+                                    in: gridDestination,
                                 )
-                                .labelStyle(.iconOnly)
-                            } label: {
-                                Text(asset.collectionLabel)
+                        }
+                    },
+                    onAssetTapped: { asset in
+                        if selectionAuthority != nil {
+                            if selectedIDs.contains(asset.id) {
+                                selectedIDs.remove(asset.id)
+                            } else {
+                                selectedIDs.insert(asset.id)
                             }
+                        } else {
+                            focusedAssetID = asset.id
+                        }
+                    },
+                    onDensityChanged: { density in
+                        var updated = preferences
+                        updated.density = density
+                        setGridPreferences(updated, destination: preferenceDestination)
+                    },
+                )
+
+                if selectionAuthority == nil,
+                   let asset = assets.first(where: { $0.id == focusedAssetID }) {
+                    HStack {
+                        FavoriteButton(
+                            assetID: asset.id,
+                            projection: projection,
+                            store: store,
+                            authority: authority,
+                        )
+                        if let album {
+                            Button("Remove from Album", systemImage: "minus") {
+                                store.send(.submit(
+                                    .remove(albumID: album.id, assetIDs: [asset.id]),
+                                    session: authority.session,
+                                    revision: authority.revision,
+                                    readID: authority.readID,
+                                ))
+                                focusedAssetID = nil
+                            }
+                            .disabled(store.isSaving)
+                            .accessibilityIdentifier("media-collection.remove-from-album")
+                        } else {
+                            Button("Add to Album", systemImage: "rectangle.stack.badge.plus") {
+                                open(.addToAlbum([asset.id]), authority: authority)
+                            }
+                            .disabled(store.isSaving)
+                            .accessibilityIdentifier("media-collection.add-to-album")
                         }
                     }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                }
+
+                if let selectionAuthority {
+                    HStack {
+                        Button("Add to Album") {
+                            open(.addToAlbum(selectedIDs), authority: selectionAuthority)
+                        }
+                        .accessibilityIdentifier("media-collection-selection.add-to-album")
+                        if let album {
+                            Button("Remove from Album", role: .destructive) {
+                                store.send(.submit(
+                                    .remove(albumID: album.id, assetIDs: selectedIDs),
+                                    session: selectionAuthority.session,
+                                    revision: selectionAuthority.revision,
+                                    readID: selectionAuthority.readID,
+                                ))
+                                endSelection()
+                            }
+                            .accessibilityIdentifier("media-collection-selection.remove-from-album")
+                        }
+                    }
+                    .disabled(selectedIDs.isEmpty || store.isSaving)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
                 }
             }
 
-            if let selectionAuthority {
-                Section {
-                    Button("Add to Album") {
-                        open(.addToAlbum(selectedIDs), authority: selectionAuthority)
-                    }
-                    if let album {
-                        Button("Remove from Album", role: .destructive) {
-                            store.send(.submit(
-                                .remove(albumID: album.id, assetIDs: selectedIDs),
-                                session: selectionAuthority.session,
-                                revision: selectionAuthority.revision,
-                                readID: selectionAuthority.readID,
-                            ))
-                            endSelection()
-                        }
-                    }
-                }
-                .disabled(selectedIDs.isEmpty || store.isSaving)
-            } else if let album {
-                Section {
-                    Button("Add Items", systemImage: "plus") {
-                        open(.addItems(album.id), authority: authority)
-                    }
-                    Button("Delete Album", role: .destructive) {
-                        open(.delete(album.id), authority: authority)
-                    }
-                }
-            }
             if store.editFailed {
                 CollectionEditFailure()
+                    .padding(.horizontal, 12)
             }
         }
         .navigationTitle(title)
+    }
+
+    private func assets(in projection: CollectionProjection) -> [MediaAsset] {
+        switch destination {
+        case .favorites:
+            projection.library.assets.filter { projection.contents.favoriteIDs.contains($0.id) }
+        case let .album(id):
+            projection.members(of: id)
+        }
+    }
+
+    private func authority(for projection: CollectionProjection) -> CollectionEditAuthority {
+        CollectionEditAuthority(session: session, revision: projection.revision, readID: store.readID)
+    }
+
+    private func setGridPreferences(
+        _ preferences: MediaGridPreferences,
+        destination: MediaGridDestination? = nil,
+    ) {
+        store.send(.gridPreferenceChanged(
+            session,
+            destination: destination ?? gridDestination,
+            preferences: preferences,
+        ))
     }
 
     private func open(_ purpose: AlbumEditorPurpose, authority: CollectionEditAuthority) {
@@ -294,6 +467,7 @@ struct FavoriteButton: View {
         }
         .buttonStyle(.borderless)
         .disabled(store.isSaving)
+        .accessibilityIdentifier("media-library.favorite-action")
     }
 }
 

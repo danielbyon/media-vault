@@ -109,9 +109,9 @@ extension AppHostedUITests {
             browserWindow.rootViewController = nil
         }
 
-        @Test("The Library reloads cleared resources when authentication remounts its view")
+        @Test("The Library reloads assets after authentication without reading originals")
         @MainActor
-        func libraryResourcesReloadAfterAuthenticationRemount() async throws {
+        func libraryAssetsReloadAfterAuthenticationRemount() async throws {
             let suiteName = "RootFeatureTests.LibraryUnlock.\(UUID().uuidString)"
             let defaults = try #require(UserDefaults(suiteName: suiteName))
             defaults.removePersistentDomain(forName: suiteName)
@@ -158,7 +158,7 @@ extension AppHostedUITests {
                 },
                 credentialVerify: { _ in .succeeded },
             )
-            let (controller, window) = mountRootView(store)
+            let (_, window) = mountRootView(store)
             defer {
                 window.isHidden = true
                 window.rootViewController = nil
@@ -170,16 +170,16 @@ extension AppHostedUITests {
                 timeout: .seconds(10),
                 matching: { $0 == 1 },
             )
-            try await waitForLibraryResourceReload(
+            try await waitForLibraryAssets(
                 store,
-                resourceID: resource.id,
-                expectedData: Data([0x42]),
+                assetID: asset.id,
                 timeout: .seconds(10),
             )
+            #expect(resourceReadCount.value == 0)
             store.send(.vault(.lock))
             #expect(store.state.vault.phase == .locked)
             #expect(store.state.vault.shell.library.isSessionLocked)
-            #expect(store.state.vault.shell.library.resourceData.isEmpty)
+            #expect(resourceReadCount.value == 0)
 
             store.send(.vault(.beginAuthentication))
             store.send(.vault(.authenticationCredentialChanged("valid credential")))
@@ -190,16 +190,15 @@ extension AppHostedUITests {
                 timeout: .seconds(10),
                 matching: { $0 == 2 },
             )
-            try await waitForLibraryResourceReload(
+            try await waitForLibraryAssets(
                 store,
-                resourceID: resource.id,
-                expectedData: Data([0x43]),
+                assetID: asset.id,
                 timeout: .seconds(10),
             )
             #expect(store.state.vault.phase == .authenticated)
-            #expect(store.state.vault.shell.library.resourceData[resource.id] == Data([0x43]))
+            #expect(store.state.vault.shell.library.assets.map(\.id) == [asset.id])
             #expect(loadCount.value == 2)
-            #expect(resourceReadCount.value == 2)
+            #expect(resourceReadCount.value == 0)
         }
     }
 }
@@ -344,10 +343,9 @@ private func waitForStreamValue<Value: Sendable>(
 }
 
 @MainActor
-private func waitForLibraryResourceReload(
+private func waitForLibraryAssets(
     _ store: StoreOf<RootFeature>,
-    resourceID: UUID,
-    expectedData: Data,
+    assetID: UUID,
     timeout: Duration,
 ) async throws {
     let updates = AsyncStream.makeStream(of: RootFeature.State.self)
@@ -360,15 +358,15 @@ private func waitForLibraryResourceReload(
     }
 
     try Task.checkCancellation()
-    guard store.state.vault.shell.library.resourceData[resourceID] != expectedData else {
+    guard !store.state.vault.shell.library.assets.contains(where: { $0.id == assetID }) else {
         return
     }
 
     _ = try await waitForStreamValue(
         updates.stream,
-        description: "Library resource reload state",
+        description: "Library asset reload state",
         timeout: timeout,
-        matching: { $0.vault.shell.library.resourceData[resourceID] == expectedData },
+        matching: { $0.vault.shell.library.assets.contains(where: { $0.id == assetID }) },
     )
 }
 
