@@ -8,6 +8,7 @@
 import ComposableArchitecture
 import CoreFoundation
 import Entitlement
+import Foundation
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -17,29 +18,56 @@ import UniformTypeIdentifiers
 public struct MediaLibraryView: View {
     private let store: StoreOf<MediaLibraryFeature>
     private let loadsOnAppear: Bool
+    @State
+    private var albumEditor: AlbumEditorRoute?
+    private let collections: StoreOf<MediaCollectionsFeature>?
+    private let onLock: () -> Void
 
-    /// Creates a Library surface backed by media-library state.
+    /// Presents the Library and its import controls.
     public init(store: StoreOf<MediaLibraryFeature>) {
         self.init(store: store, loadsOnAppear: true)
     }
 
-    init(store: StoreOf<MediaLibraryFeature>, loadsOnAppear: Bool) {
-        self.store = store
-        self.loadsOnAppear = loadsOnAppear
+    /// Adds album and Favorite actions to rows visible in this session’s recovered Library.
+    public init(
+        store: StoreOf<MediaLibraryFeature>,
+        collections: StoreOf<MediaCollectionsFeature>,
+        onLock: @escaping () -> Void,
+    ) {
+        self.init(store: store, loadsOnAppear: true, collections: collections, onLock: onLock)
     }
 
-    /// Renders committed stills, an empty state, import progress, and import errors.
+    init(
+        store: StoreOf<MediaLibraryFeature>,
+        loadsOnAppear: Bool,
+        collections: StoreOf<MediaCollectionsFeature>? = nil,
+        onLock: @escaping () -> Void = {},
+    ) {
+        self.store = store
+        self.loadsOnAppear = loadsOnAppear
+        self.collections = collections
+        self.onLock = onLock
+    }
+
+    /// Shows Library assets, import controls, and retry actions for failed reads.
     public var body: some View {
-        ScrollView {
+        let eligibleIDs = Set(collections?.projection?.library.assets.map(\.id) ?? [])
+        return ScrollView {
             VStack(spacing: 16) {
                 if store.isLoading {
                     ProgressView("Loading Library")
+                } else if store.collectionReadUnavailable {
+                    collectionReadUnavailableState
                 } else if store.assets.isEmpty {
                     emptyState
                 } else {
                     ForEach(store.assets) { asset in
-                        assetRow(asset)
+                        assetRow(asset, canOrganize: eligibleIDs.contains(asset.id))
                     }
+                }
+
+                if collections?.editFailed == true {
+                    CollectionEditFailure()
                 }
 
                 if store.isImporting {
@@ -47,7 +75,8 @@ public struct MediaLibraryView: View {
                         .frame(maxWidth: .infinity)
                 }
 
-                if let error = store.error {
+                if let error = store.error,
+                   !(store.collectionReadUnavailable && error == .resourceUnavailable) {
                     errorPanel(error)
                 }
             }
@@ -59,6 +88,7 @@ public struct MediaLibraryView: View {
             importButton
                 .padding()
         }
+        .albumEditor($albumEditor, store: collections, onLock: onLock)
         .fileImporter(
             isPresented: pickerBinding,
             allowedContentTypes: [.image],
@@ -150,6 +180,18 @@ public struct MediaLibraryView: View {
         .accessibilityHint("Choose one still image from Files")
     }
 
+    private var collectionReadUnavailableState: some View {
+        ContentUnavailableView {
+            Label("Library unavailable", systemImage: "photo.on.rectangle.angled")
+        } description: {
+            Text("The Library could not be loaded.")
+        } actions: {
+            Button("Retry") {
+                store.send(.collectionReadRetryTapped)
+            }
+        }
+    }
+
     private var emptyState: some View {
         ContentUnavailableView {
             Label("Library", systemImage: "photo.on.rectangle.angled")
@@ -164,7 +206,7 @@ public struct MediaLibraryView: View {
         }
     }
 
-    private func assetRow(_ asset: MediaAsset) -> some View {
+    private func assetRow(_ asset: MediaAsset, canOrganize: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if let resource = asset.resources.first,
                let data = store.resourceData[resource.id],
@@ -185,6 +227,16 @@ public struct MediaLibraryView: View {
                     .font(.subheadline)
                     .lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
+            }
+            if canOrganize, let collections, let session = collections.session,
+               let projection = collections.projection {
+                LibraryAlbumActions(
+                    assetID: asset.id,
+                    projection: projection,
+                    authority: .init(session: session, revision: projection.revision, readID: collections.readID),
+                    store: collections,
+                    open: { albumEditor = $0 },
+                )
             }
         }
         .padding(12)
@@ -322,5 +374,29 @@ public struct MediaLibraryView: View {
         case .storeFailure:
             "The App Store could not complete the request. Try again."
         }
+    }
+}
+
+private struct LibraryAlbumActions: View {
+    let assetID: UUID
+    let projection: CollectionProjection
+    let authority: CollectionEditAuthority
+    let store: StoreOf<MediaCollectionsFeature>
+    let open: (AlbumEditorRoute) -> Void
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack { actions }
+            VStack(alignment: .leading) { actions }
+        }
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        FavoriteButton(assetID: assetID, projection: projection, store: store, authority: authority)
+        Button("Add to Album", systemImage: "rectangle.stack.badge.plus") {
+            open(AlbumEditorRoute(purpose: .addToAlbum([assetID]), authority: authority))
+        }
+        .disabled(store.isSaving)
     }
 }

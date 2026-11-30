@@ -142,12 +142,14 @@ public struct VaultFeature {
             shell.isSessionLocked = true
             shell.browser.isSessionLocked = true
             let libraryLock = shell.library.commitSessionLock()
+            let collectionsLock = shell.collections.clearSession()
 
             return .merge(
                 .cancel(id: VaultEffectID.setup),
                 .cancel(id: VaultEffectID.authentication),
                 .cancel(id: VaultEffectID.hiddenVerification),
                 libraryLock.map { .shell(.library($0)) },
+                collectionsLock.map { .shell(.collections($0)) },
                 .send(.shell(.browser(.sessionLocked))),
             )
         }
@@ -346,6 +348,10 @@ extension VaultFeature {
             state.phase = .loading
             state.error = nil
         case let .configurationLoaded(result):
+            guard state.phase == .loading else {
+                return .none
+            }
+
             state.isWorking = false
             switch result {
             case let .success(configuration):
@@ -456,10 +462,10 @@ extension VaultFeature {
         case let .success(configuration):
             apply(configuration, to: &state)
             state.phase = .authenticated
-            unlockShell(state: &state)
             state.credentialInput = ""
             state.confirmationInput = ""
             state.error = nil
+            return unlockShell(state: &state)
         case let .failure(error):
             if error == .alreadyConfigured {
                 state.phase = .loading
@@ -527,7 +533,7 @@ extension VaultFeature {
                 return .none
             }
 
-            completeAuthentication(result, state: &state)
+            return completeAuthentication(result, state: &state)
         default:
             return .none
         }
@@ -537,14 +543,14 @@ extension VaultFeature {
     private func completeAuthentication(
         _ result: VaultCredentialVerificationResult,
         state: inout State,
-    ) {
+    ) -> Effect<Action> {
         state.isWorking = false
         switch result {
         case .succeeded:
             state.phase = .authenticated
-            unlockShell(state: &state)
             state.credentialInput = ""
             state.error = nil
+            return unlockShell(state: &state)
         case .incorrect:
             state.phase = .authentication
             state.error = .incorrectCredential
@@ -552,6 +558,7 @@ extension VaultFeature {
             state.phase = .authentication
             state.error = .unavailable
         }
+        return .none
     }
 
     private func handleHiddenVerification(into state: inout State, action: Action) -> Effect<Action> {
@@ -612,38 +619,45 @@ extension VaultFeature {
             state.pendingHiddenVerificationID = nil
             switch result {
             case .success(true):
-                completeHiddenVerification(.succeeded, state: &state)
+                return completeHiddenVerification(.succeeded, state: &state)
             case .success(false):
-                completeHiddenVerification(.incorrect, state: &state)
+                return completeHiddenVerification(.incorrect, state: &state)
             case .failure:
-                completeHiddenVerification(.unavailable, state: &state)
+                return completeHiddenVerification(.unavailable, state: &state)
             }
         default:
             return .none
         }
-        return .none
     }
 
     private func completeHiddenVerification(
         _ result: VaultCredentialVerificationResult,
         state: inout State,
-    ) {
+    ) -> Effect<Action> {
         state.isWorking = false
         guard result == .succeeded else {
             state.phase = .locked
-            return
+            return .none
         }
 
         state.phase = .authenticated
-        unlockShell(state: &state)
         state.credentialInput = ""
         state.error = nil
+        return unlockShell(state: &state)
     }
 
-    private func unlockShell(state: inout State) {
+    private func unlockShell(state: inout State) -> Effect<Action> {
         state.shell.isSessionLocked = false
         state.shell.library.isSessionLocked = false
         state.shell.browser.isSessionLocked = false
+        let client = mediaLibrary.collections
+        let session = client.beginSession()
+        guard client.currentSession() == session else {
+            return .none
+        }
+
+        state.shell.library.beginCollectionSession(session)
+        return state.shell.collections.observe(session, client: client).map { .shell(.collections($0)) }
     }
 
     private func submitSetup(state: inout State) -> Effect<Action> {

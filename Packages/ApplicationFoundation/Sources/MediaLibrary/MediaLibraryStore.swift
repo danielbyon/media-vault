@@ -29,6 +29,7 @@ public protocol MediaLibraryStore: Sendable {
 /// A SQLiteData-backed canonical media store.
 public actor SQLiteMediaLibraryStore: MediaLibraryStore {
     private let database: any DatabaseWriter
+    nonisolated let collectionAccess = CollectionAccess()
     private let logicalAssetCountOverride: (@Sendable () async throws -> Int)?
     nonisolated let ingestionJournal: SQLiteMediaLibraryIngestionJournal
     private var hasActiveDurableOperation = false
@@ -112,18 +113,18 @@ public actor SQLiteMediaLibraryStore: MediaLibraryStore {
     /// gate remains held across every await in `operation`, including admission,
     /// staging, journal acceptance, reconciliation, and canonical commit.
     func withDurableOperation<T: Sendable>(
+        notifyingCollections: Bool = true,
         _ operation: @Sendable () async throws -> T,
     ) async throws -> T {
         try await acquireDurableOperation()
-        do {
-            try Task.checkCancellation()
-            let result = try await operation()
+        defer {
+            if notifyingCollections {
+                collectionAccess.didChange()
+            }
             releaseDurableOperation()
-            return result
-        } catch {
-            releaseDurableOperation()
-            throw error
         }
+        try Task.checkCancellation()
+        return try await operation()
     }
 
     /// Waits until another durable operation is queued for this store.
@@ -382,7 +383,10 @@ public actor SQLiteMediaLibraryStore: MediaLibraryStore {
     private func prepareSchema() async throws {
         try await ingestionJournal.prepareSchema()
         try await database.write { db in
-            try db.execute(sql: "PRAGMA foreign_keys = ON")
+            guard try Bool.fetchOne(db, sql: "PRAGMA foreign_keys") == true else {
+                throw MediaLibraryStoreError.unavailable
+            }
+
             try db.execute(
                 sql: """
                 CREATE TABLE IF NOT EXISTS media_assets (
@@ -410,6 +414,7 @@ public actor SQLiteMediaLibraryStore: MediaLibraryStore {
             try db.execute(
                 sql: "CREATE INDEX IF NOT EXISTS media_resources_asset_id ON media_resources(asset_id)",
             )
+            try AlbumStorage.prepare(in: db)
         }
     }
 

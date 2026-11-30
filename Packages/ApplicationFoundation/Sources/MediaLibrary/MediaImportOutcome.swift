@@ -16,6 +16,15 @@ public enum MediaImportOutcome: Equatable, Sendable {
     case duplicatePending(MediaDuplicateDecisionRequest)
 }
 
+/// An accepted import failure paired with its durable journal identity.
+struct AcceptedMediaImportFailure: Error, Equatable, Sendable {
+    /// The asset ID used as the ingestion journal's durable key.
+    let ingestionID: UUID
+
+    /// The import failure reported after journal acceptance.
+    let error: MediaImportError
+}
+
 /// A staged image that matches one or more committed assets.
 public struct MediaDuplicateDecisionRequest: Equatable, Identifiable, Sendable {
     /// The journal identifier used to resolve this decision.
@@ -61,13 +70,30 @@ public struct MediaLibrarySnapshot: Equatable, Sendable {
     /// Valid duplicate decisions that remain unresolved.
     public let pendingDuplicateDecisions: [MediaDuplicateDecisionRequest]
 
+    /// Journal entries recovered into the eligible assets returned by this read.
+    let recoveredIngestionIDs: Set<UUID>
+
     /// Creates a snapshot returned by the media-library client.
     public init(
         assets: [MediaAsset],
         pendingDuplicateDecisions: [MediaDuplicateDecisionRequest] = [],
     ) {
+        self.init(assets: assets, pendingDuplicateDecisions: pendingDuplicateDecisions, recoveredIngestionIDs: [])
+    }
+
+    init(
+        assets: [MediaAsset],
+        pendingDuplicateDecisions: [MediaDuplicateDecisionRequest],
+        recoveredIngestionIDs: Set<UUID>,
+    ) {
         self.assets = assets
         self.pendingDuplicateDecisions = pendingDuplicateDecisions
+        self.recoveredIngestionIDs = recoveredIngestionIDs
+    }
+
+    /// Compares the Library content exposed to callers.
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.assets == rhs.assets && lhs.pendingDuplicateDecisions == rhs.pendingDuplicateDecisions
     }
 }
 

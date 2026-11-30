@@ -21,7 +21,6 @@ import DecoySupport
 import Dependencies
 import Foundation
 import FoundationTestSupport
-import MediaLibrary
 import ObjectiveC
 import Observation
 import QuartzCore
@@ -33,6 +32,7 @@ import UIKit
 import UIUtilities
 import VaultFeature
 @testable import BrowserFeature
+@testable import MediaLibrary
 @testable import PresentationSupport
 
 extension AppHostedUITests {
@@ -799,6 +799,209 @@ extension AppHostedUITests {
             }
         }
 
+        @Test("Deactivation occludes an authenticated collection and Lock discards its projection")
+        func privateCollectionIsOccludedAndClearedOnLock() async throws {
+            let session = CollectionSession(id: UUID())
+            let projection = privateAlbumProjection()
+            let album = try #require(projection.contents.albums.first)
+            let resource = try #require(projection.library.assets.first?.resources.first)
+            let (store, removeDefaults) = try makeRootStore(
+                phase: .authenticated,
+                clock: LockIsolated(ContinuousClock.now),
+                collections: .init(session: session, projection: projection),
+            )
+            defer { removeDefaults() }
+            let host = try await makeRootPrivacyHost(
+                store: store,
+                frame: CGRect(x: 0, y: 0, width: 390, height: 844),
+                horizontalSizeClass: .compact,
+                scenePhase: .active,
+            )
+
+            do {
+                #expect(store.vault.shell.selectedTab == .collections)
+                #expect(store.vault.shell.collections.projection?.contents.albums == [album])
+                let transition = try await deactivateAndAwaitPrivacyCover(in: host)
+                #expect(transition.primaryDecoyAtKey.isTopmostSubview)
+                #expect(!transition.primaryDecoyAtKey.isHidden)
+                #expect(transition.primaryDecoyAtKey.alpha == 1)
+                #expect(transition.primaryDecoyAtKey.isOpaque)
+                #expect(transition.primaryDecoyAtKey.frame == host.window.bounds)
+                try expectRootPrivacyState(
+                    host,
+                    phase: .authenticated,
+                    returnPending: false,
+                    coverVisible: true,
+                    expectedCoverWindow: transition.coverWindow,
+                )
+                let decoy = try #require(primaryDecoy(in: host))
+                try expectCalculatorFace(
+                    in: decoy,
+                    surface: .collections,
+                    privateText: [album.name, resource.sourceFilename, "Favorites"],
+                )
+
+                store.send(.vault(.lock))
+                store.send(.vault(.shell(.collections(.loaded(session, readID: 0, .success(projection))))))
+                #expect(store.vault.shell.collections.session == nil)
+                #expect(store.vault.shell.collections.projection == nil)
+                try expectRootPrivacyState(
+                    host,
+                    phase: .locked,
+                    returnPending: false,
+                    coverVisible: true,
+                    expectedCoverWindow: transition.coverWindow,
+                )
+            } catch {
+                try? await unmountRootPrivacyHost(host)
+                throw error
+            }
+            try await unmountRootPrivacyHost(host)
+        }
+
+        @Test("Manual Lock dismisses each open album editor", arguments: HostedAlbumScreen.allCases)
+        func presentedAlbumEditorDuringManualLock(_ screen: HostedAlbumScreen) async throws {
+            try await expectPresentedEditorDismissal(screen, automatic: false)
+        }
+
+        @Test("Auto-lock expiry dismisses each open album editor", arguments: HostedAlbumScreen.allCases)
+        func presentedAlbumEditorDuringAutoLock(_ screen: HostedAlbumScreen) async throws {
+            try await expectPresentedEditorDismissal(screen, automatic: true)
+        }
+
+        private func expectPresentedEditorDismissal(_ screen: HostedAlbumScreen, automatic: Bool) async throws {
+            let session = CollectionSession(id: UUID())
+            let start = ContinuousClock.now
+            let clock = LockIsolated(start)
+            let projection = privateAlbumProjection()
+            let album = try #require(projection.contents.albums.first)
+            let purpose: AlbumEditorPurpose =
+                switch screen {
+                case .picker:
+                    .fromSelection
+                case .name:
+                    .empty
+                case .deletion:
+                    .delete(album.id)
+                }
+            let route = AlbumEditorRoute(
+                purpose: purpose,
+                authority: .init(session: session, revision: projection.revision, readID: 0),
+            )
+            let editor = HostedAlbumPresentation()
+            let (store, removeDefaults) = try makeRootStore(
+                phase: .authenticated,
+                clock: clock,
+                collections: .init(session: session, projection: projection),
+            )
+            defer { removeDefaults() }
+            let host = try await makeRootPrivacyHost(
+                store: store,
+                frame: CGRect(x: 0, y: 0, width: 390, height: 844),
+                horizontalSizeClass: .compact,
+                scenePhase: .active,
+                editor: editor,
+            )
+            do {
+                #expect(host.controller.presentedViewController == nil)
+                editor.route = route
+                try await awaitEditorCondition("album editor visible") {
+                    guard let modal = host.controller.presentedViewController, let view = modal.viewIfLoaded,
+                          view.window === host.window, !modal.isBeingPresented else {
+                        return false
+                    }
+
+                    return Self.editorSubviews(view, of: UINavigationBar.self)
+                        .contains { $0.topItem?.title == purpose.title }
+                }
+                let presented = try #require(host.controller.presentedViewController)
+                #expect(editor.route == route)
+                if screen == .name {
+                    let field = try #require(Self.editorSubviews(presented.view, of: UITextField.self)
+                        .first { $0.placeholder == "Name" })
+                    field.text = "Private draft"
+                    field.sendActions(for: .editingChanged)
+                    #expect(field.text == "Private draft")
+                }
+
+                if automatic {
+                    store.send(.applicationPhaseChanged(.background))
+                    #expect(store.vault.phase == .authenticated)
+                    #expect(editor.route == route)
+                    #expect(store.applicationReturnPending)
+                    clock.withValue { $0 = start.advanced(by: .seconds(31)) }
+                    store.send(.applicationPhaseChanged(.active))
+                } else {
+                    store.send(.vault(.lock))
+                }
+                #expect(store.vault.phase == .locked)
+                #expect(store.vault.shell.collections.session == nil)
+                #expect(store.vault.shell.collections.projection == nil)
+                try await awaitEditorCondition("revoked album sheet removed") {
+                    editor.route == nil && host.controller.presentedViewController == nil && presented.viewIfLoaded?
+                        .window == nil
+                }
+
+                // Deliver the confirmation with the authority captured before Lock.
+                let command: CollectionCommand =
+                    if screen == .deletion {
+                        .delete(albumID: album.id)
+                    } else {
+                        .create(
+                            id: UUID(),
+                            name: "Private draft",
+                            assetIDs: screen == .picker ? Set(projection.library.assets.map(\.id)) : [],
+                            date: album.createdAt,
+                        )
+                    }
+                store.send(.vault(.shell(.collections(.submit(
+                    command,
+                    session: route.authority.session,
+                    revision: route.authority.revision,
+                    readID: route.authority.readID,
+                )))))
+                #expect(store.vault.shell.collections == .init())
+            } catch {
+                try? await unmountRootPrivacyHost(host)
+                throw error
+            }
+            try await unmountRootPrivacyHost(host)
+        }
+
+        private static func editorSubviews<T: UIView>(_ view: UIView, of type: T.Type) -> [T] {
+            ([view as? T].compactMap(\.self)) + view.subviews.flatMap { editorSubviews($0, of: type) }
+        }
+
+        private func awaitEditorCondition(_ event: String, until condition: () -> Bool) async throws {
+            let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+            while !condition() {
+                guard ContinuousClock.now < deadline else {
+                    throw ScenePrivacyCallbackTimeout(event: event)
+                }
+
+                try await Task.sleep(for: .milliseconds(16))
+            }
+        }
+
+        private func privateAlbumProjection() -> CollectionProjection {
+            let album = Album(id: UUID(), name: "Private family album", createdAt: Date(timeIntervalSince1970: 100))
+            let resource = MediaResource(
+                id: UUID(),
+                role: .original,
+                relativePath: "original.png",
+                sourceFilename: "Private coast.png",
+                sourceUTI: "public.png",
+                byteCount: 1,
+                sha256: String(repeating: "a", count: 64),
+            )
+            let asset = MediaAsset(id: UUID(), kind: .stillImage, importedAt: album.createdAt, resources: [resource])
+            var contents = AlbumContents()
+            contents.albums = [album]
+            contents.memberships = [.init(albumID: album.id, assetID: asset.id, addedAt: album.createdAt)]
+            contents.favoriteIDs = [asset.id]
+            return CollectionProjection(library: .init(assets: [asset]), contents: contents, revision: 7)
+        }
+
         @Test("Root presentation content snapshots cover primary shell states", .snapshots(record: .never))
         func rootPresentationSnapshotsCoverPrimaryShellStates() async throws {
             for layout in RootPrivacySnapshotLayout.allCases {
@@ -879,11 +1082,16 @@ extension AppHostedUITests {
             phase: VaultFeaturePhase,
             clock: LockIsolated<ContinuousClock.Instant>,
             calculatorPersistenceLoad: CalculatorPersistenceLoadSignal? = nil,
+            collections: MediaCollectionsFeature.State? = nil,
         ) throws -> (
             store: StoreOf<RootFeature>,
             removePersistentDomain: () -> Void,
         ) {
             var vault = VaultFeature.State(phase: phase, configuredKind: .pin)
+            if let collections {
+                vault.shell.selectedTab = .collections
+                vault.shell.collections = collections
+            }
             vault.sessionSettings = VaultSessionSettings(autoLockTimeout: .seconds30)
             vault.sessionSettingsLoaded = true
             let suiteName = "ScenePrivacySnapshots.\(UUID().uuidString)"
@@ -1327,6 +1535,7 @@ extension AppHostedUITests {
             frame: CGRect,
             horizontalSizeClass: UserInterfaceSizeClass,
             scenePhase: ScenePhase,
+            editor: HostedAlbumPresentation? = nil,
         ) async throws -> ScenePrivacyCoverTestHost {
             let window = UIKitTestSupport.makeWindow(frame: frame)
             let scene = try #require(window.windowScene)
@@ -1342,11 +1551,17 @@ extension AppHostedUITests {
             )
             model.scenePhase = scenePhase
 
-            let rootView = RootView(store: store)
+            let rootView =
+                if let editor {
+                    AnyView(HostedAlbumEditorRoot(store: store, editor: editor))
+                } else {
+                    AnyView(RootView(store: store))
+                }
+            let foregroundRoot = rootView
                 .environment(\.scenePhase, scenePhase)
                 .environment(\.horizontalSizeClass, horizontalSizeClass)
             let rootViewDisappearance = RootPrivacySnapshotViewDisappearance()
-            let instrumentedRootView = rootView.onDisappear {
+            let instrumentedRootView = foregroundRoot.onDisappear {
                 rootViewDisappearance.signal()
             }
             let (appearanceEvents, appearanceContinuation) = AsyncStream<Void>.makeStream(
@@ -1732,6 +1947,7 @@ extension AppHostedUITests {
         private func expectCalculatorFace(
             in decoy: UIView,
             surface: ScenePrivacyCoverTestSurface,
+            privateText: [String] = [],
         ) throws {
             let labels = decoy.subviews.compactMap { $0 as? UILabel }
             let display = try #require(
@@ -1779,7 +1995,7 @@ extension AppHostedUITests {
             ] + ([display] + keys).flatMap { label in
                 [label.text, label.accessibilityLabel, label.accessibilityValue, label.accessibilityHint]
             }
-            for fixtureText in [surface.heading, surface.detail] {
+            for fixtureText in [surface.heading, surface.detail] + privateText {
                 #expect(
                     faceText
                         .compactMap(\.self)
@@ -1852,6 +2068,35 @@ extension AppHostedUITests {
         private func expectLastCoverageUpdate(_ expected: Bool, from host: ScenePrivacyCoverTestHost) {
             #expect(host.model.receivedUpdates.last == expected)
         }
+    }
+}
+
+enum HostedAlbumScreen: CaseIterable, Sendable {
+    case picker
+    case name
+    case deletion
+}
+
+@MainActor
+@Observable
+private final class HostedAlbumPresentation {
+    var route: AlbumEditorRoute?
+}
+
+/// Drives the production sheet binding from the test and keeps its presenter mounted through Lock.
+private struct HostedAlbumEditorRoot: View {
+    let store: StoreOf<RootFeature>
+    @Bindable
+    var editor: HostedAlbumPresentation
+
+    var body: some View {
+        RootView(store: store)
+            .albumEditor(
+                $editor.route,
+                store: store.scope(state: \.vault.shell.collections, action: \.vault.shell.collections),
+            ) {
+                store.send(.vault(.lock))
+            }
     }
 }
 
@@ -1965,11 +2210,14 @@ enum RootPrivacySnapshotLayout: CaseIterable, Sendable {
 }
 
 private enum ScenePrivacyCoverTestSurface: Equatable {
+    case collections
     case library
     case browser
 
     var heading: String {
         switch self {
+        case .collections:
+            "Collections"
         case .library:
             "Library"
         case .browser:
@@ -1979,6 +2227,8 @@ private enum ScenePrivacyCoverTestSurface: Equatable {
 
     var detail: String {
         switch self {
+        case .collections:
+            "New Album"
         case .library:
             "Sample media"
         case .browser:

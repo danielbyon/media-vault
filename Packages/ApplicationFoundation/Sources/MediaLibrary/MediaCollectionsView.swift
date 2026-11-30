@@ -1,0 +1,666 @@
+//
+//  MediaCollectionsView.swift
+//  MediaVault
+//
+//  SPDX-License-Identifier: GPL-3.0-or-later
+//
+
+import ComposableArchitecture
+import Dependencies
+import Foundation
+import SwiftUI
+import UIKit
+
+/// Lists the albums and global Favorites visible in the current vault session.
+@MainActor
+public struct MediaCollectionsView: View {
+    private let store: StoreOf<MediaCollectionsFeature>
+    private let onLock: () -> Void
+
+    /// The shell supplies its Lock action so editors can lock the vault while a sheet is frontmost.
+    public init(store: StoreOf<MediaCollectionsFeature>, onLock: @escaping () -> Void) {
+        self.store = store
+        self.onLock = onLock
+    }
+
+    /// Shows the album index after the vault session has loaded its Library.
+    public var body: some View {
+        if let session = store.session {
+            CollectionIndex(store: store, session: session, onLock: onLock)
+                .id(session)
+        } else {
+            ProgressView("Loading Collections")
+        }
+    }
+}
+
+enum CollectionDestination: Hashable {
+    case favorites
+    case album(UUID)
+}
+
+private struct CollectionIndex: View {
+    let store: StoreOf<MediaCollectionsFeature>
+    let session: CollectionSession
+    let onLock: () -> Void
+    @State
+    private var editor: AlbumEditorRoute?
+
+    var body: some View {
+        Group {
+            if let projection = store.projection {
+                index(projection)
+            } else {
+                CollectionLoadStatus(store: store, session: session)
+            }
+        }
+        .navigationDestination(for: CollectionDestination.self) { destination in
+            CollectionDetail(destination: destination, store: store, session: session, onLock: onLock)
+        }
+        .albumEditor($editor, store: store, onLock: onLock)
+    }
+
+    private func index(_ projection: CollectionProjection) -> some View {
+        let authority = CollectionEditAuthority(session: session, revision: projection.revision, readID: store.readID)
+        return List {
+            Section {
+                NavigationLink(value: CollectionDestination.favorites) {
+                    LabeledContent {
+                        Text(projection.contents.favoriteIDs.count.formatted())
+                    } label: {
+                        Label("Favorites", systemImage: "heart")
+                    }
+                }
+            }
+
+            Section("Albums") {
+                ForEach(projection.contents.albums) { album in
+                    NavigationLink(value: CollectionDestination.album(album.id)) {
+                        Label(album.name, systemImage: "rectangle.stack")
+                    }
+                }
+                Button("New Album", systemImage: "plus") { editor = .init(purpose: .empty, authority: authority) }
+                    .keyboardShortcut("n", modifiers: .command)
+                Button("New Album from Selection", systemImage: "photo.stack") { editor = .init(
+                    purpose: .fromSelection,
+                    authority: authority,
+                ) }
+                .disabled(projection.library.assets.isEmpty)
+                .accessibilityHint("Create an album from Library items")
+            }
+            if store.editFailed {
+                CollectionEditFailure()
+            }
+        }
+    }
+}
+
+private struct CollectionLoadStatus: View {
+    let store: StoreOf<MediaCollectionsFeature>
+    let session: CollectionSession
+
+    var body: some View {
+        if store.failed {
+            ContentUnavailableView {
+                Label("Collections unavailable", systemImage: "rectangle.stack")
+            } actions: {
+                Button("Retry") { store.send(.retry(session: session)) }
+            }
+        } else {
+            ProgressView("Loading Collections")
+        }
+    }
+}
+
+struct CollectionDetail: View {
+    let destination: CollectionDestination
+    let store: StoreOf<MediaCollectionsFeature>
+    let session: CollectionSession
+    let onLock: () -> Void
+    @State
+    private var editor: AlbumEditorRoute?
+    @State
+    private var selectionAuthority: CollectionEditAuthority?
+    @State
+    private var selectedIDs: Set<UUID> = []
+    @Environment(\.dismiss)
+    private var dismiss
+
+    var body: some View {
+        Group {
+            if store.session == session, let projection = store.projection {
+                contents(projection)
+            } else if store.session == session {
+                CollectionLoadStatus(store: store, session: session)
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { CollectionLockButton(onLock: onLock) }
+        }
+        .albumEditor($editor, store: store, onLock: onLock)
+        .onChange(of: store.readID) { _, _ in
+            endSelection()
+        }
+    }
+
+    @ViewBuilder
+    private func contents(_ projection: CollectionProjection) -> some View {
+        switch destination {
+        case .favorites:
+            list(title: "Favorites", assets: projection.library.assets.filter {
+                projection.contents.favoriteIDs.contains($0.id)
+            }, album: nil, projection: projection)
+        case let .album(id):
+            if let album = projection.contents.albums.first(where: { $0.id == id }) {
+                list(
+                    title: album.name,
+                    assets: projection.members(of: id),
+                    album: album,
+                    projection: projection,
+                )
+            } else {
+                ContentUnavailableView("Album unavailable", systemImage: "rectangle.stack")
+                    .onAppear { dismiss() }
+            }
+        }
+    }
+
+    private func list(
+        title: String,
+        assets: [MediaAsset],
+        album: Album?,
+        projection: CollectionProjection,
+    ) -> some View {
+        let authority = CollectionEditAuthority(session: session, revision: projection.revision, readID: store.readID)
+        return List {
+            Section {
+                if assets.isEmpty {
+                    Text(album == nil ? "No favorites yet." : "This album is empty.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Button(selectionAuthority == nil ? "Select Items" : "Cancel Selection") {
+                        if selectionAuthority == nil {
+                            selectionAuthority = authority
+                        } else {
+                            endSelection()
+                        }
+                    }
+                    ForEach(assets) { asset in
+                        if selectionAuthority != nil {
+                            AssetSelectionRow(asset: asset, selection: $selectedIDs)
+                        } else {
+                            LabeledContent {
+                                FavoriteButton(
+                                    assetID: asset.id,
+                                    projection: projection,
+                                    store: store,
+                                    authority: authority,
+                                )
+                                .labelStyle(.iconOnly)
+                            } label: {
+                                Text(asset.collectionLabel)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if let selectionAuthority {
+                Section {
+                    Button("Add to Album") {
+                        open(.addToAlbum(selectedIDs), authority: selectionAuthority)
+                    }
+                    if let album {
+                        Button("Remove from Album", role: .destructive) {
+                            store.send(.submit(
+                                .remove(albumID: album.id, assetIDs: selectedIDs),
+                                session: selectionAuthority.session,
+                                revision: selectionAuthority.revision,
+                                readID: selectionAuthority.readID,
+                            ))
+                            endSelection()
+                        }
+                    }
+                }
+                .disabled(selectedIDs.isEmpty || store.isSaving)
+            } else if let album {
+                Section {
+                    Button("Add Items", systemImage: "plus") {
+                        open(.addItems(album.id), authority: authority)
+                    }
+                    Button("Delete Album", role: .destructive) {
+                        open(.delete(album.id), authority: authority)
+                    }
+                }
+            }
+            if store.editFailed {
+                CollectionEditFailure()
+            }
+        }
+        .navigationTitle(title)
+    }
+
+    private func open(_ purpose: AlbumEditorPurpose, authority: CollectionEditAuthority) {
+        editor = AlbumEditorRoute(purpose: purpose, authority: authority)
+    }
+
+    private func endSelection() {
+        selectionAuthority = nil
+        selectedIDs.removeAll()
+    }
+}
+
+struct CollectionEditFailure: View {
+    var body: some View {
+        Label("Couldn’t save the change. Try again.", systemImage: "exclamationmark.circle")
+            .foregroundStyle(.red)
+    }
+}
+
+struct CollectionLockButton: View {
+    let onLock: () -> Void
+
+    var body: some View {
+        Button(action: onLock) {
+            Text("Lock")
+                .foregroundStyle(Color(uiColor: .label))
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Locks the vault and returns to the calculator.")
+        .accessibilityIdentifier("vault.lock")
+    }
+}
+
+struct FavoriteButton: View {
+    let assetID: UUID
+    let projection: CollectionProjection
+    let store: StoreOf<MediaCollectionsFeature>
+    let authority: CollectionEditAuthority
+
+    var body: some View {
+        let isFavorite = projection.contents.favoriteIDs.contains(assetID)
+        Button(
+            isFavorite ? "Remove from Favorites" : "Add to Favorites",
+            systemImage: isFavorite
+                ? "heart.fill"
+                : "heart",
+        ) {
+            store.send(.submit(
+                .setFavorite(assetID: assetID, value: !isFavorite),
+                session: authority.session,
+                revision: authority.revision,
+                readID: authority.readID,
+            ))
+        }
+        .buttonStyle(.borderless)
+        .disabled(store.isSaving)
+    }
+}
+
+extension CollectionProjection {
+    /// Album order follows the date each item joined this album. IDs break ties between items added together.
+    func members(of albumID: UUID) -> [MediaAsset] {
+        let assets = Dictionary(uniqueKeysWithValues: library.assets.map { ($0.id, $0) })
+        return contents.memberships
+            .filter { $0.albumID == albumID }
+            .sorted { lhs, rhs in
+                if lhs.addedAt == rhs.addedAt {
+                    return lhs.assetID.uuidString < rhs.assetID.uuidString
+                }
+                return lhs.addedAt > rhs.addedAt
+            }
+            .compactMap { assets[$0.assetID] }
+    }
+}
+
+extension MediaAsset {
+    fileprivate var collectionLabel: String {
+        resources.first?.sourceFilename ?? "Library item"
+    }
+}
+
+private struct AssetSelectionRow: View {
+    let asset: MediaAsset
+    @Binding
+    var selection: Set<UUID>
+
+    var body: some View {
+        let selected = selection.contains(asset.id)
+        Button {
+            if selected {
+                selection.remove(asset.id)
+            } else {
+                selection.insert(asset.id)
+            }
+        } label: {
+            Label(asset.collectionLabel, systemImage: selected ? "checkmark.circle.fill" : "circle")
+        }
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Each editor keeps the authority that was current when the user opened it.
+struct AlbumEditorRoute: Identifiable, Hashable {
+    let purpose: AlbumEditorPurpose
+    let authority: CollectionEditAuthority
+    var id: Self {
+        self
+    }
+}
+
+struct CollectionEditAuthority: Hashable {
+    let session: CollectionSession
+    let revision: UInt64
+    let readID: UInt64
+}
+
+enum AlbumEditorPurpose: Hashable {
+    case empty
+    case fromSelection
+    case delete(UUID)
+    case addItems(UUID)
+    case addToAlbum(Set<UUID>)
+
+    var title: String {
+        switch self {
+        case .empty:
+            "New Album"
+        case .fromSelection:
+            "New Album"
+        case .delete:
+            "Delete Album"
+        case .addItems:
+            "Add Items"
+        case .addToAlbum:
+            "Add to Album"
+        }
+    }
+}
+
+extension View {
+    func albumEditor(
+        _ editor: Binding<AlbumEditorRoute?>,
+        store: StoreOf<MediaCollectionsFeature>?,
+        onLock: @escaping () -> Void,
+    ) -> some View {
+        sheet(item: editor) { route in
+            if let store, store.session == route.authority.session {
+                AlbumEditorView(route: route, store: store, onLock: onLock) { editor.wrappedValue = nil }
+            }
+        }
+        .onChange(of: store?.session) { _, _ in editor.wrappedValue = nil }
+    }
+}
+
+/// The sheet keeps typed input until the user cancels, locks, or confirms a successful write.
+struct AlbumEditorDraft {
+    let purpose: AlbumEditorPurpose
+    var authority: CollectionEditAuthority
+    var name = ""
+    var selection: Set<UUID> = []
+    var namingInline = false
+    var submittedID: UInt64?
+    var rejected = false
+
+    enum Phase: Equatable {
+        case editing
+        case saving
+        case loading
+        case readFailed
+        case review
+        case refreshNeeded
+        case saved
+        case savedReadFailed
+        case superseded
+        case expired
+    }
+
+    func phase(in store: MediaCollectionsFeature.State) -> Phase {
+        guard store.session == authority.session else {
+            return .expired
+        }
+
+        if let submittedID {
+            guard store.editID == submittedID else {
+                return .superseded
+            }
+
+            if store.isSaving {
+                return .saving
+            }
+            if !store.editFailed {
+                if store.failed {
+                    return .savedReadFailed
+                }
+                if store.projection == nil {
+                    return .loading
+                }
+                return store.readID == authority.readID ? .refreshNeeded : .saved
+            }
+            if store.projection != nil, store.readID == authority.readID {
+                return .refreshNeeded
+            }
+        }
+        guard let projection = store.projection else {
+            return store.failed ? .readFailed : .loading
+        }
+
+        if rejected || submittedID != nil || authority.readID != store.readID || authority.revision != projection
+            .revision {
+            return .review
+        }
+        return .editing
+    }
+
+    func canReview(_ projection: CollectionProjection) -> Bool {
+        switch purpose {
+        case let .addToAlbum(ids):
+            ids.isSubset(of: Set(projection.library.assets.map(\.id)))
+        case let .addItems(id),
+             let .delete(id):
+            projection.contents.albums.contains { $0.id == id }
+        case .empty,
+             .fromSelection:
+            true
+        }
+    }
+
+    /// A refreshed Library can remove picker candidates. Review keeps only the choices that are still eligible.
+    mutating func review(_ projection: CollectionProjection, readID: UInt64) {
+        var eligible = Set(projection.library.assets.map(\.id))
+        if case let .addItems(albumID) = purpose {
+            eligible.subtract(projection.contents.memberships.filter { $0.albumID == albumID }.map(\.assetID))
+        }
+        selection.formIntersection(eligible)
+        authority = .init(session: authority.session, revision: projection.revision, readID: readID)
+        rejected = false
+        submittedID = nil
+    }
+}
+
+/// Uses the recovered Library as the picker source. Selection stays local until the user confirms.
+struct AlbumEditorView: View {
+    let route: AlbumEditorRoute
+    let store: StoreOf<MediaCollectionsFeature>
+    let onLock: () -> Void
+    let close: () -> Void
+    @State
+    private var draft: AlbumEditorDraft
+    @Dependency(\.uuid)
+    private var uuid
+    @Dependency(\.date.now)
+    private var now
+
+    init(
+        route: AlbumEditorRoute,
+        store: StoreOf<MediaCollectionsFeature>,
+        onLock: @escaping () -> Void,
+        name: String = "",
+        selection: Set<UUID> = [],
+        namingInline: Bool = false,
+        close: @escaping () -> Void,
+    ) {
+        self.route = route
+        self.store = store
+        self.onLock = onLock
+        self.close = close
+        _draft = State(initialValue: AlbumEditorDraft(
+            purpose: route.purpose,
+            authority: route.authority,
+            name: name,
+            selection: selection,
+            namingInline: namingInline,
+        ))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if store.session == route.authority.session {
+                    editorContents
+                }
+            }
+            .navigationTitle(route.purpose.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(
+                    draft.submittedID == nil ? "Cancel" : "Close",
+                    action: close,
+                ) }
+                ToolbarItem(placement: .topBarTrailing) { CollectionLockButton(onLock: onLock) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var editorContents: some View {
+        switch draft.phase(in: store.state) {
+        case .expired:
+            EmptyView()
+        case .editing:
+            if let projection = store.projection {
+                fields(for: projection)
+            }
+        case .saving:
+            ProgressView("Saving")
+        case .loading:
+            ProgressView("Loading Library")
+        case .saved:
+            Text("Saved").onAppear(perform: close)
+        case .refreshNeeded:
+            ProgressView("Refreshing Library").onAppear(perform: retryRead)
+        case .savedReadFailed:
+            Text("Your change was saved. The Library couldn’t refresh.")
+            Button("Retry Refresh", action: retryRead)
+        case .readFailed:
+            Text("The Library couldn’t refresh.")
+            Button("Retry Refresh", action: retryRead)
+        case .superseded:
+            Text("Another edit has finished. Close this sheet to check your Library.")
+        case .review:
+            if let projection = store.projection {
+                if draft.submittedID != nil {
+                    CollectionEditFailure()
+                }
+                if draft.canReview(projection) {
+                    Text("Review the current Library before saving.")
+                    let readID = store.readID
+                    Button("Review Changes") { draft.review(projection, readID: readID) }
+                } else {
+                    Text("The album or selected items are no longer available.")
+                }
+            }
+        }
+    }
+
+    private func retryRead() {
+        store.send(.retry(session: draft.authority.session))
+    }
+
+    @ViewBuilder
+    private func fields(for projection: CollectionProjection) -> some View {
+        let authority = draft.authority
+        switch route.purpose {
+        case .empty:
+            nameField
+            createButton(ids: [])
+        case .fromSelection:
+            nameField
+            picker(assets: projection.library.assets)
+            createButton(ids: draft.selection)
+                .disabled(draft.selection.isEmpty)
+        case let .delete(id):
+            if let album = projection.contents.albums.first(where: { $0.id == id }) {
+                Section {
+                    Text("Delete “\(album.name)”? The items in this album will stay in your Library.")
+                    Button("Delete Album", role: .destructive) { submit(.delete(albumID: id), authority: authority) }
+                        .disabled(store.isSaving)
+                }
+            }
+        case let .addItems(id):
+            let members = Set(projection.contents.memberships.filter { $0.albumID == id }.map(\.assetID))
+            picker(assets: projection.library.assets.filter { !members.contains($0.id) })
+            Button("Add to Album") { submit(
+                .add(albumID: id, assetIDs: draft.selection, date: now),
+                authority: authority,
+            ) }
+            .disabled(draft.selection.isEmpty || store.isSaving)
+        case let .addToAlbum(ids):
+            Section("Albums") {
+                ForEach(projection.contents.albums) { album in
+                    Button(album.name) {
+                        submit(.add(albumID: album.id, assetIDs: ids, date: now), authority: authority)
+                    }
+                    .disabled(store.isSaving)
+                }
+                if !draft.namingInline {
+                    Button("New Album", systemImage: "plus") { draft.namingInline = true }
+                }
+            }
+            if draft.namingInline {
+                nameField
+                createButton(ids: ids)
+            }
+        }
+    }
+
+    private var nameField: some View {
+        Section("Album Name") { TextField("Name", text: $draft.name) }
+    }
+
+    private func createButton(ids: Set<UUID>) -> some View {
+        let authority = draft.authority
+        return Button("Create Album") {
+            submit(.create(
+                id: uuid(),
+                name: draft.name.trimmingCharacters(in: .whitespacesAndNewlines),
+                assetIDs: ids,
+                date: now,
+            ), authority: authority)
+        }
+        .disabled(draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.isSaving)
+    }
+
+    private func picker(assets: [MediaAsset]) -> some View {
+        Section("Library Items") {
+            if assets.isEmpty {
+                Text("No items to add.").foregroundStyle(.secondary)
+            }
+            ForEach(assets) { asset in AssetSelectionRow(asset: asset, selection: $draft.selection) }
+        }
+    }
+
+    private func submit(_ command: CollectionCommand, authority: CollectionEditAuthority) {
+        guard authority == draft.authority, draft.phase(in: store.state) == .editing else {
+            return
+        }
+
+        let previousID = store.editID
+        store.send(.submit(command, session: authority.session, revision: authority.revision, readID: authority.readID))
+        if store.editID != previousID {
+            draft.submittedID = store.editID
+        } else {
+            draft.rejected = true
+        }
+    }
+}

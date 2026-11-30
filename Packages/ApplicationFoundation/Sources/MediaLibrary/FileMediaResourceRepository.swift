@@ -391,8 +391,12 @@ public actor MediaLibraryImporter {
 
     /// Imports one image or reports that it needs a duplicate decision.
     public func importFileOutcome(at sourceURL: URL) async throws -> MediaImportOutcome {
-        try await store.withDurableOperation {
-            try await importFileOutcomeWhileGated(at: sourceURL, sessionGeneration: nil)
+        do {
+            return try await store.withDurableOperation {
+                try await importFileOutcomeWhileGated(at: sourceURL, sessionGeneration: nil)
+            }
+        } catch let failure as AcceptedMediaImportFailure {
+            throw failure.error
         }
     }
 
@@ -484,11 +488,11 @@ public actor MediaLibraryImporter {
         do {
             return try await resume(entry, sessionGeneration: sessionGeneration)
         } catch let error as MediaImportError {
-            throw error
+            throw AcceptedMediaImportFailure(ingestionID: entry.id, error: error)
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            throw MediaImportError.persistenceFailed
+            throw AcceptedMediaImportFailure(ingestionID: entry.id, error: .persistenceFailed)
         }
     }
 
@@ -662,42 +666,63 @@ public actor MediaLibraryImporter {
     /// Loads committed assets and valid duplicate decisions waiting for the user.
     public func loadLibrarySnapshot() async throws -> MediaLibrarySnapshot {
         try await store.withDurableOperation {
-            try await loadLibrarySnapshotWhileGated()
+            try await loadLibrarySnapshotWhileGated().library
         }
     }
 
-    private func loadLibrarySnapshotWhileGated() async throws -> MediaLibrarySnapshot {
+    /// A journal query failure still permits ordinary Library browsing. Organization needs a complete read.
+    func loadLibrarySnapshotWhileGated(authorize: @Sendable () throws -> Void = {}) async throws
+        -> (library: MediaLibrarySnapshot, journalAvailable: Bool, recoveryFiltered: Bool) {
         try Task.checkCancellation()
+        try authorize()
 
         let existingAssets = try await store.loadAssets()
         let snapshot: MediaIngestionJournalSnapshot
         do {
+            try authorize()
             snapshot = try await store.ingestionJournal.snapshot()
         } catch {
             // Journal read failures do not invalidate already committed assets.
-            return try await MediaLibrarySnapshot(assets: store.loadAssets())
+            try authorize()
+            return try await (MediaLibrarySnapshot(assets: store.loadAssets()), false, false)
         }
 
         guard !snapshot.hasUnidentifiedAssetRows else {
             // Unknown rows prevent recovery and admission, but do not hide valid committed assets.
-            return MediaLibrarySnapshot(
+            // Keep this projection from reconciling feedback because recovery did not finish.
+            return (MediaLibrarySnapshot(
                 assets: existingAssets.filter { !snapshot.unreadableAssetIDs.contains($0.id) },
                 pendingDuplicateDecisions: pendingDuplicateDecisions(in: snapshot.entries),
-            )
+            ), true, false)
         }
 
+        try authorize()
         let blockedIDs = await reconcile(snapshot: snapshot, using: existingAssets)
+        try authorize()
         let assets = try await store.loadAssets().filter { !blockedIDs.contains($0.id) }
+        let eligibleAssetIDs = Set(assets.map(\.id))
+        let recoveredIngestionIDs = Set(snapshot.entries.map(\.id)).intersection(eligibleAssetIDs)
         let latestSnapshot: MediaIngestionJournalSnapshot
         do {
+            try authorize()
             latestSnapshot = try await store.ingestionJournal.snapshot()
         } catch {
-            return MediaLibrarySnapshot(assets: assets)
+            try authorize()
+            return (
+                MediaLibrarySnapshot(
+                    assets: assets,
+                    pendingDuplicateDecisions: [],
+                    recoveredIngestionIDs: recoveredIngestionIDs,
+                ),
+                false,
+                true,
+            )
         }
-        return MediaLibrarySnapshot(
+        return (MediaLibrarySnapshot(
             assets: assets,
             pendingDuplicateDecisions: pendingDuplicateDecisions(in: latestSnapshot.entries),
-        )
+            recoveredIngestionIDs: recoveredIngestionIDs,
+        ), true, true)
     }
 
     private func pendingDuplicateDecisions(

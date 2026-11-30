@@ -29,3 +29,11 @@ Legacy rows with `NULL` quota metadata keep the recovery behavior defined by the
 Skip cleanup is safe to repeat and removes only the skipped resource's staging file. The importer checks the authenticated session generation before starting fresh work and before persisting a duplicate choice. Results from an older Library session are ignored after lock.
 
 Quota reservations and retry management are tracked in Issues #15 and #16.
+
+## Albums and Favorites
+
+An album references committed asset IDs. Adding an asset preserves the original bytes and import date. Each membership records its own addition date. The global Favorite flag lives on the asset row and stays outside the immutable values used to verify a recovered import.
+
+The authenticated shell reads Library and collection metadata under the importer's durable-operation gate. This keeps an item withheld by recovery out of Favorites, album counts, and the asset picker. A submitted edit checks the selection again under the same gate before opening its writer transaction. If the journal query fails, Library can still show committed assets. Album and Favorite controls wait for a successful journal read.
+
+Lock revokes a collection edit up to SQLite's commit hook. Once the hook grants permission, the database writer finishes the transaction even if the presenting task goes away. SQLite can still report a commit failure. The next authenticated session reads the durable result from the store.
