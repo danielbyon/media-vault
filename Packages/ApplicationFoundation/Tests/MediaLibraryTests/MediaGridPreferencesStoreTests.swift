@@ -174,16 +174,32 @@ struct MediaGridPreferencesStoreTests {
             sortField: .dateCaptured,
             sortDirection: .oldestFirst,
         )
-        try await store.save(firstPreferences, for: .library, epoch: epoch, version: 1)
+        let didSaveInitialPreferences = try await store.save(
+            firstPreferences,
+            for: .library,
+            epoch: epoch,
+            version: 1,
+        )
+        try #require(didSaveInitialPreferences)
         try expectProtectedArchive()
+        let initialArchive = try Data(contentsOf: fileURL)
 
         let replacementPreferences = MediaGridPreferences(
             density: .large,
             sortField: .dateCaptured,
             sortDirection: .oldestFirst,
         )
-        try await store.save(replacementPreferences, for: .library, epoch: epoch, version: 2)
+        let didSaveReplacementPreferences = try await store.save(
+            replacementPreferences,
+            for: .library,
+            epoch: epoch,
+            version: 2,
+        )
+        try #require(didSaveReplacementPreferences)
         try expectProtectedArchive()
+        let replacementArchive = try Data(contentsOf: fileURL)
+        try #require(initialArchive != replacementArchive)
+        #expect(try await store.load(epoch: epoch)?[.library] == replacementPreferences)
     }
 
     @Test("Preference changes save under the requested destination")
