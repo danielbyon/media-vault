@@ -286,8 +286,8 @@ class DestinationTests(unittest.TestCase):
                         self.destination(name=NAME, udid=UDID),
                         self.destination(name=ipad_name, udid=ipad_udid),
                     ]
-                    expected_schemes = ["App", "ApplicationFoundation-Package", "App"]
-                    expected_udids = [UDID, UDID, ipad_udid]
+                    expected_schemes = ["App", "ApplicationFoundation-Package", "App", "BrowserTabOverviewUITests"]
+                    expected_udids = [UDID, UDID, ipad_udid, UDID]
                 else:
                     self.devices = {"devices": {RUNTIME: [self.device(name=ipad_name)]}}
                     self.destinations = [self.destination(name=ipad_name)]
@@ -304,6 +304,20 @@ class DestinationTests(unittest.TestCase):
                                  expected_schemes)
                 self.assertEqual([args[args.index("-destination") + 1].rsplit("=", 1)[-1]
                                   for args in commands], expected_udids)
+                if target == "test":
+                    self.assertIn(
+                        "-only-testing:AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/"
+                        "nativeConcealmentRetiresViewerToken(_:)",
+                        commands[2],
+                    )
+                    viewer_suite = "-only-testing:BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/"
+                    self.assertEqual(
+                        [arg for arg in commands[3] if arg.startswith("-only-testing:")],
+                        [
+                            viewer_suite + "testMediaViewerNativeGesturesAndChrome",
+                            viewer_suite + "testGridPreferenceAlertWaitsForViewerDismissal",
+                        ],
+                    )
 
 
     def native_run(self, scenario="", scale="3", **overrides):
