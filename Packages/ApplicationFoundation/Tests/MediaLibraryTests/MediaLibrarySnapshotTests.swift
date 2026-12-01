@@ -329,6 +329,9 @@ struct MediaLibrarySnapshotTests {
                 onLock: {},
             )
         }
+        .environment(\.locale, DeterministicTestSupport.referenceLocale)
+        .environment(\.calendar, DeterministicTestSupport.referenceCalendar)
+        .environment(\.timeZone, DeterministicTestSupport.referenceTimeZone)
         assertSnapshot(
             of: view,
             as: .image(layout: .device(config: configuration), traits: configuration.traits),
