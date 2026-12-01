@@ -56,20 +56,33 @@ struct MediaGridImagePipelineTests {
         let third = Self.key(resourceID: UUID())
         let firstGeneration = cache.generation
 
-        #expect(cache.insert(.init(value: image), for: first, generation: firstGeneration))
-        #expect(cache.insert(.init(value: image), for: second, generation: firstGeneration))
+        #expect(cache.insert(.init(value: image), for: first, generation: firstGeneration) == .inserted)
+        #expect(cache.insert(.init(value: image), for: second, generation: firstGeneration) == .inserted)
         #expect(cache.image(for: first) != nil)
-        #expect(cache.insert(.init(value: image), for: third, generation: firstGeneration))
+        #expect(cache.insert(.init(value: image), for: third, generation: firstGeneration) == .inserted)
         #expect(cache.image(for: first) != nil)
         #expect(cache.image(for: second) == nil)
         #expect(cache.image(for: third) != nil)
 
         let undersizedCache = MediaGridImageCache(byteLimit: 32)
-        #expect(!undersizedCache.insert(
+        #expect(undersizedCache.insert(
             .init(value: image),
             for: Self.key(resourceID: UUID()),
             generation: undersizedCache.generation,
-        ))
+        ) == .tooLargeToCache)
+    }
+
+    @Test("An eligible rendition larger than the cache budget remains available to its cell")
+    func overBudgetRenditionIsReturnedWithoutCaching() async {
+        let resource = Self.resource(id: UUID())
+        let cache = MediaGridImageCache(byteLimit: 1)
+        let pipeline = MediaGridImagePipeline(cache: cache, currentResourceGeneration: { 0 }) { _, _, _ in
+            pipelineImageData
+        }
+        let rendition = await pipeline.image(for: resource, maximumPixelSize: 32)
+
+        #expect(rendition != nil)
+        #expect(cache.image(for: Self.key(resourceID: resource.id)) == nil)
     }
 
     @Test("Lock invalidation rejects a rendition that finishes late")

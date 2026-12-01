@@ -7,6 +7,7 @@
 
 import ComposableArchitecture
 import ConcurrencyExtras
+import Darwin
 import Foundation
 import Testing
 @testable import MediaLibrary
@@ -353,6 +354,79 @@ struct MediaGridPreferencesStoreTests {
         #expect(try Data(contentsOf: fileURL) == malformed)
         try await store.save(.defaults(for: .library), for: .library, epoch: epoch, version: 1)
         #expect(try await loadPreferences(from: store, epoch: epoch)[.library] == .defaults(for: .library))
+    }
+
+    @Test("A failed newer save rejects an older save delayed before storage admission")
+    func failedNewerSaveRejectsDelayedOlderSave() async throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let initial = MediaGridPreferences.defaults(for: .library)
+        let initialStore = MediaGridPreferencesStore(directoryURL: directory)
+        let initialEpoch = try #require(await initialStore.beginSession())
+        _ = try await loadPreferences(from: initialStore, epoch: initialEpoch)
+        _ = try await initialStore.save(initial, for: .library, epoch: initialEpoch, version: 1)
+        let archiveURL = directory.appendingPathComponent("grid-preferences.plist")
+        let archiveBeforeFailure = try Data(contentsOf: archiveURL)
+
+        let replacementCalls = LockIsolated(0)
+        let store = MediaGridPreferencesStore(
+            directoryURL: directory,
+            replaceFile: { source, destination in
+                let attempt = replacementCalls.withValue { count in
+                    count += 1
+                    return count
+                }
+                guard attempt > 1 else {
+                    throw MediaGridPreferencesError.writeFailed
+                }
+
+                let result = source.path.withCString { sourcePath in
+                    destination.path.withCString { destinationPath in
+                        Darwin.rename(sourcePath, destinationPath)
+                    }
+                }
+                guard result == 0 else {
+                    throw MediaGridPreferencesError.writeFailed
+                }
+            },
+        )
+        let epoch = try #require(await store.beginSession())
+        _ = try await loadPreferences(from: store, epoch: epoch)
+
+        let gate = PreferenceOperationGate()
+        let olderPreferences = initial.updatingDensity(to: .compact)
+        let olderSave = Task {
+            await gate.pause()
+            return try await store.save(olderPreferences, for: .library, epoch: epoch, version: 2)
+        }
+        await gate.waitUntilPaused()
+
+        var newerSaveFailed = false
+        do {
+            _ = try await store.save(initial.updatingDensity(to: .large), for: .library, epoch: epoch, version: 3)
+        } catch let error as MediaGridPreferencesError {
+            newerSaveFailed = error == .writeFailed
+        }
+
+        await gate.resume()
+        let olderSaveWasAccepted = try await olderSave.value
+
+        #expect(newerSaveFailed)
+        #expect(!olderSaveWasAccepted)
+        #expect(try Data(contentsOf: archiveURL) == archiveBeforeFailure)
+        #expect(try await loadPreferences(from: store, epoch: epoch)[.library] == initial)
+
+        let retryPreferences = initial.updatingDensity(to: .small)
+        let retrySucceeded = try await store.save(
+            retryPreferences,
+            for: .library,
+            epoch: epoch,
+            version: 4,
+        )
+        #expect(retrySucceeded)
+        #expect(try await loadPreferences(from: store, epoch: epoch)[.library] == retryPreferences)
+        #expect(try Data(contentsOf: archiveURL) != archiveBeforeFailure)
     }
 
     @Test("Unavailable protected storage does not overwrite the existing archive")

@@ -38,10 +38,22 @@ struct MediaGridImage: @unchecked Sendable {
 
 /// Holds decoded thumbnails under a fixed cost budget and invalidates them at lock.
 final class MediaGridImageCache: @unchecked Sendable {
+    /// Reports whether a rendition was stored, exceeded the cache budget, or had become stale.
+    enum InsertResult: Equatable, Sendable {
+        case inserted
+        case tooLargeToCache
+        case stale
+    }
+
     private struct Entry: Sendable {
         let image: MediaGridImage
         let cost: Int
         var lastAccess: UInt64
+    }
+
+    private struct ResourceLoadState: Sendable {
+        var generation: UInt64 = 0
+        var activeCount = 0
     }
 
     private struct State: Sendable {
@@ -49,6 +61,8 @@ final class MediaGridImageCache: @unchecked Sendable {
         var clock: UInt64 = 0
         var totalCost = 0
         var entries: [MediaGridRenditionKey: Entry] = [:]
+        var recoveryWithheldResourceIDs: Set<UUID> = []
+        var resourceLoads: [UUID: ResourceLoadState] = [:]
     }
 
     private let byteLimit: Int
@@ -65,7 +79,9 @@ final class MediaGridImageCache: @unchecked Sendable {
 
     func image(for key: MediaGridRenditionKey) -> MediaGridImage? {
         state.withLock { state in
-            guard var entry = state.entries[key] else {
+            guard !state.recoveryWithheldResourceIDs.contains(key.resourceID),
+                  var entry = state.entries[key]
+            else {
                 return nil
             }
 
@@ -81,15 +97,25 @@ final class MediaGridImageCache: @unchecked Sendable {
         _ image: MediaGridImage,
         for key: MediaGridRenditionKey,
         generation requestedGeneration: UInt64,
-    ) -> Bool {
+        resourceGeneration requestedResourceGeneration: UInt64? = nil,
+    ) -> InsertResult {
         let cost = decodedCost(of: image.value)
-        guard cost <= byteLimit else {
-            return false
-        }
 
         return state.withLock { state in
-            guard state.generation == requestedGeneration else {
-                return false
+            guard state.generation == requestedGeneration,
+                  !state.recoveryWithheldResourceIDs.contains(key.resourceID)
+            else {
+                return .stale
+            }
+
+            if let requestedResourceGeneration {
+                guard state.resourceLoads[key.resourceID]?.generation == requestedResourceGeneration else {
+                    return .stale
+                }
+            }
+
+            guard cost <= byteLimit else {
+                return .tooLargeToCache
             }
 
             if let existing = state.entries.removeValue(forKey: key) {
@@ -103,7 +129,7 @@ final class MediaGridImageCache: @unchecked Sendable {
             state.clock &+= 1
             state.entries[key] = Entry(image: image, cost: cost, lastAccess: state.clock)
             state.totalCost += cost
-            return true
+            return .inserted
         }
     }
 
@@ -113,6 +139,61 @@ final class MediaGridImageCache: @unchecked Sendable {
             state.clock = 0
             state.totalCost = 0
             state.entries.removeAll(keepingCapacity: false)
+            for resourceID in Array(state.resourceLoads.keys) {
+                state.resourceLoads[resourceID]?.generation &+= 1
+            }
+        }
+    }
+
+    /// Replaces the recovery-withheld set and evicts renditions for those resources.
+    func updateRecoveryWithheldResourceIDs(_ resourceIDs: Set<UUID>) {
+        state.withLock { state in
+            let newlyWithheld = resourceIDs.subtracting(state.recoveryWithheldResourceIDs)
+            let matchingKeys = state.entries.keys.filter { resourceIDs.contains($0.resourceID) }
+            for key in matchingKeys {
+                if let entry = state.entries.removeValue(forKey: key) {
+                    state.totalCost -= entry.cost
+                }
+            }
+            for resourceID in newlyWithheld {
+                state.resourceLoads[resourceID]?.generation &+= 1
+            }
+            state.recoveryWithheldResourceIDs = resourceIDs
+        }
+    }
+
+    func beginResourceLoad(for resourceID: UUID) -> UInt64? {
+        state.withLock { state in
+            guard !state.recoveryWithheldResourceIDs.contains(resourceID) else {
+                return nil
+            }
+
+            var loadState = state.resourceLoads[resourceID] ?? ResourceLoadState()
+            loadState.activeCount += 1
+            state.resourceLoads[resourceID] = loadState
+            return loadState.generation
+        }
+    }
+
+    func isCurrentResourceLoad(_ generation: UInt64, for resourceID: UUID) -> Bool {
+        state.withLock { state in
+            !state.recoveryWithheldResourceIDs.contains(resourceID)
+                && state.resourceLoads[resourceID]?.generation == generation
+        }
+    }
+
+    func endResourceLoad(for resourceID: UUID) {
+        state.withLock { state in
+            guard var loadState = state.resourceLoads[resourceID] else {
+                return
+            }
+
+            loadState.activeCount -= 1
+            if loadState.activeCount == 0 {
+                state.resourceLoads[resourceID] = nil
+            } else {
+                state.resourceLoads[resourceID] = loadState
+            }
         }
     }
 
@@ -194,15 +275,18 @@ actor MediaGridImagePipeline {
     private let cache: MediaGridImageCache
     private let gate = MediaGridImageLoadGate(limit: 4)
     private let currentResourceGeneration: @Sendable () -> UInt64
+    private let beforeCacheInsert: @Sendable () -> Void
     private let loadThumbnail: ThumbnailLoader
 
     init(
         cache: MediaGridImageCache,
         currentResourceGeneration: @escaping @Sendable () -> UInt64,
+        beforeCacheInsert: @escaping @Sendable () -> Void = {},
         loadThumbnail: @escaping ThumbnailLoader,
     ) {
         self.cache = cache
         self.currentResourceGeneration = currentResourceGeneration
+        self.beforeCacheInsert = beforeCacheInsert
         self.loadThumbnail = loadThumbnail
     }
 
@@ -220,23 +304,30 @@ actor MediaGridImagePipeline {
         }
 
         let cacheGeneration = cache.generation
-        let resourceGeneration = currentResourceGeneration()
+        let loadFenceGeneration = currentResourceGeneration()
+        guard let cacheResourceGeneration = cache.beginResourceLoad(for: key.resourceID) else {
+            return nil
+        }
+
+        defer { cache.endResourceLoad(for: key.resourceID) }
         guard await gate.acquire() else {
             return nil
         }
         guard !Task.isCancelled,
               cache.generation == cacheGeneration,
-              currentResourceGeneration() == resourceGeneration
+              currentResourceGeneration() == loadFenceGeneration,
+              cache.isCurrentResourceLoad(cacheResourceGeneration, for: key.resourceID)
         else {
             await gate.release()
             return nil
         }
 
         do {
-            guard let data = try await loadThumbnail(resource, key.maximumPixelSize, resourceGeneration),
+            guard let data = try await loadThumbnail(resource, key.maximumPixelSize, loadFenceGeneration),
                   !Task.isCancelled,
                   cache.generation == cacheGeneration,
-                  currentResourceGeneration() == resourceGeneration
+                  currentResourceGeneration() == loadFenceGeneration,
+                  cache.isCurrentResourceLoad(cacheResourceGeneration, for: key.resourceID)
             else {
                 await gate.release()
                 return nil
@@ -246,14 +337,33 @@ actor MediaGridImagePipeline {
             guard let image,
                   !Task.isCancelled,
                   cache.generation == cacheGeneration,
-                  currentResourceGeneration() == resourceGeneration
+                  currentResourceGeneration() == loadFenceGeneration,
+                  cache.isCurrentResourceLoad(cacheResourceGeneration, for: key.resourceID)
             else {
                 await gate.release()
                 return nil
             }
 
-            cache.insert(image, for: key, generation: cacheGeneration)
             await gate.release()
+            guard !Task.isCancelled,
+                  cache.generation == cacheGeneration,
+                  currentResourceGeneration() == loadFenceGeneration,
+                  cache.isCurrentResourceLoad(cacheResourceGeneration, for: key.resourceID)
+            else {
+                return nil
+            }
+
+            beforeCacheInsert()
+            let insertionResult = cache.insert(
+                image,
+                for: key,
+                generation: cacheGeneration,
+                resourceGeneration: cacheResourceGeneration,
+            )
+            guard insertionResult != .stale else {
+                return nil
+            }
+
             return image
         } catch {
             await gate.release()

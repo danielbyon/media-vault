@@ -29,9 +29,52 @@ public struct MediaCollectionsView: View {
         if let session = store.session {
             CollectionIndex(store: store, session: session, onLock: onLock)
                 .id(session)
+                .modifier(GridPreferencesSaveAlertModifier(store: store))
         } else {
             ProgressView("Loading Collections")
         }
+    }
+}
+
+/// Presents preference save failures for the current collection session.
+@MainActor
+struct GridPreferencesSaveAlertModifier: ViewModifier {
+    let store: StoreOf<MediaCollectionsFeature>?
+
+    func body(content: Content) -> some View {
+        content.alert(item: Binding(
+            get: { store?.presentedGridPreferencesSaveAlert },
+            set: { alert in
+                guard alert == nil else {
+                    return
+                }
+
+                dismissPresentedAlert()
+            },
+        )) { _ in
+            Alert(
+                title: Text("Couldn't Save View Preferences"),
+                message: Text(
+                    "Your changes are applied for now, but may not be remembered the next time you open the app.",
+                ),
+                dismissButton: .default(Text("OK")),
+            )
+        }
+    }
+
+    private func dismissPresentedAlert() {
+        guard let store,
+              let session = store.session,
+              let alert = store.presentedGridPreferencesSaveAlert
+        else {
+            return
+        }
+
+        store.send(.gridPreferencesSaveAlertDismissed(
+            session,
+            destination: alert.destination,
+            version: alert.version,
+        ))
     }
 }
 

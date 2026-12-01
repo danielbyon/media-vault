@@ -13,12 +13,12 @@ import CoreFoundation
 import Dependencies
 import Entitlement
 import Foundation
-import MediaLibrary
 import Observation
 import SwiftUI
 import UIKit
 import VaultFeature
 @testable import BrowserFeature
+@testable import MediaLibrary
 
 @main
 struct BrowserTabOverviewUITestHost: App {
@@ -115,10 +115,19 @@ private struct LibraryQuotaReviewUITestHostView: View {
 private struct LibraryOrganizationUITestHostView: View {
     @State
     private var commandLog: LibraryOrganizationCommandLog
+    private let sessionForPreferenceLoad: CollectionSession
+    private let preferenceLoadFailureEnabled: Bool
+    private let preferenceSaveFailureEnabled: Bool
     private let libraryStore: StoreOf<MediaLibraryFeature>
     private let collectionsStore: StoreOf<MediaCollectionsFeature>
 
     init() {
+        let launchArguments = ProcessInfo.processInfo.arguments
+        let failPreferenceLoad = launchArguments.contains("--grid-preference-load-failure")
+        let failPreferenceSave = launchArguments.contains("--grid-preference-save-failure")
+        let showQueuedPreferenceAlerts = launchArguments.contains("--grid-preference-queued-alerts")
+        preferenceLoadFailureEnabled = failPreferenceLoad
+        preferenceSaveFailureEnabled = failPreferenceSave
         let mediaAssets = Self.assets
         let session = CollectionSession(id: Self.requiredUUID(1))
         let roadTrip = Album(id: Self.requiredUUID(2), name: "Road Trip", createdAt: Self.fixtureDate)
@@ -138,8 +147,37 @@ private struct LibraryOrganizationUITestHostView: View {
         )
         let log = LibraryOrganizationCommandLog(assets: mediaAssets, albums: [roadTrip, weekend])
         _commandLog = State(initialValue: log)
+        sessionForPreferenceLoad = session
+        var collectionState = MediaCollectionsFeature.State(session: session, projection: projection)
+        if showQueuedPreferenceAlerts {
+            collectionState.pendingGridPreferencesSaveAlerts = [
+                GridPreferencesSaveAlert(destination: .library, version: 1),
+                GridPreferencesSaveAlert(destination: .favorites, version: 2),
+            ]
+        }
 
         var mediaLibrary = MediaLibraryClient.testValue
+        if failPreferenceLoad || failPreferenceSave {
+            mediaLibrary.gridPreferences = MediaGridPreferencesClient(
+                isEnabled: true,
+                beginSession: { 1 },
+                endSession: { _ in },
+                load: { _ in
+                    if failPreferenceLoad {
+                        throw MediaGridPreferencesError.unavailable
+                    }
+                    return [:]
+                },
+                save: { _, _, _, _ in
+                    if failPreferenceSave {
+                        throw MediaGridPreferencesError.writeFailed
+                    }
+                    return true
+                },
+                prune: { _, _, _ in true },
+                clearAll: {},
+            )
+        }
         mediaLibrary.loadAssets = { mediaAssets }
         mediaLibrary.collections = MediaCollectionsClient(
             beginSession: { session },
@@ -165,7 +203,7 @@ private struct LibraryOrganizationUITestHostView: View {
         collectionsStore = withDependencies {
             $0.mediaLibrary = mediaLibrary
         } operation: {
-            Store(initialState: MediaCollectionsFeature.State(session: session, projection: projection)) {
+            Store(initialState: collectionState) {
                 MediaCollectionsFeature()
             }
         }
@@ -191,6 +229,22 @@ private struct LibraryOrganizationUITestHostView: View {
                 .accessibilityIdentifier("organization-command-log")
                 .frame(width: 1, height: 1)
                 .allowsHitTesting(false)
+        }
+        .task {
+            guard preferenceLoadFailureEnabled || preferenceSaveFailureEnabled else {
+                return
+            }
+
+            let result: Result<[MediaGridDestination: MediaGridPreferences], MediaGridPreferencesError> =
+                preferenceLoadFailureEnabled ? .failure(.unavailable) : .success([:])
+
+            await collectionsStore.send(.gridPreferencesLoaded(
+                sessionForPreferenceLoad,
+                loadID: 0,
+                epoch: 1,
+                result: result,
+            ))
+            .finish()
         }
     }
 

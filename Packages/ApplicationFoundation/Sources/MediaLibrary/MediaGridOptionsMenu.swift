@@ -27,6 +27,9 @@ struct MediaGridOptionsMenu: View {
                         } label: {
                             optionLabel(field.title, isSelected: preferences.sortField == field)
                         }
+                        .accessibilityAddTraits(
+                            preferences.sortField == field ? .isSelected : [],
+                        )
                         .accessibilityHint(
                             field == .dateCaptured
                                 ? "Uses Date Added when a capture date is unavailable."
@@ -44,6 +47,9 @@ struct MediaGridOptionsMenu: View {
                         } label: {
                             optionLabel(direction.title, isSelected: preferences.sortDirection == direction)
                         }
+                        .accessibilityAddTraits(
+                            preferences.sortDirection == direction ? .isSelected : [],
+                        )
                     }
                 }
 
@@ -59,6 +65,9 @@ struct MediaGridOptionsMenu: View {
                     } label: {
                         optionLabel(density.title, isSelected: preferences.density == density)
                     }
+                    .accessibilityAddTraits(
+                        preferences.density == density ? .isSelected : [],
+                    )
                 }
             }
         } label: {
@@ -71,11 +80,16 @@ struct MediaGridOptionsMenu: View {
     private func optionLabel(_ title: String, isSelected: Bool) -> some View {
         HStack {
             Text(title)
+                .accessibilityLabel(accessibleOptionLabel(title, isSelected: isSelected))
             if isSelected {
                 Image(systemName: "checkmark")
                     .accessibilityHidden(true)
             }
         }
+    }
+
+    private func accessibleOptionLabel(_ title: String, isSelected: Bool) -> String {
+        isSelected ? "\(title), Selected" : title
     }
 }
 

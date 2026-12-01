@@ -9,6 +9,16 @@ import ComposableArchitecture
 import Dependencies
 import Foundation
 
+/// Identifies the destination revision whose save failure is shown to the user.
+struct GridPreferencesSaveAlert: Equatable, Hashable, Identifiable, Sendable {
+    let destination: MediaGridDestination
+    let version: UInt64
+
+    var id: Self {
+        self
+    }
+}
+
 /// Publishes recovery-filtered assets and album metadata together for one authenticated session.
 @Reducer
 public struct MediaCollectionsFeature {
@@ -54,11 +64,17 @@ public struct MediaCollectionsFeature {
         fileprivate var gridPreferencesVersion: UInt64 = 0
         fileprivate var gridPreferenceVersions: [MediaGridDestination: UInt64] = [:]
         fileprivate var gridPreferencesArchiveLoaded = false
+        /// Queues save alerts so a later failure cannot replace one awaiting dismissal.
+        var pendingGridPreferencesSaveAlerts: [GridPreferencesSaveAlert] = []
         /// Album preferences are pruned when a fresh snapshot confirms the album is gone.
         fileprivate var albumPreferencesToPrune: Set<UUID> = []
         fileprivate var albumDeletionByEditID: [UInt64: UUID] = [:]
-        /// A recoverable storage error leaves the last valid archive untouched.
-        var gridPreferencesError: MediaGridPreferencesError?
+        /// Records why the saved preferences could not be loaded.
+        var gridPreferencesLoadError: MediaGridPreferencesError?
+        /// Returns the next save failure that needs an alert.
+        var presentedGridPreferencesSaveAlert: GridPreferencesSaveAlert? {
+            pendingGridPreferencesSaveAlerts.first
+        }
 
         func allowsGridRendition(
             assetID: UUID,
@@ -263,6 +279,12 @@ public struct MediaCollectionsFeature {
             version: UInt64,
             result: Result<Bool, MediaGridPreferencesError>,
         )
+        /// Dismisses a save warning for its matching destination revision.
+        case gridPreferencesSaveAlertDismissed(
+            CollectionSession,
+            destination: MediaGridDestination,
+            version: UInt64,
+        )
         /// Confirms removal of settings after an album deletion and fresh read.
         case albumPreferencePruned(
             CollectionSession,
@@ -284,6 +306,7 @@ public struct MediaCollectionsFeature {
                  let .gridPreferencesLoaded(session, _, _, _),
                  let .gridPreferenceChanged(session, _, _),
                  let .gridPreferencesSaved(session, _, _, _, _),
+                 let .gridPreferencesSaveAlertDismissed(session, _, _),
                  let .albumPreferencePruned(session, _, _, _, _):
                 session
             }
@@ -363,14 +386,14 @@ public struct MediaCollectionsFeature {
                 state.gridPreferencesEpoch = epoch
                 switch result {
                 case let .success(values):
-                    state.gridPreferencesError = nil
+                    state.gridPreferencesLoadError = nil
                     state.gridPreferencesArchiveLoaded = true
                     for (destination, preferences) in values
                         where !state.changedGridDestinations.contains(destination) {
                         state.gridPreferences[destination] = preferences
                     }
                 case let .failure(error):
-                    state.gridPreferencesError = error
+                    state.gridPreferencesLoadError = error
                     state.gridPreferencesArchiveLoaded = false
                 }
 
@@ -383,6 +406,28 @@ public struct MediaCollectionsFeature {
                     case .failure:
                         false
                     }
+
+                if !canWrite {
+                    let destinations = state.changedGridDestinations.filter { destination in
+                        guard case let .album(albumID) = destination else {
+                            return true
+                        }
+
+                        return !state.albumPreferencesToPrune.contains(albumID)
+                    }
+                    for destination in destinations {
+                        state.gridPreferencesVersion &+= 1
+                        let version = state.gridPreferencesVersion
+                        state.gridPreferenceVersions[destination] = version
+                        state.pendingGridPreferencesSaveAlerts.removeAll {
+                            $0.destination == destination
+                        }
+                        state.pendingGridPreferencesSaveAlerts.append(
+                            GridPreferencesSaveAlert(destination: destination, version: version),
+                        )
+                    }
+                }
+
                 guard canWrite, !state.changedGridDestinations.isEmpty else {
                     return pruneStaleAlbumPreferences(
                         session: session,
@@ -413,7 +458,7 @@ public struct MediaCollectionsFeature {
                     return .none
                 }
 
-                if state.gridPreferencesError == .unavailable {
+                if state.gridPreferencesLoadError == .unavailable {
                     state.gridPreferencesLoadID &+= 1
                     let loadID = state.gridPreferencesLoadID
                     return loadGridPreferences(
@@ -443,31 +488,64 @@ public struct MediaCollectionsFeature {
                 case let .success(didSave):
                     if didSave {
                         state.changedGridDestinations.remove(destination)
-                        state.gridPreferencesError = nil
+                        state.pendingGridPreferencesSaveAlerts.removeAll {
+                            $0.destination == destination
+                        }
+                        state.gridPreferencesLoadError = nil
                         state.gridPreferencesArchiveLoaded = true
                     } else {
                         state.changedGridDestinations.insert(destination)
                     }
-                case let .failure(error):
+                case .failure:
                     state.changedGridDestinations.insert(destination)
-                    state.gridPreferencesError = error
+                    state.pendingGridPreferencesSaveAlerts.removeAll {
+                        $0.destination == destination
+                    }
+                    state.pendingGridPreferencesSaveAlerts.append(
+                        GridPreferencesSaveAlert(destination: destination, version: version),
+                    )
                 }
-            case let .albumPreferencePruned(_, epoch, albumID, _, result):
+            case let .gridPreferencesSaveAlertDismissed(_, destination, version):
+                guard state.presentedGridPreferencesSaveAlert == GridPreferencesSaveAlert(
+                    destination: destination,
+                    version: version,
+                ) else {
+                    return .none
+                }
+
+                state.pendingGridPreferencesSaveAlerts.removeFirst()
+            case let .albumPreferencePruned(_, epoch, albumID, version, result):
                 guard state.gridPreferencesEpoch == epoch else {
                     return .none
                 }
 
+                let destination = MediaGridDestination.album(albumID)
+                guard state.gridPreferenceVersions[destination] == version else {
+                    return .none
+                }
+
                 switch result {
-                case .success:
+                case let .success(didPrune):
+                    guard didPrune else {
+                        return .none
+                    }
+
                     state.albumPreferencesToPrune.remove(albumID)
-                    let destination = MediaGridDestination.album(albumID)
                     state.changedGridDestinations.remove(destination)
                     state.gridPreferences[destination] = nil
                     state.gridPreferenceVersions[destination] = nil
-                    state.gridPreferencesError = nil
+                    state.pendingGridPreferencesSaveAlerts.removeAll {
+                        $0.destination == destination
+                    }
+                    state.gridPreferencesLoadError = nil
                     state.gridPreferencesArchiveLoaded = true
-                case let .failure(error):
-                    state.gridPreferencesError = error
+                case .failure:
+                    state.pendingGridPreferencesSaveAlerts.removeAll {
+                        $0.destination == destination
+                    }
+                    state.pendingGridPreferencesSaveAlerts.append(
+                        GridPreferencesSaveAlert(destination: destination, version: version),
+                    )
                 }
             case let .submit(command, _, revision, readID):
                 guard !state.isSaving, state.readID == readID,
@@ -673,7 +751,7 @@ public struct MediaCollectionsFeature {
     ) -> Effect<Action> {
         guard let epoch = state.gridPreferencesEpoch,
               state.gridPreferencesArchiveLoaded,
-              state.gridPreferencesError != .unavailable,
+              state.gridPreferencesLoadError != .unavailable,
               case let .ready(projection) = state.readState
         else {
             return .none
@@ -692,7 +770,13 @@ public struct MediaCollectionsFeature {
         var requests: [(UUID, UInt64)] = []
         for albumID in state.albumPreferencesToPrune where !currentAlbumIDs.contains(albumID) {
             state.gridPreferencesVersion &+= 1
-            requests.append((albumID, state.gridPreferencesVersion))
+            let version = state.gridPreferencesVersion
+            let destination = MediaGridDestination.album(albumID)
+            state.gridPreferenceVersions[destination] = version
+            state.pendingGridPreferencesSaveAlerts.removeAll {
+                $0.destination == destination
+            }
+            requests.append((albumID, version))
         }
         guard !requests.isEmpty else {
             return .none

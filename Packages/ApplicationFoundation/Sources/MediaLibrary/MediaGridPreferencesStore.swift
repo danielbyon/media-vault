@@ -58,7 +58,7 @@ public struct MediaGridPreferencesClient: Sendable {
 }
 
 /// Reports recoverable failures while reading or writing grid preferences.
-public enum MediaGridPreferencesError: Error, Equatable {
+public enum MediaGridPreferencesError: Error, Equatable, Sendable {
     /// The saved archive is malformed or uses an unsupported format.
     case malformed
 
@@ -84,17 +84,33 @@ actor MediaGridPreferencesStore {
     private let directoryURL: URL
     private let fileURL: URL
     private let fileManager = FileManager.default
+    /// Replaces the archive atomically and throws only when the destination stays unchanged.
+    private let replaceFile: @Sendable (URL, URL) throws -> Void
     private var epoch: UInt64 = 0
     private var entries: [MediaGridDestination: MediaGridPreferences] = [:]
     private var revisions: [MediaGridDestination: UInt64] = [:]
+    private var admittedVersions: [MediaGridDestination: UInt64] = [:]
     private var deletedAlbums: Set<UUID> = []
     private var lastClearVersion: UInt64 = 0
     private var hasLoaded = false
     private var lastLoadError: MediaGridPreferencesError?
 
-    init(directoryURL: URL) {
+    init(
+        directoryURL: URL,
+        replaceFile: @escaping @Sendable (URL, URL) throws -> Void = { source, destination in
+            let result = source.path.withCString { sourcePath in
+                destination.path.withCString { destinationPath in
+                    Darwin.rename(sourcePath, destinationPath)
+                }
+            }
+            guard result == 0 else {
+                throw MediaGridPreferencesError.writeFailed
+            }
+        },
+    ) {
         self.directoryURL = directoryURL
         fileURL = directoryURL.appendingPathComponent("grid-preferences.plist", isDirectory: false)
+        self.replaceFile = replaceFile
     }
 
     /// Starts a preference session and invalidates writes from older sessions.
@@ -106,6 +122,7 @@ actor MediaGridPreferencesStore {
 
         epoch &+= 1
         revisions.removeAll()
+        admittedVersions.removeAll()
         deletedAlbums.removeAll()
         lastClearVersion = 0
         hasLoaded = false
@@ -121,6 +138,7 @@ actor MediaGridPreferencesStore {
 
         epoch &+= 1
         revisions.removeAll()
+        admittedVersions.removeAll()
         deletedAlbums.removeAll()
         lastClearVersion = 0
         hasLoaded = false
@@ -191,7 +209,8 @@ actor MediaGridPreferencesStore {
 
         try requireWritableState()
         guard version > lastClearVersion,
-              version > revisions[destination, default: 0]
+              version > revisions[destination, default: 0],
+              version >= admittedVersions[destination, default: 0]
         else {
             return false
         }
@@ -200,6 +219,7 @@ actor MediaGridPreferencesStore {
             return false
         }
 
+        admittedVersions[destination] = version
         var updated = entries
         updated[destination] = preferences
         try write(updated)
@@ -220,11 +240,14 @@ actor MediaGridPreferencesStore {
         try requireWritableState()
         let destination = MediaGridDestination.album(albumID)
         guard version > lastClearVersion,
-              version > revisions[destination, default: 0]
+              version > revisions[destination, default: 0],
+              version >= admittedVersions[destination, default: 0]
         else {
             return false
         }
 
+        admittedVersions[destination] = version
+        deletedAlbums.insert(albumID)
         var updated = entries
         updated[destination] = nil
         if updated.isEmpty {
@@ -234,7 +257,6 @@ actor MediaGridPreferencesStore {
         }
         entries = updated
         revisions[destination] = version
-        deletedAlbums.insert(albumID)
         return true
     }
 
@@ -250,6 +272,7 @@ actor MediaGridPreferencesStore {
             }
             entries.removeAll()
             revisions.removeAll()
+            admittedVersions.removeAll()
             deletedAlbums.removeAll()
             hasLoaded = true
         } catch let error as MediaGridPreferencesError {
@@ -332,16 +355,7 @@ actor MediaGridPreferencesStore {
             try handle.close()
             try applyAndVerifyProtection(at: temporaryURL)
 
-            let result = temporaryURL.path.withCString { source in
-                fileURL.path.withCString { destination in
-                    Darwin.rename(source, destination)
-                }
-            }
-            guard result == 0 else {
-                throw MediaGridPreferencesError.writeFailed
-            }
-
-            try applyAndVerifyProtection(at: fileURL)
+            try replaceFile(temporaryURL, fileURL)
         } catch let error as MediaGridPreferencesError {
             throw error
         } catch {

@@ -224,6 +224,7 @@ public struct MediaLibraryView: View {
         .onChange(of: timeZone) { _, _ in refreshDateContext() }
         .onReceive(MediaGridSystemDateChanges.publisher) { _ in refreshDateContext() }
         .onDisappear { focusedAssetID = nil }
+        .modifier(GridPreferencesSaveAlertModifier(store: collections))
     }
 
     private func setGridPreferences(_ preferences: MediaGridPreferences) {

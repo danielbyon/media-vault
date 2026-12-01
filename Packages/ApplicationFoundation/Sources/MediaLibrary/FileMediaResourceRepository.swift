@@ -725,9 +725,19 @@ public actor MediaLibraryImporter {
         guard !snapshot.hasUnidentifiedAssetRows else {
             // Unknown rows prevent recovery and admission, but do not hide valid committed assets.
             // Keep this projection from reconciling feedback because recovery did not finish.
+            let visibleAssets = existingAssets.filter { !snapshot.unreadableAssetIDs.contains($0.id) }
+            let visibleResourceIDs = Set(visibleAssets.flatMap(\.resources).map(\.id))
+            let withheldResourceIDs = Set(
+                existingAssets
+                    .filter { snapshot.unreadableAssetIDs.contains($0.id) }
+                    .flatMap(\.resources)
+                    .map(\.id),
+            ).subtracting(visibleResourceIDs)
             return (MediaLibrarySnapshot(
-                assets: existingAssets.filter { !snapshot.unreadableAssetIDs.contains($0.id) },
+                assets: visibleAssets,
                 pendingDuplicateDecisions: pendingDuplicateDecisions(in: snapshot.entries),
+                recoveredIngestionIDs: [],
+                recoveryWithheldResourceIDs: withheldResourceIDs,
             ), true, false)
         }
 
@@ -736,6 +746,13 @@ public actor MediaLibraryImporter {
         try authorize()
         let assets = try await store.loadAssets().filter { !blockedIDs.contains($0.id) }
         let eligibleAssetIDs = Set(assets.map(\.id))
+        let eligibleResourceIDs = Set(assets.flatMap(\.resources).map(\.id))
+        let withheldResourceIDs = Set(
+            existingAssets
+                .filter { blockedIDs.contains($0.id) }
+                .flatMap(\.resources)
+                .map(\.id),
+        ).subtracting(eligibleResourceIDs)
         let recoveredIngestionIDs = Set(snapshot.entries.map(\.id)).intersection(eligibleAssetIDs)
         let latestSnapshot: MediaIngestionJournalSnapshot
         do {
@@ -748,6 +765,7 @@ public actor MediaLibraryImporter {
                     assets: assets,
                     pendingDuplicateDecisions: [],
                     recoveredIngestionIDs: recoveredIngestionIDs,
+                    recoveryWithheldResourceIDs: withheldResourceIDs,
                 ),
                 false,
                 true,
@@ -757,6 +775,7 @@ public actor MediaLibraryImporter {
             assets: assets,
             pendingDuplicateDecisions: pendingDuplicateDecisions(in: latestSnapshot.entries),
             recoveredIngestionIDs: recoveredIngestionIDs,
+            recoveryWithheldResourceIDs: withheldResourceIDs,
         ), true, true)
     }
 

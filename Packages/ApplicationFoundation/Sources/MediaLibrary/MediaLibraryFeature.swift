@@ -810,6 +810,9 @@ public struct MediaLibraryFeature {
     ) -> Effect<Action> {
         switch result {
         case let .success(snapshot):
+            mediaLibrary.gridImageCache?.updateRecoveryWithheldResourceIDs(
+                snapshot.recoveryWithheldResourceIDs,
+            )
             state.isLoading = false
             state.hasLoaded = true
             state.assets = snapshot.assets
