@@ -40,13 +40,6 @@ struct MediaLibraryFeatureTests {
             $0.isImporting = false
             $0.assets = [asset]
         }
-        await store.receive(.resourceLoadCompleted(
-            resourceID: FeatureFixtures.resourceID,
-            generation: 0,
-            result: .success(FeatureFixtures.imageData),
-        )) {
-            $0.resourceData[FeatureFixtures.resourceID] = FeatureFixtures.imageData
-        }
     }
 
     @Test("Import completion does not duplicate an asset already present in a fresh snapshot")
@@ -82,28 +75,15 @@ struct MediaLibraryFeatureTests {
             $0.isLoading = false
             $0.assets = [asset]
         }
-        await store.receive(.resourceLoadCompleted(
-            resourceID: FeatureFixtures.importedResourceID,
-            generation: 0,
-            result: .success(FeatureFixtures.imageData),
-        )) {
-            $0.resourceData[FeatureFixtures.importedResourceID] = FeatureFixtures.imageData
-        }
 
         importContinuation.yield(asset)
         importContinuation.finish()
         await store.receive(.importOutcomeCompleted(generation: 0, result: .success(.imported(asset)))) {
             $0.isImporting = false
         }
-        await store.receive(.resourceLoadCompleted(
-            resourceID: FeatureFixtures.importedResourceID,
-            generation: 0,
-            result: .success(FeatureFixtures.imageData),
-        ))
 
         #expect(store.state.assets == [asset])
         #expect(!store.state.isImporting)
-        #expect(store.state.resourceData[FeatureFixtures.importedResourceID] == FeatureFixtures.imageData)
     }
 
     @Test("Unsupported selection reports an error without adding an asset")
@@ -152,13 +132,7 @@ struct MediaLibraryFeatureTests {
             $0.isLoading = false
             $0.assets = [asset]
         }
-        await store.receive(.resourceLoadCompleted(
-            resourceID: FeatureFixtures.resourceID,
-            generation: 0,
-            result: .success(FeatureFixtures.imageData),
-        )) {
-            $0.resourceData[FeatureFixtures.resourceID] = FeatureFixtures.imageData
-        }
+
         await store.send(.task)
         #expect(await loadCalls.value == 1)
     }
@@ -299,13 +273,6 @@ struct MediaLibraryFeatureTests {
             $0.assets = [FeatureFixtures.importedAsset]
             $0.error = nil
             $0.entitlementStatus = .available
-        }
-        await store.receive(.resourceLoadCompleted(
-            resourceID: FeatureFixtures.importedResourceID,
-            generation: 0,
-            result: .success(FeatureFixtures.imageData),
-        )) {
-            $0.resourceData[FeatureFixtures.importedResourceID] = FeatureFixtures.imageData
         }
 
         #expect(await probe.calls() == [DuplicateDecisionCall(id: request.id, choice: .importAnyway)])
@@ -871,9 +838,9 @@ struct MediaLibraryFeatureTests {
         #expect(!store.state.isDuplicatePromptPresented)
     }
 
-    @Test("Assets loaded while locked reload their resources after unlock")
+    @Test("Assets loaded while locked reload without reading originals after unlock")
     @MainActor
-    func lockedAssetCompletionReloadsResourcesAfterUnlock() async throws {
+    func lockedAssetCompletionReloadsWithoutReadingOriginalsAfterUnlock() async throws {
         let mediaLibrary = MediaLibraryClient(
             loadAssets: { [] },
             importFile: { _ in throw MediaImportError.persistenceFailed },
@@ -894,13 +861,8 @@ struct MediaLibraryFeatureTests {
             generation: staleGeneration,
             result: .success([FeatureFixtures.asset]),
         ))
-        await lockedStore.send(.resourceLoadCompleted(
-            resourceID: FeatureFixtures.resourceID,
-            generation: staleGeneration,
-            result: .success(FeatureFixtures.imageData),
-        ))
+
         #expect(lockedStore.state.assets == [FeatureFixtures.asset])
-        #expect(lockedStore.state.resourceData.isEmpty)
 
         var unlockedState = lockedStore.state
         unlockedState.isSessionLocked = false
@@ -922,17 +884,6 @@ struct MediaLibraryFeatureTests {
         }
         resumedStore.exhaustivity = .off
 
-        await resumedStore.send(.resourceLoadCompleted(
-            resourceID: FeatureFixtures.resourceID,
-            generation: staleGeneration,
-            result: .success(FeatureFixtures.imageData),
-        ))
-        await resumedStore.send(.resourceLoadCompleted(
-            resourceID: FeatureFixtures.resourceID,
-            generation: staleGeneration,
-            result: .failure(.unavailable),
-        ))
-        #expect(resumedStore.state.resourceData.isEmpty)
         #expect(resumedStore.state.error == nil)
 
         await resumedStore.send(.task)
@@ -946,18 +897,11 @@ struct MediaLibraryFeatureTests {
             $0.isLoading = false
             $0.assets = [FeatureFixtures.asset]
         }
-        await resumedStore.receive(.resourceLoadCompleted(
-            resourceID: FeatureFixtures.resourceID,
-            generation: mediaLibrary.currentResourceLoadGeneration,
-            result: .success(FeatureFixtures.imageData),
-        )) {
-            $0.resourceData[FeatureFixtures.resourceID] = FeatureFixtures.imageData
-        }
+
         await resumedStore.finish()
 
         #expect(await loadCalls.value == 1)
-        #expect(await resourceCalls.value == 1)
-        #expect(resumedStore.state.resourceData[FeatureFixtures.resourceID] == FeatureFixtures.imageData)
+        #expect(await resourceCalls.value == 0)
     }
 
     @Test("A resource read that completes after a session-generation change returns no bytes")
@@ -994,9 +938,9 @@ struct MediaLibraryFeatureTests {
         #expect(try await read.value == nil)
     }
 
-    @Test("An import completed while locked remains committed and reloads its resource after unlock")
+    @Test("An import completed while locked remains committed without reading originals after unlock")
     @MainActor
-    func lockedImportCompletionPreservesAssetAndReloadsResourceAfterUnlock() async throws {
+    func lockedImportCompletionPreservesAssetWithoutReadingOriginalsAfterUnlock() async throws {
         let mediaLibrary = MediaLibraryClient(
             loadAssets: { [] },
             importFile: { _ in throw MediaImportError.persistenceFailed },
@@ -1018,14 +962,9 @@ struct MediaLibraryFeatureTests {
             generation: staleGeneration,
             result: .success(FeatureFixtures.importedAsset),
         ))
-        await lockedStore.send(.resourceLoadCompleted(
-            resourceID: FeatureFixtures.importedResourceID,
-            generation: staleGeneration,
-            result: .success(FeatureFixtures.imageData),
-        ))
+
         #expect(!lockedStore.state.isImporting)
         #expect(lockedStore.state.assets == [FeatureFixtures.importedAsset])
-        #expect(lockedStore.state.resourceData.isEmpty)
 
         var unlockedState = lockedStore.state
         unlockedState.isSessionLocked = false
@@ -1058,19 +997,12 @@ struct MediaLibraryFeatureTests {
             $0.isLoading = false
             $0.assets = [FeatureFixtures.importedAsset]
         }
-        await resumedStore.receive(.resourceLoadCompleted(
-            resourceID: FeatureFixtures.importedResourceID,
-            generation: mediaLibrary.currentResourceLoadGeneration,
-            result: .success(FeatureFixtures.imageData),
-        )) {
-            $0.resourceData[FeatureFixtures.importedResourceID] = FeatureFixtures.imageData
-        }
+
         await resumedStore.finish()
 
         #expect(await loadCalls.value == 1)
-        #expect(await resourceCalls.value == 1)
+        #expect(await resourceCalls.value == 0)
         #expect(resumedStore.state.assets == [FeatureFixtures.importedAsset])
-        #expect(resumedStore.state.resourceData[FeatureFixtures.importedResourceID] == FeatureFixtures.imageData)
     }
 
     @Test("Import completion before the resumed task preserves the full Library reload")
@@ -1099,11 +1031,9 @@ struct MediaLibraryFeatureTests {
         mediaLibrary.advanceResourceLoadGeneration()
 
         var lockedState = MediaLibraryFeature.State(assets: [existingAsset])
-        lockedState.resourceData[FeatureFixtures.resourceID] = FeatureFixtures.imageData
         lockedState.isImporting = true
         _ = lockedState.commitSessionLock()
         #expect(lockedState.isSessionLocked)
-        #expect(lockedState.resourceData.isEmpty)
 
         var unlockedState = lockedState
         unlockedState.isSessionLocked = false
@@ -1124,28 +1054,14 @@ struct MediaLibraryFeatureTests {
             $0.isLoading = false
             $0.assets = [existingAsset, importedAsset]
         }
-        await store.receive(.resourceLoadCompleted(
-            resourceID: FeatureFixtures.importedResourceID,
-            generation: mediaLibrary.currentResourceLoadGeneration,
-            result: .success(FeatureFixtures.imageData),
-        )) {
-            $0.resourceData[FeatureFixtures.importedResourceID] = FeatureFixtures.imageData
-        }
+
         existingResourceReleaseContinuation.yield(())
         existingResourceReleaseContinuation.finish()
-        await store.receive(.resourceLoadCompleted(
-            resourceID: FeatureFixtures.resourceID,
-            generation: mediaLibrary.currentResourceLoadGeneration,
-            result: .success(FeatureFixtures.imageData),
-        )) {
-            $0.resourceData[FeatureFixtures.resourceID] = FeatureFixtures.imageData
-        }
+
         await store.finish()
 
         #expect(await loadCalls.value == 1)
         #expect(store.state.assets == [existingAsset, importedAsset])
-        #expect(store.state.resourceData[FeatureFixtures.resourceID] == FeatureFixtures.imageData)
-        #expect(store.state.resourceData[FeatureFixtures.importedResourceID] == FeatureFixtures.imageData)
     }
 
     @Test("Picker cancellation leaves the Library unchanged")
@@ -1229,20 +1145,6 @@ struct MediaLibraryFeatureTests {
         )) {
             $0.assets.append(recoveredAsset)
         }
-        await store.receive(.resourceLoadCompleted(
-            resourceID: FeatureFixtures.resourceID,
-            generation: 0,
-            result: .success(FeatureFixtures.imageData),
-        )) {
-            $0.resourceData[FeatureFixtures.resourceID] = FeatureFixtures.imageData
-        }
-        await store.receive(.resourceLoadCompleted(
-            resourceID: FeatureFixtures.recoveredResourceID,
-            generation: 0,
-            result: .success(FeatureFixtures.imageData),
-        )) {
-            $0.resourceData[FeatureFixtures.recoveredResourceID] = FeatureFixtures.imageData
-        }
 
         #expect(store.state.assets == [existingAsset, recoveredAsset])
         #expect(store.state.error == .assetLimitReached)
@@ -1288,13 +1190,7 @@ struct MediaLibraryFeatureTests {
             $0.isLoading = false
             $0.assets = [FeatureFixtures.asset]
         }
-        await store.receive(.resourceLoadCompleted(
-            resourceID: FeatureFixtures.resourceID,
-            generation: mediaLibrary.currentResourceLoadGeneration,
-            result: .success(FeatureFixtures.imageData),
-        )) {
-            $0.resourceData[FeatureFixtures.resourceID] = FeatureFixtures.imageData
-        }
+
         await store.finish()
 
         #expect(mediaLibrary.currentResourceLoadGeneration != staleGeneration)
@@ -1820,13 +1716,6 @@ struct MediaLibraryFeatureTests {
             $0.isImporting = false
             $0.error = nil
             $0.entitlementStatus = .available
-        }
-        await store.receive(.resourceLoadCompleted(
-            resourceID: FeatureFixtures.resourceID,
-            generation: 0,
-            result: .success(FeatureFixtures.imageData),
-        )) {
-            $0.resourceData[FeatureFixtures.resourceID] = FeatureFixtures.imageData
         }
 
         #expect(await urls.value == [originalURL, freshURL])

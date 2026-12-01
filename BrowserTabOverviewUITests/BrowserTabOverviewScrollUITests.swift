@@ -13,6 +13,232 @@ import XCUIAutomation
 
 @MainActor
 final class BrowserTabOverviewScrollUITests: XCTestCase {
+    func testLibraryGridOptionsAreAccessibleAndChangePreferences() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--library-quota-review"]
+        app.launch()
+
+        let options = app.buttons["Display options"]
+        XCTAssertTrue(options.waitForExistence(timeout: 10), app.debugDescription)
+        options.tap()
+        let grid = app.collectionViews.firstMatch
+        XCTAssertTrue(grid.waitForExistence(timeout: 10), app.debugDescription)
+        let expectedColumns = ["Large": 2, "Medium": 3, "Small": 4, "Compact": 6]
+
+        for density in ["Large", "Medium", "Small", "Compact"] {
+            let choice = menuOption(density, in: app)
+            XCTAssertTrue(choice.waitForExistence(timeout: 5), app.debugDescription)
+            XCTAssertTrue(choice.isHittable, "\(density) must be available to assistive interaction")
+        }
+        XCTAssertTrue(menuOption("Medium", in: app).label.contains("Selected"))
+        XCTAssertFalse(menuOption("Large", in: app).label.contains("Selected"))
+        XCTAssertFalse(menuOption("Small", in: app).label.contains("Selected"))
+        XCTAssertFalse(menuOption("Compact", in: app).label.contains("Selected"))
+
+        for density in ["Large", "Medium", "Small", "Compact"] {
+            let choice = menuOption(density, in: app)
+            choice.tap()
+            XCTAssertEqual(visibleGridColumnCount(in: grid), expectedColumns[density])
+
+            options.tap()
+            XCTAssertTrue(menuOption(density, in: app).label.contains("Selected"))
+            for otherDensity in ["Large", "Medium", "Small", "Compact"] where otherDensity != density {
+                XCTAssertFalse(
+                    menuOption(otherDensity, in: app).label.contains("Selected"),
+                    "Only one density can be selected",
+                )
+            }
+        }
+
+        menuOption("Date Captured", in: app).tap()
+        options.tap()
+        XCTAssertTrue(menuOption("Date Captured", in: app).label.contains("Selected"))
+        XCTAssertTrue(
+            app.buttons["Date Captured uses Date Added when no capture date is available."].exists,
+            app.debugDescription,
+        )
+
+        app.buttons["Sort Direction"].tap()
+        menuOption("Oldest First", in: app).tap()
+        options.tap()
+        app.buttons["Sort Direction"].tap()
+        XCTAssertTrue(menuOption("Oldest First", in: app).label.contains("Selected"))
+    }
+
+    func testFailedPreferenceSaveShowsAlertAndKeepsSessionChoice() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--library-organization", "--grid-preference-save-failure"]
+        app.launch()
+
+        let options = app.buttons["Display options"]
+        XCTAssertTrue(options.waitForExistence(timeout: 10), app.debugDescription)
+        options.tap()
+        menuOption("Compact", in: app).tap()
+
+        let alert = app.alerts["Couldn't Save View Preferences"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(
+            alert.staticTexts[
+                "Your changes are applied for now, but may not be remembered the next time you open the app.",
+            ].exists,
+            app.debugDescription,
+        )
+        alert.buttons["OK"].tap()
+
+        options.tap()
+        XCTAssertTrue(menuOption("Compact", in: app).label.contains("Selected"))
+    }
+
+    func testUnavailablePreferenceLoadShowsAlertAndKeepsSessionChoice() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--library-organization", "--grid-preference-load-failure"]
+        app.launch()
+
+        let options = app.buttons["Display options"]
+        XCTAssertTrue(options.waitForExistence(timeout: 10), app.debugDescription)
+        options.tap()
+        menuOption("Compact", in: app).tap()
+
+        let alert = app.alerts["Couldn't Save View Preferences"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(
+            alert.staticTexts[
+                "Your changes are applied for now, but may not be remembered the next time you open the app.",
+            ].exists,
+            app.debugDescription,
+        )
+        alert.buttons["OK"].tap()
+
+        options.tap()
+        XCTAssertTrue(menuOption("Compact", in: app).label.contains("Selected"))
+    }
+
+    func testDismissingOnePreferenceAlertShowsTheNextQueuedAlert() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--library-organization", "--grid-preference-queued-alerts"]
+        app.launch()
+
+        let alert = app.alerts["Couldn't Save View Preferences"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 10), app.debugDescription)
+        alert.buttons["OK"].tap()
+
+        XCTAssertTrue(alert.waitForExistence(timeout: 5), app.debugDescription)
+        alert.buttons["OK"].tap()
+
+        let alertDismissed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"),
+            object: alert,
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [alertDismissed], timeout: 5), .completed, app.debugDescription)
+    }
+
+    func testCompactLibraryFavoritesAndAlbumActionsRemainAvailable() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--library-organization"]
+        app.launch()
+
+        let commandLog = app.staticTexts.matching(identifier: "organization-command-log").firstMatch
+        XCTAssertTrue(commandLog.waitForExistence(timeout: 10), app.debugDescription)
+
+        selectCompactDensity(in: app)
+        let libraryItem = app.cells["library-action-item.png"]
+        XCTAssertTrue(libraryItem.waitForExistence(timeout: 10), app.debugDescription)
+        libraryItem.tap()
+        let addLibraryFavorite = app.buttons["media-library.favorite-action"]
+        XCTAssertTrue(addLibraryFavorite.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(addLibraryFavorite.isHittable)
+        XCTAssertEqual(addLibraryFavorite.label, "Add to Favorites")
+        let addLibraryAlbum = app.buttons["media-library.add-to-album"]
+        XCTAssertTrue(addLibraryAlbum.exists, app.debugDescription)
+        XCTAssertEqual(addLibraryAlbum.label, "Add to Album")
+        addLibraryFavorite.tap()
+        assertCommandRecorded("favorite:library-action-item.png:true", in: commandLog)
+
+        addLibraryAlbum.tap()
+        let roadTripChoice = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Road Trip")).firstMatch
+        XCTAssertTrue(roadTripChoice.waitForExistence(timeout: 5), app.debugDescription)
+        roadTripChoice.tap()
+        assertCommandRecorded("add:Road Trip:library-action-item.png", in: commandLog)
+
+        app.tabBars.buttons["Collections"].tap()
+        let favoritesLink = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Favorites")).firstMatch
+        XCTAssertTrue(favoritesLink.waitForExistence(timeout: 5), app.debugDescription)
+        favoritesLink.tap()
+        XCTAssertTrue(app.navigationBars["Favorites"].waitForExistence(timeout: 5), app.debugDescription)
+        selectCompactDensity(in: app)
+
+        let favoriteItem = app.cells["favorite-action-item.png"]
+        XCTAssertTrue(favoriteItem.waitForExistence(timeout: 5), app.debugDescription)
+        favoriteItem.tap()
+        let removeFavorite = app.buttons["media-library.favorite-action"]
+        XCTAssertTrue(removeFavorite.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(removeFavorite.label, "Remove from Favorites")
+        let addFavoriteAlbum = app.buttons["media-collection.add-to-album"]
+        XCTAssertTrue(addFavoriteAlbum.exists, app.debugDescription)
+        removeFavorite.tap()
+        assertCommandRecorded("favorite:favorite-action-item.png:false", in: commandLog)
+
+        addFavoriteAlbum.tap()
+        let weekendChoice = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Weekend")).firstMatch
+        XCTAssertTrue(weekendChoice.waitForExistence(timeout: 5), app.debugDescription)
+        weekendChoice.tap()
+        assertCommandRecorded("add:Weekend:favorite-action-item.png", in: commandLog)
+
+        app.tabBars.buttons["Collections"].tap()
+        let roadTripLink = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Road Trip")).firstMatch
+        XCTAssertTrue(roadTripLink.waitForExistence(timeout: 5), app.debugDescription)
+        roadTripLink.tap()
+        XCTAssertTrue(app.navigationBars["Road Trip"].waitForExistence(timeout: 5), app.debugDescription)
+        selectCompactDensity(in: app)
+
+        let albumItem = app.cells["album-action-item.png"]
+        XCTAssertTrue(albumItem.waitForExistence(timeout: 5), app.debugDescription)
+        albumItem.tap()
+        let removeFocusedAlbumItem = app.buttons["media-collection.remove-from-album"]
+        XCTAssertTrue(removeFocusedAlbumItem.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(removeFocusedAlbumItem.label, "Remove from Album")
+        XCTAssertTrue(app.buttons["media-library.favorite-action"].exists, app.debugDescription)
+
+        let selectItems = app.buttons["media-collection.select-items"]
+        XCTAssertTrue(selectItems.waitForExistence(timeout: 5), app.debugDescription)
+        selectItems.tap()
+        albumItem.tap()
+        let removeSelected = app.buttons["media-collection-selection.remove-from-album"]
+        XCTAssertTrue(removeSelected.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(removeSelected.isHittable)
+        removeSelected.tap()
+        assertCommandRecorded("remove:Road Trip:album-action-item.png", in: commandLog)
+    }
+
+    private func menuOption(_ title: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+    }
+
+    private func visibleGridColumnCount(in grid: XCUIElement) -> Int {
+        let cells = grid.cells.allElementsBoundByIndex.filter(\.isHittable)
+        guard let firstRow = cells.map(\.frame.minY).min() else {
+            return 0
+        }
+
+        return cells.count(where: { abs($0.frame.minY - firstRow) < 1 })
+    }
+
+    private func selectCompactDensity(in app: XCUIApplication) {
+        let options = app.buttons["Display options"]
+        XCTAssertTrue(options.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(options.isHittable, app.debugDescription)
+        options.tap()
+        menuOption("Compact", in: app).tap()
+    }
+
+    private func assertCommandRecorded(_ command: String, in commandLog: XCUIElement) {
+        let recorded = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label CONTAINS %@", command),
+            object: commandLog,
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [recorded], timeout: 5), .completed, commandLog.label)
+    }
+
     func testUserScrollCommitsLogicalAnchorThroughStablePositionCallback() {
         let app = XCUIApplication()
         app.launch()

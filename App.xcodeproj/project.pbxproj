@@ -43,6 +43,7 @@
 		A10000000000000000000044 /* ScenePrivacyCoverSentinelTestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000001B /* ScenePrivacyCoverSentinelTestSupport.swift */; };
 		A10000000000000000000045 /* MediaLibrary in Frameworks */ = {isa = PBXBuildFile; productRef = 120000000000000000000008 /* MediaLibrary */; };
 		A10000000000000000000046 /* Entitlement in Frameworks */ = {isa = PBXBuildFile; productRef = 120000000000000000000009 /* Entitlement */; };
+		A10000000000000000000047 /* MediaGridPreferencesProtectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000001C /* MediaGridPreferencesProtectionTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -91,6 +92,7 @@
 		B10000000000000000000019 /* AppHostedUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppHostedUITests.swift; sourceTree = "<group>"; };
 		B1000000000000000000001A /* ScenePrivacyCoverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScenePrivacyCoverTests.swift; sourceTree = "<group>"; };
 		B1000000000000000000001B /* ScenePrivacyCoverSentinelTestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScenePrivacyCoverSentinelTestSupport.swift; sourceTree = "<group>"; };
+		B1000000000000000000001C /* MediaGridPreferencesProtectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaGridPreferencesProtectionTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -276,6 +278,7 @@
 				B10000000000000000000019 /* AppHostedUITests.swift */,
 				B1000000000000000000001A /* ScenePrivacyCoverTests.swift */,
 				B1000000000000000000001B /* ScenePrivacyCoverSentinelTestSupport.swift */,
+				B1000000000000000000001C /* MediaGridPreferencesProtectionTests.swift */,
 			);
 			path = AppHostedTests;
 			sourceTree = "<group>";
@@ -574,6 +577,7 @@
 				A1000000000000000000003F /* AppHostedUITests.swift in Sources */,
 				A10000000000000000000040 /* ScenePrivacyCoverTests.swift in Sources */,
 				A10000000000000000000044 /* ScenePrivacyCoverSentinelTestSupport.swift in Sources */,
+				A10000000000000000000047 /* MediaGridPreferencesProtectionTests.swift in Sources */,
 				A10000000000000000000039 /* Packages/ApplicationFoundation/Tests/BrowserFeatureTests/BrowserProfileConfigurationGate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

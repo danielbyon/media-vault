@@ -73,27 +73,39 @@ public struct MediaLibrarySnapshot: Equatable, Sendable {
     /// Journal entries recovered into the eligible assets returned by this read.
     let recoveredIngestionIDs: Set<UUID>
 
+    /// Resources used only by assets hidden while recovery is unresolved.
+    let recoveryWithheldResourceIDs: Set<UUID>
+
     /// Creates a snapshot returned by the media-library client.
     public init(
         assets: [MediaAsset],
         pendingDuplicateDecisions: [MediaDuplicateDecisionRequest] = [],
     ) {
-        self.init(assets: assets, pendingDuplicateDecisions: pendingDuplicateDecisions, recoveredIngestionIDs: [])
+        self.init(
+            assets: assets,
+            pendingDuplicateDecisions: pendingDuplicateDecisions,
+            recoveredIngestionIDs: [],
+            recoveryWithheldResourceIDs: [],
+        )
     }
 
     init(
         assets: [MediaAsset],
         pendingDuplicateDecisions: [MediaDuplicateDecisionRequest],
         recoveredIngestionIDs: Set<UUID>,
+        recoveryWithheldResourceIDs: Set<UUID> = [],
     ) {
         self.assets = assets
         self.pendingDuplicateDecisions = pendingDuplicateDecisions
         self.recoveredIngestionIDs = recoveredIngestionIDs
+        self.recoveryWithheldResourceIDs = recoveryWithheldResourceIDs
     }
 
     /// Compares the Library content exposed to callers.
     public static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.assets == rhs.assets && lhs.pendingDuplicateDecisions == rhs.pendingDuplicateDecisions
+        lhs.assets == rhs.assets
+            && lhs.pendingDuplicateDecisions == rhs.pendingDuplicateDecisions
+            && lhs.recoveryWithheldResourceIDs == rhs.recoveryWithheldResourceIDs
     }
 }
 

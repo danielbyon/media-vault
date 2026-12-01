@@ -63,6 +63,11 @@ final class MediaLibraryResourceLoadFence: Sendable {
 public struct MediaLibraryClient: Sendable {
     /// Shares the protected database and its durable-operation gate with the importer.
     public var collections = MediaCollectionsClient.unavailable()
+    /// Stores display choices outside the canonical media database.
+    public var gridPreferences = MediaGridPreferencesClient.noOp
+    /// Shares decoded thumbnail work and cache across Library destinations.
+    var gridImagePipeline = MediaGridImagePipeline.unavailable
+    var gridImageCache: MediaGridImageCache?
     /// Loads all assets committed to the vault store.
     public var loadAssets: @Sendable () async throws -> [MediaAsset]
 
@@ -189,6 +194,7 @@ public struct MediaLibraryClient: Sendable {
     public func advanceResourceLoadGeneration() {
         collections.endSession()
         resourceLoadFence.advance()
+        gridImageCache?.invalidate()
     }
 
     /// Runs an import only while its starting session remains current.
@@ -295,7 +301,7 @@ extension MediaLibraryClient: DependencyKey {
                 [.protectionKey: FileProtectionType.complete],
                 ofItemAtPath: databaseURL.path,
             )
-            return try configured(
+            var client = try configured(
                 database: database,
                 resourceRoot: libraryRoot.appendingPathComponent("resources", isDirectory: true),
                 source: .live,
@@ -303,6 +309,10 @@ extension MediaLibraryClient: DependencyKey {
                 now: Date.init,
                 hooks: .init(),
             )
+            client.gridPreferences = .fileBacked(
+                directoryURL: libraryRoot.appendingPathComponent("grid-preferences", isDirectory: true),
+            )
+            return client
         } catch {
             return unavailableValue
         }
@@ -355,6 +365,18 @@ extension MediaLibraryClient: DependencyKey {
             rootURL: resourceRoot,
         )
         let resourceLoadFence = MediaLibraryResourceLoadFence()
+        let gridImageCache = MediaGridImageCache()
+        let gridImagePipeline = MediaGridImagePipeline(
+            cache: gridImageCache,
+            currentResourceGeneration: { resourceLoadFence.currentGeneration },
+        ) { resource, pixelSize, generation in
+            guard resourceLoadFence.claimRead(generation: generation) else {
+                return nil
+            }
+
+            let data = try resources.thumbnailData(for: resource, maximumPixelSize: pixelSize)
+            return resourceLoadFence.isCurrent(generation) ? data : nil
+        }
         let importer = MediaLibraryImporter(
             store: store,
             resources: resources,
@@ -388,6 +410,8 @@ extension MediaLibraryClient: DependencyKey {
             },
         )
         client.collections = importer.makeCollectionsClient(store: store, database: database, hooks: hooks)
+        client.gridImagePipeline = gridImagePipeline
+        client.gridImageCache = gridImageCache
         return client
     }
 

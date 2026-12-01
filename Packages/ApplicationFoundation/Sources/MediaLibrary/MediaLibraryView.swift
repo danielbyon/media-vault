@@ -7,10 +7,10 @@
 
 import ComposableArchitecture
 import CoreFoundation
+import Dependencies
 import Entitlement
 import Foundation
 import SwiftUI
-import UIKit
 import UniformTypeIdentifiers
 
 /// Presents committed Library assets and controls for importing supported still images.
@@ -20,8 +20,30 @@ public struct MediaLibraryView: View {
     private let loadsOnAppear: Bool
     @State
     private var albumEditor: AlbumEditorRoute?
+    @State
+    private var focusedAssetID: UUID?
+    @State
+    private var localGridPreferences = MediaGridPreferences.defaults(for: .library)
+    @State
+    private var dateContext = MediaGridDateContext.current
+    @Environment(\.calendar)
+    private var calendar
+    @Environment(\.locale)
+    private var locale
+    @Environment(\.timeZone)
+    private var timeZone
     private let collections: StoreOf<MediaCollectionsFeature>?
     private let onLock: () -> Void
+    @Dependency(\.mediaLibrary)
+    private var mediaLibrary
+
+    private var environmentDateContext: MediaGridDateContext {
+        MediaGridDateContext(calendar: calendar, locale: locale, timeZone: timeZone)
+    }
+
+    private func refreshDateContext() {
+        dateContext = environmentDateContext
+    }
 
     /// Presents the Library and its import controls.
     public init(store: StoreOf<MediaLibraryFeature>) {
@@ -51,43 +73,95 @@ public struct MediaLibraryView: View {
 
     /// Shows Library assets, import controls, and retry actions for failed reads.
     public var body: some View {
-        let eligibleIDs = Set(collections?.projection?.library.assets.map(\.id) ?? [])
-        return ScrollView {
-            VStack(spacing: 16) {
-                if store.isLoading {
-                    ProgressView("Loading Library")
-                } else if store.collectionReadUnavailable {
-                    collectionReadUnavailableState
-                } else if store.assets.isEmpty {
-                    emptyState
-                } else {
-                    ForEach(store.assets) { asset in
-                        assetRow(asset, canOrganize: eligibleIDs.contains(asset.id))
-                    }
-                }
+        let preferences = collections?.gridPreferences[.library] ?? localGridPreferences
+        let sections = MediaGridProjection.make(
+            assets: store.assets,
+            destination: .library,
+            preferences: preferences,
+            dateContext: dateContext,
+        )
 
-                if collections?.editFailed == true {
-                    CollectionEditFailure()
-                }
+        return VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                MediaGridOptionsMenu(
+                    preferences: preferences,
+                    sortFields: [.dateAdded, .dateCaptured],
+                    onChange: setGridPreferences,
+                )
+                importButton
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
 
-                if store.isImporting {
-                    ProgressView("Importing")
-                        .frame(maxWidth: .infinity)
-                }
+            if store.isLoading {
+                ProgressView("Loading Library")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if store.collectionReadUnavailable {
+                collectionReadUnavailableState
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if store.assets.isEmpty {
+                emptyState
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                MediaGridCollectionView(
+                    sections: sections,
+                    density: preferences.density,
+                    focusedAssetID: focusedAssetID,
+                    selectedAssetIDs: [],
+                    selectionEnabled: false,
+                    imagePipeline: mediaLibrary.gridImagePipeline,
+                    isAssetEligible: { assetID, resource in
+                        store.withState { state in
+                            guard !state.isSessionLocked,
+                                  let currentAsset = state.assets.first(where: { $0.id == assetID })
+                            else {
+                                return false
+                            }
 
-                if let error = store.error,
-                   !(store.collectionReadUnavailable && error == .resourceUnavailable) {
-                    errorPanel(error)
+                            return currentAsset.resources.contains {
+                                $0.id == resource.id && $0.byteCount == resource.byteCount && $0.sha256 == resource
+                                    .sha256
+                            }
+                        }
+                    },
+                    onAssetTapped: { focusedAssetID = $0.id },
+                    onDensityChanged: { density in
+                        setGridPreferences(preferences.updatingDensity(to: density))
+                    },
+                )
+
+                if let collections,
+                   let session = collections.session,
+                   let projection = collections.projection,
+                   let asset = store.assets.first(where: { $0.id == focusedAssetID }) {
+                    LibraryAlbumActions(
+                        assetID: asset.id,
+                        projection: projection,
+                        authority: .init(session: session, revision: projection.revision, readID: collections.readID),
+                        store: collections,
+                        open: { albumEditor = $0 },
+                    )
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
                 }
             }
-            .frame(maxWidth: 640)
-            .padding(16)
-            .frame(maxWidth: .infinity)
+
+            if collections?.editFailed == true {
+                CollectionEditFailure()
+                    .padding(.horizontal, 12)
+            }
+            if store.isImporting {
+                ProgressView("Importing")
+                    .frame(maxWidth: .infinity)
+            }
+            if let error = store.error {
+                errorPanel(error)
+                    .padding(.horizontal, 12)
+            }
         }
-        .overlay(alignment: .topTrailing) {
-            importButton
-                .padding()
-        }
+        .frame(maxWidth: 640)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .albumEditor($albumEditor, store: collections, onLock: onLock)
         .fileImporter(
             isPresented: pickerBinding,
@@ -139,6 +213,27 @@ public struct MediaLibraryView: View {
                 await store.send(.task).finish()
             }
         }
+        .onChange(of: store.assets.map(\.id)) { _, visibleIDs in
+            if let focusedAssetID, !visibleIDs.contains(focusedAssetID) {
+                self.focusedAssetID = nil
+            }
+        }
+        .onAppear { refreshDateContext() }
+        .onChange(of: calendar) { _, _ in refreshDateContext() }
+        .onChange(of: locale) { _, _ in refreshDateContext() }
+        .onChange(of: timeZone) { _, _ in refreshDateContext() }
+        .onReceive(MediaGridSystemDateChanges.publisher) { _ in refreshDateContext() }
+        .onDisappear { focusedAssetID = nil }
+        .modifier(GridPreferencesSaveAlertModifier(store: collections))
+    }
+
+    private func setGridPreferences(_ preferences: MediaGridPreferences) {
+        guard let collections, let session = collections.session else {
+            localGridPreferences = preferences
+            return
+        }
+
+        collections.send(.gridPreferenceChanged(session, destination: .library, preferences: preferences))
     }
 
     private var pickerBinding: Binding<Bool> {
@@ -206,43 +301,6 @@ public struct MediaLibraryView: View {
         }
     }
 
-    private func assetRow(_ asset: MediaAsset, canOrganize: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let resource = asset.resources.first,
-               let data = store.resourceData[resource.id],
-               let image = UIImage(data: data) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: .infinity, maxHeight: 360)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .accessibilityLabel(resource.sourceFilename)
-            } else {
-                ContentUnavailableView("Preview unavailable", systemImage: "photo")
-                    .frame(maxWidth: .infinity, minHeight: 180)
-            }
-
-            if let resource = asset.resources.first {
-                Text(resource.sourceFilename)
-                    .font(.subheadline)
-                    .lineLimit(1)
-                    .accessibilityAddTraits(.isHeader)
-            }
-            if canOrganize, let collections, let session = collections.session,
-               let projection = collections.projection {
-                LibraryAlbumActions(
-                    assetID: asset.id,
-                    projection: projection,
-                    authority: .init(session: session, revision: projection.revision, readID: collections.readID),
-                    store: collections,
-                    open: { albumEditor = $0 },
-                )
-            }
-        }
-        .padding(12)
-        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 16))
-    }
-
     private func errorPanel(_ error: MediaLibraryFeatureError) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title(for: error))
@@ -253,8 +311,7 @@ public struct MediaLibraryView: View {
                 .foregroundStyle(.secondary)
             if error == .assetLimitReached {
                 entitlementControls
-            } else if error == .resourceUnavailable
-                || error == .entitlementUnavailable
+            } else if error == .entitlementUnavailable
                 || error == .libraryUnavailable {
                 Button("Retry") {
                     store.send(.retryTapped)
@@ -339,8 +396,6 @@ public struct MediaLibraryView: View {
             "Image not supported"
         case .importFailed:
             "Import failed"
-        case .resourceUnavailable:
-            "Library unavailable"
         }
     }
 
@@ -357,8 +412,6 @@ public struct MediaLibraryView: View {
             "Choose one ordinary, renderable still image. Videos, animated images, RAW, and compound media are not supported here."
         case .importFailed:
             "No Library item was added. If the source bytes were accepted, they remain staged for recovery."
-        case .resourceUnavailable:
-            "The saved image could not be read from protected storage."
         }
     }
 
@@ -398,5 +451,6 @@ private struct LibraryAlbumActions: View {
             open(AlbumEditorRoute(purpose: .addToAlbum([assetID]), authority: authority))
         }
         .disabled(store.isSaving)
+        .accessibilityIdentifier("media-library.add-to-album")
     }
 }

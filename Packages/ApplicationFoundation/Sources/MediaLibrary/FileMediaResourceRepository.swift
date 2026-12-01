@@ -216,6 +216,41 @@ public struct FileMediaResourceRepository: Sendable {
         }
     }
 
+    /// Returns a bounded PNG thumbnail after verifying the canonical resource bytes.
+    func thumbnailData(for resource: MediaResource, maximumPixelSize: Int) throws -> Data {
+        let sourceData = try data(for: resource)
+        guard let source = CGImageSourceCreateWithData(sourceData as CFData, nil) else {
+            throw MediaLibraryStoreError.corrupt
+        }
+
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: min(max(maximumPixelSize, 1), 4_096),
+        ]
+        guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            throw MediaLibraryStoreError.corrupt
+        }
+
+        let thumbnailData = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(
+            thumbnailData,
+            UTType.png.identifier as CFString,
+            1,
+            nil,
+        ) else {
+            throw MediaLibraryStoreError.unavailable
+        }
+
+        CGImageDestinationAddImage(destination, thumbnail, nil)
+        guard CGImageDestinationFinalize(destination) else {
+            throw MediaLibraryStoreError.unavailable
+        }
+
+        return thumbnailData as Data
+    }
+
     /// Removes an unfinalized staging file when cleanup is certain.
     public func removeStagingIfPresent(at url: URL) {
         let fileManager = FileManager.default
@@ -690,9 +725,19 @@ public actor MediaLibraryImporter {
         guard !snapshot.hasUnidentifiedAssetRows else {
             // Unknown rows prevent recovery and admission, but do not hide valid committed assets.
             // Keep this projection from reconciling feedback because recovery did not finish.
+            let visibleAssets = existingAssets.filter { !snapshot.unreadableAssetIDs.contains($0.id) }
+            let visibleResourceIDs = Set(visibleAssets.flatMap(\.resources).map(\.id))
+            let withheldResourceIDs = Set(
+                existingAssets
+                    .filter { snapshot.unreadableAssetIDs.contains($0.id) }
+                    .flatMap(\.resources)
+                    .map(\.id),
+            ).subtracting(visibleResourceIDs)
             return (MediaLibrarySnapshot(
-                assets: existingAssets.filter { !snapshot.unreadableAssetIDs.contains($0.id) },
+                assets: visibleAssets,
                 pendingDuplicateDecisions: pendingDuplicateDecisions(in: snapshot.entries),
+                recoveredIngestionIDs: [],
+                recoveryWithheldResourceIDs: withheldResourceIDs,
             ), true, false)
         }
 
@@ -701,6 +746,13 @@ public actor MediaLibraryImporter {
         try authorize()
         let assets = try await store.loadAssets().filter { !blockedIDs.contains($0.id) }
         let eligibleAssetIDs = Set(assets.map(\.id))
+        let eligibleResourceIDs = Set(assets.flatMap(\.resources).map(\.id))
+        let withheldResourceIDs = Set(
+            existingAssets
+                .filter { blockedIDs.contains($0.id) }
+                .flatMap(\.resources)
+                .map(\.id),
+        ).subtracting(eligibleResourceIDs)
         let recoveredIngestionIDs = Set(snapshot.entries.map(\.id)).intersection(eligibleAssetIDs)
         let latestSnapshot: MediaIngestionJournalSnapshot
         do {
@@ -713,6 +765,7 @@ public actor MediaLibraryImporter {
                     assets: assets,
                     pendingDuplicateDecisions: [],
                     recoveredIngestionIDs: recoveredIngestionIDs,
+                    recoveryWithheldResourceIDs: withheldResourceIDs,
                 ),
                 false,
                 true,
@@ -722,6 +775,7 @@ public actor MediaLibraryImporter {
             assets: assets,
             pendingDuplicateDecisions: pendingDuplicateDecisions(in: latestSnapshot.entries),
             recoveredIngestionIDs: recoveredIngestionIDs,
+            recoveryWithheldResourceIDs: withheldResourceIDs,
         ), true, true)
     }
 

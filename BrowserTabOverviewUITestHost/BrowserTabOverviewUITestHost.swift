@@ -13,11 +13,12 @@ import CoreFoundation
 import Dependencies
 import Entitlement
 import Foundation
-import MediaLibrary
+import Observation
 import SwiftUI
 import UIKit
 import VaultFeature
 @testable import BrowserFeature
+@testable import MediaLibrary
 
 @main
 struct BrowserTabOverviewUITestHost: App {
@@ -28,6 +29,9 @@ struct BrowserTabOverviewUITestHost: App {
                     .environment(\.horizontalSizeClass, .regular)
             } else if ProcessInfo.processInfo.arguments.contains("--library-quota-review") {
                 LibraryQuotaReviewUITestHostView()
+                    .environment(\.horizontalSizeClass, .compact)
+            } else if ProcessInfo.processInfo.arguments.contains("--library-organization") {
+                LibraryOrganizationUITestHostView()
                     .environment(\.horizontalSizeClass, .compact)
             } else if ProcessInfo.processInfo.arguments.contains("--vault-lock-control") {
                 VaultLockControlUITestHostView()
@@ -103,6 +107,219 @@ private struct LibraryQuotaReviewUITestHostView: View {
         }
 
         return id
+    }
+}
+
+/// Presents production Library and Collections controls with deterministic organization commands.
+@MainActor
+private struct LibraryOrganizationUITestHostView: View {
+    @State
+    private var commandLog: LibraryOrganizationCommandLog
+    private let sessionForPreferenceLoad: CollectionSession
+    private let preferenceLoadFailureEnabled: Bool
+    private let preferenceSaveFailureEnabled: Bool
+    private let libraryStore: StoreOf<MediaLibraryFeature>
+    private let collectionsStore: StoreOf<MediaCollectionsFeature>
+
+    init() {
+        let launchArguments = ProcessInfo.processInfo.arguments
+        let failPreferenceLoad = launchArguments.contains("--grid-preference-load-failure")
+        let failPreferenceSave = launchArguments.contains("--grid-preference-save-failure")
+        let showQueuedPreferenceAlerts = launchArguments.contains("--grid-preference-queued-alerts")
+        preferenceLoadFailureEnabled = failPreferenceLoad
+        preferenceSaveFailureEnabled = failPreferenceSave
+        let mediaAssets = Self.assets
+        let session = CollectionSession(id: Self.requiredUUID(1))
+        let roadTrip = Album(id: Self.requiredUUID(2), name: "Road Trip", createdAt: Self.fixtureDate)
+        let weekend = Album(id: Self.requiredUUID(3), name: "Weekend", createdAt: Self.fixtureDate)
+        var contents = AlbumContents()
+        contents.albums = [roadTrip, weekend]
+        contents.favoriteIDs = [Self.requiredUUID(5)]
+        contents.memberships = [AlbumMembership(
+            albumID: roadTrip.id,
+            assetID: Self.requiredUUID(6),
+            addedAt: Self.fixtureDate,
+        )]
+        let projection = CollectionProjection(
+            library: MediaLibrarySnapshot(assets: mediaAssets),
+            contents: contents,
+            revision: 1,
+        )
+        let log = LibraryOrganizationCommandLog(assets: mediaAssets, albums: [roadTrip, weekend])
+        _commandLog = State(initialValue: log)
+        sessionForPreferenceLoad = session
+        var collectionState = MediaCollectionsFeature.State(session: session, projection: projection)
+        if showQueuedPreferenceAlerts {
+            collectionState.pendingGridPreferencesSaveAlerts = [
+                GridPreferencesSaveAlert(destination: .library, version: 1),
+                GridPreferencesSaveAlert(destination: .favorites, version: 2),
+            ]
+        }
+
+        var mediaLibrary = MediaLibraryClient.testValue
+        if failPreferenceLoad || failPreferenceSave {
+            mediaLibrary.gridPreferences = MediaGridPreferencesClient(
+                isEnabled: true,
+                beginSession: { 1 },
+                endSession: { _ in },
+                load: { _ in
+                    if failPreferenceLoad {
+                        throw MediaGridPreferencesError.unavailable
+                    }
+                    return [:]
+                },
+                save: { _, _, _, _ in
+                    if failPreferenceSave {
+                        throw MediaGridPreferencesError.writeFailed
+                    }
+                    return true
+                },
+                prune: { _, _, _ in true },
+                clearAll: {},
+            )
+        }
+        mediaLibrary.loadAssets = { mediaAssets }
+        mediaLibrary.collections = MediaCollectionsClient(
+            beginSession: { session },
+            endSession: {},
+            currentSession: { session },
+            load: { _ in projection },
+            apply: { command, _, _ in await log.record(command) },
+            changes: { _ in
+                AsyncStream { continuation in
+                    continuation.yield(1)
+                }
+            },
+            revision: { 1 },
+        )
+
+        libraryStore = withDependencies {
+            $0.mediaLibrary = mediaLibrary
+        } operation: {
+            Store(initialState: MediaLibraryFeature.State(assets: mediaAssets)) {
+                MediaLibraryFeature()
+            }
+        }
+        collectionsStore = withDependencies {
+            $0.mediaLibrary = mediaLibrary
+        } operation: {
+            Store(initialState: collectionState) {
+                MediaCollectionsFeature()
+            }
+        }
+    }
+
+    var body: some View {
+        TabView {
+            NavigationStack {
+                MediaLibraryView(store: libraryStore, collections: collectionsStore, onLock: {})
+                    .navigationTitle("Library")
+            }
+            .tabItem { Label("Library", systemImage: "photo.on.rectangle") }
+
+            NavigationStack {
+                MediaCollectionsView(store: collectionsStore, onLock: {})
+                    .navigationTitle("Collections")
+            }
+            .tabItem { Label("Collections", systemImage: "rectangle.stack") }
+        }
+        .overlay(alignment: .topLeading) {
+            Text(verbatim: commandLog.summary.isEmpty ? "ready" : commandLog.summary)
+                .font(.system(size: 1))
+                .accessibilityIdentifier("organization-command-log")
+                .frame(width: 1, height: 1)
+                .allowsHitTesting(false)
+        }
+        .task {
+            guard preferenceLoadFailureEnabled || preferenceSaveFailureEnabled else {
+                return
+            }
+
+            let result: Result<[MediaGridDestination: MediaGridPreferences], MediaGridPreferencesError> =
+                preferenceLoadFailureEnabled ? .failure(.unavailable) : .success([:])
+
+            await collectionsStore.send(.gridPreferencesLoaded(
+                sessionForPreferenceLoad,
+                loadID: 0,
+                epoch: 1,
+                result: result,
+            ))
+            .finish()
+        }
+    }
+
+    private static var fixtureDate: Date {
+        Date(timeIntervalSince1970: 1_725_000_000)
+    }
+
+    private static var assets: [MediaAsset] {
+        [
+            asset(id: 4, filename: "library-action-item.png"),
+            asset(id: 5, filename: "favorite-action-item.png"),
+            asset(id: 6, filename: "album-action-item.png"),
+        ]
+    }
+
+    private static func asset(id: Int, filename: String) -> MediaAsset {
+        let assetID = requiredUUID(id)
+        let resourceID = requiredUUID(id + 10)
+        let resource = MediaResource(
+            id: resourceID,
+            role: .original,
+            relativePath: resourceID.uuidString.lowercased(),
+            sourceFilename: filename,
+            sourceUTI: "public.png",
+            byteCount: 1,
+            sha256: String(repeating: "0", count: 64),
+        )
+        return MediaAsset(id: assetID, kind: .stillImage, importedAt: fixtureDate, resources: [resource])
+    }
+
+    private static func requiredUUID(_ suffix: Int) -> UUID {
+        guard let id = UUID(uuidString: String(format: "00000000-0000-0000-0000-%012d", suffix)) else {
+            preconditionFailure("Invalid deterministic organization fixture identifier")
+        }
+
+        return id
+    }
+}
+
+/// Records the exact organization command submitted by a visible UI control.
+@Observable
+@MainActor
+private final class LibraryOrganizationCommandLog {
+    private let assetNames: [UUID: String]
+    private let albumNames: [UUID: String]
+    private(set) var commands: [String] = []
+
+    var summary: String {
+        commands.joined(separator: "|")
+    }
+
+    init(assets: [MediaAsset], albums: [Album]) {
+        assetNames = Dictionary(uniqueKeysWithValues: assets.map { asset in
+            (asset.id, asset.resources.first?.sourceFilename ?? "Library item")
+        })
+        albumNames = Dictionary(uniqueKeysWithValues: albums.map { ($0.id, $0.name) })
+    }
+
+    func record(_ command: CollectionCommand) {
+        switch command {
+        case let .setFavorite(assetID, value):
+            commands.append("favorite:\(assetNames[assetID] ?? "unknown"):\(value)")
+        case let .add(albumID, assetIDs, _):
+            commands.append("add:\(albumNames[albumID] ?? "unknown"):\(names(for: assetIDs))")
+        case let .remove(albumID, assetIDs):
+            commands.append("remove:\(albumNames[albumID] ?? "unknown"):\(names(for: assetIDs))")
+        case let .create(_, name, assetIDs, _):
+            commands.append("create:\(name):\(names(for: assetIDs))")
+        case let .delete(albumID):
+            commands.append("delete:\(albumNames[albumID] ?? "unknown")")
+        }
+    }
+
+    private func names(for assetIDs: Set<UUID>) -> String {
+        assetIDs.compactMap { assetNames[$0] }.sorted().joined(separator: ",")
     }
 }
 
