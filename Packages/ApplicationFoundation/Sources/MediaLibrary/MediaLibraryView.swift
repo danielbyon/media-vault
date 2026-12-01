@@ -26,6 +26,8 @@ public struct MediaLibraryView: View {
     private var localGridPreferences = MediaGridPreferences.defaults(for: .library)
     @State
     private var dateContext = MediaGridDateContext.current
+    @Environment(\.mediaGridViewer)
+    private var viewer
     @Environment(\.calendar)
     private var calendar
     @Environment(\.locale)
@@ -103,33 +105,12 @@ public struct MediaLibraryView: View {
             } else if store.assets.isEmpty {
                 emptyState
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .onAppear { viewer?.restore(in: .library, session: collections?.session) }
+                    .onChange(of: viewer?.returnEntry) { _, _ in
+                        viewer?.restore(in: .library, session: collections?.session)
+                    }
             } else {
-                MediaGridCollectionView(
-                    sections: sections,
-                    density: preferences.density,
-                    focusedAssetID: focusedAssetID,
-                    selectedAssetIDs: [],
-                    selectionEnabled: false,
-                    imagePipeline: mediaLibrary.gridImagePipeline,
-                    isAssetEligible: { assetID, resource in
-                        store.withState { state in
-                            guard !state.isSessionLocked,
-                                  let currentAsset = state.assets.first(where: { $0.id == assetID })
-                            else {
-                                return false
-                            }
-
-                            return currentAsset.resources.contains {
-                                $0.id == resource.id && $0.byteCount == resource.byteCount && $0.sha256 == resource
-                                    .sha256
-                            }
-                        }
-                    },
-                    onAssetTapped: { focusedAssetID = $0.id },
-                    onDensityChanged: { density in
-                        setGridPreferences(preferences.updatingDensity(to: density))
-                    },
-                )
+                grid(sections: sections, preferences: preferences)
 
                 if let collections,
                    let session = collections.session,
@@ -227,6 +208,39 @@ public struct MediaLibraryView: View {
         .modifier(GridPreferencesSaveAlertModifier(store: collections))
     }
 
+    private func grid(
+        sections: [MediaGridSection],
+        preferences: MediaGridPreferences,
+    ) -> MediaGridCollectionView {
+        MediaGridCollectionView(
+            sections: sections,
+            density: preferences.density,
+            focusedAssetID: focusedAssetID,
+            selectedAssetIDs: [],
+            selectionEnabled: false,
+            imagePipeline: mediaLibrary.gridImagePipeline,
+            isAssetEligible: { assetID, resource in
+                store.withState { state in
+                    guard !state.isSessionLocked,
+                          let currentAsset = state.assets.first(where: { $0.id == assetID })
+                    else {
+                        return false
+                    }
+
+                    return currentAsset.resources.contains {
+                        $0.id == resource.id && $0.byteCount == resource.byteCount && $0.sha256 == resource
+                            .sha256
+                    }
+                }
+            },
+            onAssetTapped: { focusedAssetID = $0.id },
+            onDensityChanged: { density in
+                setGridPreferences(preferences.updatingDensity(to: density))
+            },
+            viewerAccess: viewer?.gridAccess(in: .library, session: collections?.session),
+        )
+    }
+
     private func setGridPreferences(_ preferences: MediaGridPreferences) {
         guard let collections, let session = collections.session else {
             localGridPreferences = preferences
@@ -238,9 +252,9 @@ public struct MediaLibraryView: View {
 
     private var pickerBinding: Binding<Bool> {
         Binding(
-            get: { store.isPickerPresented },
+            get: { viewer?.allowsUnderlyingPresentation() != false && store.isPickerPresented },
             set: { isPresented in
-                if !isPresented {
+                if !isPresented, viewer?.allowsUnderlyingPresentation() != false {
                     store.send(.pickerCancelled)
                 }
             },
@@ -251,9 +265,9 @@ public struct MediaLibraryView: View {
         let decisionID = store.pendingDuplicateDecisions.first?.id
         let generation = store.duplicateDecisionGeneration
         return Binding(
-            get: { store.isDuplicatePromptPresented },
+            get: { viewer?.allowsUnderlyingPresentation() != false && store.isDuplicatePromptPresented },
             set: { isPresented in
-                if !isPresented, let decisionID, let generation {
+                if !isPresented, viewer?.allowsUnderlyingPresentation() != false, let decisionID, let generation {
                     store.send(.duplicatePromptDismissed(id: decisionID, generation: generation))
                 }
             },

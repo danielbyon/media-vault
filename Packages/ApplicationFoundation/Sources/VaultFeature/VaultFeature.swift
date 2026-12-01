@@ -140,6 +140,9 @@ public struct VaultFeature {
             pendingHiddenVerificationID = nil
 
             shell.settingsPresented = false
+            shell.viewer = nil
+            shell.viewerReturnEntry = nil
+            shell.isViewerConcealed = false
             shell.isSessionLocked = true
             shell.browser.isSessionLocked = true
             let libraryLock = shell.library.commitSessionLock()

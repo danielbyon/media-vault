@@ -1078,11 +1078,67 @@ extension AppHostedUITests {
             }
         }
 
+        @Test(
+            "Native concealment retires the viewer token without locking",
+            arguments: RootPrivacySnapshotLayout.allCases,
+        )
+        func nativeConcealmentRetiresViewerToken(_ layout: RootPrivacySnapshotLayout) async throws {
+            let id = UUID()
+            let session = CollectionSession(id: UUID())
+            let entry = MediaViewerEntry(
+                destination: .library,
+                session: session,
+                anchor: .init(assetID: id, screenY: 20, orderedIDs: [id]),
+            )
+            let viewer = MediaViewerState(id: UUID(), entry: entry)
+            let clock = LockIsolated(ContinuousClock.now)
+            let (store, removeDefaults) = try makeRootStore(phase: .authenticated, clock: clock, viewer: viewer)
+            defer { removeDefaults() }
+            let host = try await makeRootPrivacyHost(
+                store: store,
+                frame: CGRect(origin: .zero, size: layout.size),
+                horizontalSizeClass: layout.horizontalSizeClass,
+                scenePhase: .active,
+            )
+
+            do {
+                NotificationCenter.default.post(name: UIScene.didActivateNotification, object: host.scene)
+                _ = try await deactivateAndAwaitPrivacyCover(in: host)
+                #expect(store.vault.phase == .authenticated)
+                #expect(store.vault.shell.viewer?.isConcealed == true)
+                #expect(store.vault.shell.viewer?.accepts(viewer.token) == false)
+                #expect(host.window.accessibilityElementsHidden)
+
+                store.send(.applicationPhaseChanged(.inactive))
+                let concealedToken = store.vault.shell.viewer?.token
+                NotificationCenter.default.post(name: UIScene.didEnterBackgroundNotification, object: host.scene)
+                #expect(store.vault.shell.viewer?.token == concealedToken)
+
+                store.send(.applicationPhaseChanged(.active))
+                let resumed = try #require(store.vault.shell.viewer)
+                #expect(resumed.accepts(resumed.token))
+                #expect(!resumed.accepts(viewer.token))
+                store.send(.vault(.shell(.viewer(viewer.token, .dismissed))))
+                #expect(store.vault.shell.viewer == resumed)
+                #expect(store.vault.shell.viewerReturnEntry == nil)
+
+                store.send(.vault(.lock))
+                #expect(store.vault.phase == .locked)
+                #expect(store.vault.shell.viewer == nil)
+                #expect(store.vault.shell.viewerReturnEntry == nil)
+                try await unmountRootPrivacyHost(host)
+            } catch {
+                try? await unmountRootPrivacyHost(host)
+                throw error
+            }
+        }
+
         private func makeRootStore(
             phase: VaultFeaturePhase,
             clock: LockIsolated<ContinuousClock.Instant>,
             calculatorPersistenceLoad: CalculatorPersistenceLoadSignal? = nil,
             collections: MediaCollectionsFeature.State? = nil,
+            viewer: MediaViewerState? = nil,
         ) throws -> (
             store: StoreOf<RootFeature>,
             removePersistentDomain: () -> Void,
@@ -1092,6 +1148,7 @@ extension AppHostedUITests {
                 vault.shell.selectedTab = .collections
                 vault.shell.collections = collections
             }
+            vault.shell.viewer = viewer
             vault.sessionSettings = VaultSessionSettings(autoLockTimeout: .seconds30)
             vault.sessionSettingsLoaded = true
             let suiteName = "ScenePrivacySnapshots.\(UUID().uuidString)"

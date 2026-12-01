@@ -90,6 +90,8 @@ public struct RootFeature {
 
         /// Applies the application-wide scene phase to the shared session lifecycle.
         case applicationPhaseChanged(VaultApplicationScenePhase)
+        /// Invalidates viewer callbacks when the native scene cover becomes visible.
+        case nativeViewerConcealed
 
         /// Reports local scene activation without changing the application-wide grace period.
         case sceneBecameActive
@@ -137,6 +139,9 @@ public struct RootFeature {
                     updateTriggerConfiguration(state: state),
                     .send(.vault(.task)),
                 )
+            case .nativeViewerConcealed:
+                concealViewer(in: &state)
+                return .none
             case let .applicationPhaseChanged(phase):
                 return handleApplicationPhase(phase, state: &state)
             case .sceneBecameActive:
@@ -165,8 +170,10 @@ public struct RootFeature {
     ) -> Effect<Action> {
         switch phase {
         case .inactive:
+            concealViewer(in: &state)
             return .none
         case .unknown:
+            concealViewer(in: &state)
             state.applicationReturnPending = true
             guard state.vault.configuredKind != nil || state.vault.phase == .authenticated else {
                 return .none
@@ -174,10 +181,21 @@ public struct RootFeature {
 
             return lockApplication(state: &state)
         case .background:
+            concealViewer(in: &state)
             return handleApplicationBackground(state: &state)
         case .active:
-            return handleApplicationActive(state: &state)
+            let effect = handleApplicationActive(state: &state)
+            state.vault.shell.setViewerConcealed(false)
+            return effect
         }
+    }
+
+    private func concealViewer(in state: inout State) {
+        guard state.vault.phase == .authenticated else {
+            return
+        }
+
+        state.vault.shell.setViewerConcealed(true)
     }
 
     private func handleApplicationBackground(state: inout State) -> Effect<Action> {
@@ -543,7 +561,9 @@ public struct RootView: View {
             }
         }
         .background {
-            ScenePrivacyCover(isCovered: privacyCoverIsVisible)
+            ScenePrivacyCover(isCovered: privacyCoverIsVisible) {
+                store.send(.nativeViewerConcealed)
+            }
         }
         .task {
             await store.send(.task).finish()
@@ -583,6 +603,7 @@ public struct RootView: View {
             VaultShellView(
                 store: store.scope(state: \.vault.shell, action: \.vault.shell),
                 sessionSettings: store.vault.sessionSettings,
+                isPrivacyCovered: privacyCoverIsVisible,
                 onLock: { store.send(.vault(.lock)) },
                 onEmergencyLockGesture: { gesture, isForeground in
                     routeEmergencyLockGesture(gesture, isForeground: isForeground)
