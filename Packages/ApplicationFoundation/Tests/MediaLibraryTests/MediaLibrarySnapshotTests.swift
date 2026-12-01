@@ -168,15 +168,19 @@ struct MediaLibrarySnapshotTests {
     }
 
     @Test("The empty Library state fits a compact phone")
-    func emptyLibraryCompactPhone() {
+    func emptyLibraryCompactPhone() throws {
+        let scale = try NativeSnapshotScale.current(capture: #function, target: "ApplicationFoundation")
+        let configuration = scale.configuration(DeterministicTestSupport.compactPhone)
         assertSnapshot(
             of: view(state: .init()),
-            as: .image(layout: .device(config: DeterministicTestSupport.compactPhone)),
+            as: .image(layout: .device(config: configuration), traits: configuration.traits),
+            named: scale.referenceName(nil),
         )
     }
 
     @Test("Adaptive library grid renders UIKit images and date headers at twelve sizes")
-    func adaptiveLibraryGridSnapshots() {
+    func adaptiveLibraryGridSnapshots() throws {
+        let scale = try NativeSnapshotScale.current(capture: #function, target: "ApplicationFoundation")
         let imageData = (0 ..< 28).map(gridImageData(index:))
         let assets = gridAssets(imageData: imageData)
         let dataByResourceID = Dictionary(uniqueKeysWithValues: zip(assets, imageData).compactMap { asset, data in
@@ -201,40 +205,47 @@ struct MediaLibrarySnapshotTests {
             dataByResourceID[resource.id]
         }
         let state = MediaLibraryFeature.State(assets: assets)
-        let layouts: [(String, SwiftUISnapshotLayout)] = [
-            ("compact-phone", .device(config: DeterministicTestSupport.compactPhone)),
-            ("large-phone", .device(config: DeterministicTestSupport.largePhone)),
-            ("regular-ipad", .device(config: DeterministicTestSupport.regularWidthIPad)),
+        let layouts: [(String, ViewImageConfig)] = [
+            ("compact-phone", DeterministicTestSupport.compactPhone),
+            ("large-phone", DeterministicTestSupport.largePhone),
+            ("regular-ipad", DeterministicTestSupport.regularWidthIPad),
         ]
 
-        for (widthName, layout) in layouts {
+        for (widthName, originalConfiguration) in layouts {
+            let configuration = scale.configuration(originalConfiguration)
             for density in MediaGridDensity.allCases {
                 assertSnapshot(
                     of: view(state: state, density: density, pipeline: imagePipeline),
-                    as: .image(layout: layout),
-                    named: "library-grid-\(widthName)-\(density.rawValue)",
+                    as: .image(layout: .device(config: configuration), traits: configuration.traits),
+                    named: scale.referenceName("library-grid-\(widthName)-\(density.rawValue)"),
                 )
             }
         }
     }
 
     @Test("A committed still fits a regular-width iPad")
-    func committedStillRegularWidthIPad() {
+    func committedStillRegularWidthIPad() throws {
+        let scale = try NativeSnapshotScale.current(capture: #function, target: "ApplicationFoundation")
+        let configuration = scale.configuration(DeterministicTestSupport.regularWidthIPad)
         let state = MediaLibraryFeature.State(assets: [SnapshotFixtures.asset])
         assertSnapshot(
             of: view(state: state),
-            as: .image(layout: .device(config: DeterministicTestSupport.regularWidthIPad)),
+            as: .image(layout: .device(config: configuration), traits: configuration.traits),
+            named: scale.referenceName(nil),
         )
     }
 
     @Test("An unsupported import error is readable on a compact phone")
-    func unsupportedImportCompactPhone() {
+    func unsupportedImportCompactPhone() throws {
+        let scale = try NativeSnapshotScale.current(capture: #function, target: "ApplicationFoundation")
+        let configuration = scale.configuration(DeterministicTestSupport.compactPhone)
         var state = MediaLibraryFeature.State()
         state.error = .unsupportedMedia
 
         assertSnapshot(
             of: view(state: state),
-            as: .image(layout: .device(config: DeterministicTestSupport.compactPhone)),
+            as: .image(layout: .device(config: configuration), traits: configuration.traits),
+            named: scale.referenceName(nil),
         )
     }
 
@@ -292,16 +303,24 @@ struct MediaLibrarySnapshotTests {
     }
 
     @Test("Collections shows a favorite and a named album on a compact phone")
-    func populatedCollectionsCompactPhone() {
+    func populatedCollectionsCompactPhone() throws {
+        let scale = try NativeSnapshotScale.current(capture: #function, target: "ApplicationFoundation")
+        let configuration = scale.configuration(DeterministicTestSupport.compactPhone)
         let view = NavigationStack {
             MediaCollectionsView(store: collectionStore(), onLock: {})
                 .navigationTitle("Collections")
         }
-        assertSnapshot(of: view, as: .image(layout: .device(config: DeterministicTestSupport.compactPhone)))
+        assertSnapshot(
+            of: view,
+            as: .image(layout: .device(config: configuration), traits: configuration.traits),
+            named: scale.referenceName(nil),
+        )
     }
 
     @Test("A favorite can be removed from the global Favorites view")
-    func favoritesCompactPhone() {
+    func favoritesCompactPhone() throws {
+        let scale = try NativeSnapshotScale.current(capture: #function, target: "ApplicationFoundation")
+        let configuration = scale.configuration(DeterministicTestSupport.compactPhone)
         let view = NavigationStack {
             CollectionDetail(
                 destination: .favorites,
@@ -310,11 +329,17 @@ struct MediaLibrarySnapshotTests {
                 onLock: {},
             )
         }
-        assertSnapshot(of: view, as: .image(layout: .device(config: DeterministicTestSupport.compactPhone)))
+        assertSnapshot(
+            of: view,
+            as: .image(layout: .device(config: configuration), traits: configuration.traits),
+            named: scale.referenceName(nil),
+        )
     }
 
     @Test("An album exposes its members and membership controls")
-    func albumDetailRegularWidthIPad() {
+    func albumDetailRegularWidthIPad() throws {
+        let scale = try NativeSnapshotScale.current(capture: #function, target: "ApplicationFoundation")
+        let configuration = scale.configuration(DeterministicTestSupport.regularWidthIPad)
         let view = NavigationStack {
             CollectionDetail(
                 destination: .album(SnapshotFixtures.album.id),
@@ -323,35 +348,50 @@ struct MediaLibrarySnapshotTests {
                 onLock: {},
             )
         }
-        assertSnapshot(of: view, as: .image(layout: .device(config: DeterministicTestSupport.regularWidthIPad)))
+        assertSnapshot(
+            of: view,
+            as: .image(layout: .device(config: configuration), traits: configuration.traits),
+            named: scale.referenceName(nil),
+        )
     }
 
     @Test("Creating an album from selection uses a dedicated Library picker")
-    func newAlbumFromSelectionCompactPhone() {
+    func newAlbumFromSelectionCompactPhone() throws {
+        let scale = try NativeSnapshotScale.current(capture: #function, target: "ApplicationFoundation")
+        let configuration = scale.configuration(DeterministicTestSupport.compactPhone)
         assertSnapshot(
             of: editor(.fromSelection),
-            as: .image(layout: .device(config: DeterministicTestSupport.compactPhone)),
+            as: .image(layout: .device(config: configuration), traits: configuration.traits),
+            named: scale.referenceName(nil),
         )
     }
 
     @Test("Add to Album offers existing albums and inline creation")
-    func addToAlbumCompactPhone() {
+    func addToAlbumCompactPhone() throws {
+        let scale = try NativeSnapshotScale.current(capture: #function, target: "ApplicationFoundation")
+        let configuration = scale.configuration(DeterministicTestSupport.compactPhone)
         assertSnapshot(
             of: editor(.addToAlbum([SnapshotFixtures.assetID])),
-            as: .image(layout: .device(config: DeterministicTestSupport.compactPhone)),
+            as: .image(layout: .device(config: configuration), traits: configuration.traits),
+            named: scale.referenceName(nil),
         )
     }
 
     @Test("Deleting an album explains what happens to its Library items")
-    func deleteAlbumConfirmationCompactPhone() {
+    func deleteAlbumConfirmationCompactPhone() throws {
+        let scale = try NativeSnapshotScale.current(capture: #function, target: "ApplicationFoundation")
+        let configuration = scale.configuration(DeterministicTestSupport.compactPhone)
         assertSnapshot(
             of: editor(.delete(SnapshotFixtures.album.id)),
-            as: .image(layout: .device(config: DeterministicTestSupport.compactPhone)),
+            as: .image(layout: .device(config: configuration), traits: configuration.traits),
+            named: scale.referenceName(nil),
         )
     }
 
     @Test("Inline album naming keeps the selected Library item")
-    func inlineAlbumNamingCompactPhone() {
+    func inlineAlbumNamingCompactPhone() throws {
+        let scale = try NativeSnapshotScale.current(capture: #function, target: "ApplicationFoundation")
+        let configuration = scale.configuration(DeterministicTestSupport.compactPhone)
         let view = AlbumEditorView(
             route: .init(purpose: .addToAlbum([SnapshotFixtures.assetID]), authority: SnapshotFixtures.authority),
             store: collectionStore(),
@@ -360,7 +400,11 @@ struct MediaLibrarySnapshotTests {
             namingInline: true,
             close: {},
         )
-        assertSnapshot(of: view, as: .image(layout: .device(config: DeterministicTestSupport.compactPhone)))
+        assertSnapshot(
+            of: view,
+            as: .image(layout: .device(config: configuration), traits: configuration.traits),
+            named: scale.referenceName(nil),
+        )
     }
 
     private func editor(_ purpose: AlbumEditorPurpose) -> some View {

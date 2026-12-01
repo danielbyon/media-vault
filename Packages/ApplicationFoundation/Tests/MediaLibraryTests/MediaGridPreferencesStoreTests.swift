@@ -147,6 +147,45 @@ struct MediaGridPreferencesStoreTests {
         #expect(fileBackup == true)
     }
 
+    @Test("Atomic preference publication preserves vault protection attributes")
+    func atomicPublicationPreservesVaultProtection() async throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let store = MediaGridPreferencesStore(directoryURL: directory)
+        let epoch = try #require(await store.beginSession())
+        #expect(try await store.load(epoch: epoch) == [:])
+        let fileURL = directory.appendingPathComponent("grid-preferences.plist")
+
+        func expectProtectedArchive() throws {
+            let attributes = try FileManager.default.attributesOfItem(atPath: fileURL.path)
+            #if targetEnvironment(simulator)
+            #expect((attributes[.protectionKey] as? FileProtectionType).map { $0 == .complete } ?? true)
+            #else
+            #expect((attributes[.protectionKey] as? FileProtectionType) == .complete)
+            #endif
+            let isExcludedFromBackup = try fileURL.resourceValues(forKeys: [.isExcludedFromBackupKey])
+                .isExcludedFromBackup
+            #expect(isExcludedFromBackup == true)
+        }
+
+        let firstPreferences = MediaGridPreferences(
+            density: .compact,
+            sortField: .dateCaptured,
+            sortDirection: .oldestFirst,
+        )
+        try await store.save(firstPreferences, for: .library, epoch: epoch, version: 1)
+        try expectProtectedArchive()
+
+        let replacementPreferences = MediaGridPreferences(
+            density: .large,
+            sortField: .dateCaptured,
+            sortDirection: .oldestFirst,
+        )
+        try await store.save(replacementPreferences, for: .library, epoch: epoch, version: 2)
+        try expectProtectedArchive()
+    }
+
     @Test("Preference changes save under the requested destination")
     @MainActor
     func preferenceChangesUseTheirDestination() async {
