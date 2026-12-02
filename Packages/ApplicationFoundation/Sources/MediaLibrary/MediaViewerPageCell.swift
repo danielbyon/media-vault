@@ -21,6 +21,7 @@ final class MediaViewerPageCell: UICollectionViewCell, UIScrollViewDelegate {
     private let status = UILabel()
     private let retry = UIButton(type: .system)
     private(set) var assetID: UUID?
+    private(set) var displayedRequest: MediaViewerImageRequest?
     var onZoomChanged: (() -> Void)?
     var onZoomSettled: (() -> Void)?
     var onRetry: (() -> Void)?
@@ -125,7 +126,12 @@ final class MediaViewerPageCell: UICollectionViewCell, UIScrollViewDelegate {
         retry.isHidden = loading
     }
 
-    func show(image: CGImage) {
+    func show(image: CGImage, for request: MediaViewerImageRequest) {
+        guard assetID == request.assetID else {
+            return
+        }
+
+        displayedRequest = request
         imageView.image = UIImage(cgImage: image)
         imageView.isHidden = false
         placeholder.isHidden = true
@@ -133,9 +139,11 @@ final class MediaViewerPageCell: UICollectionViewCell, UIScrollViewDelegate {
     }
 
     func clear() {
+        displayedRequest = nil
         imageView.image = nil
         imageView.layer.contents = nil
         imageView.isHidden = true
+        scroll.stopScrollingAndZooming()
         scroll.setZoomScale(1, animated: false)
         scroll.contentOffset = .zero
         scroll.pinchGestureRecognizer?.isEnabled = false
@@ -166,7 +174,9 @@ final class MediaViewerPageCell: UICollectionViewCell, UIScrollViewDelegate {
 
     func scrollViewDidEndZooming(_: UIScrollView, with _: UIView?, atScale _: CGFloat) {
         onZoomChanged?()
-        onZoomSettled?()
+        if hasImage {
+            onZoomSettled?()
+        }
     }
 
     @objc

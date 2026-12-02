@@ -517,6 +517,8 @@ private final class DecoyAttemptRelay {
 @MainActor
 public struct RootView: View {
     private let store: StoreOf<RootFeature>
+    @Dependency(\.mediaLibrary)
+    private var mediaLibrary
     @Environment(\.scenePhase)
     private var scenePhase
 
@@ -604,6 +606,7 @@ public struct RootView: View {
                 store: store.scope(state: \.vault.shell, action: \.vault.shell),
                 sessionSettings: store.vault.sessionSettings,
                 isPrivacyCovered: privacyCoverIsVisible,
+                viewerClient: mediaLibrary,
                 onLock: { store.send(.vault(.lock)) },
                 onEmergencyLockGesture: { gesture, isForeground in
                     routeEmergencyLockGesture(gesture, isForeground: isForeground)

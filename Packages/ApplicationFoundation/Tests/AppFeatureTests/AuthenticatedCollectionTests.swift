@@ -7,10 +7,11 @@
 
 import ComposableArchitecture
 import ConcurrencyExtras
+import Dependencies
 import Foundation
-import MediaLibrary
 import Testing
 import VaultFeature
+@testable import MediaLibrary
 
 @Suite("Authenticated collection projection")
 @MainActor
@@ -209,6 +210,90 @@ struct AuthenticatedCollectionTests {
         await store.receive(.shell(.collections(.loaded(session, readID: 2, .success(fresh)))))
         #expect(store.state.shell.library.assets == [second])
         #expect(store.state.shell.collections.projection == fresh)
+        await store.send(.lock)
+        await store.finish()
+    }
+
+    @Test("Accepted collection projections distinguish temporary gaps from canonical removals")
+    func viewerCanonicalRemoval() async throws {
+        let fixture = CollectionFixture()
+        let first = Self.asset(1)
+        let neighbor = Self.asset(2)
+        let newcomer = Self.asset(3)
+        let store = fixture.store(retaining: first)
+        store.dependencies.uuid = .constant(newcomer.id)
+        var reads = fixture.reads.makeAsyncIterator()
+        await fixture.unlock(store)
+        let session = try #require(store.state.shell.collections.session)
+        let entry = MediaViewerEntry(destination: .library, session: session, anchor: .init(
+            assetID: first.id,
+            screenY: 24,
+            orderedIDs: [first.id, neighbor.id],
+        ))
+        let initial = CollectionProjection(library: .init(assets: [first, neighbor]), contents: .init(), revision: 0)
+        await store.receive(.shell(.collections(.changed(session, 0))))
+        try #require(await reads.next()).resume(returning: initial)
+        await store.receive(.shell(.collections(.loaded(session, readID: 1, .success(initial)))))
+        await store.send(.shell(.viewerOpened(entry)))
+        #expect(store.state.shell.viewer?.currentID == first.id)
+
+        let gap = CollectionProjection(library: .init(
+            assets: [newcomer, neighbor],
+            pendingDuplicateDecisions: [],
+            recoveredIngestionIDs: [],
+            committedAssetIDs: [first.id, newcomer.id, neighbor.id],
+        ), contents: .init(), revision: 1)
+        let removed = CollectionProjection(library: .init(
+            assets: [newcomer, neighbor],
+            pendingDuplicateDecisions: [],
+            recoveredIngestionIDs: [],
+            committedAssetIDs: [newcomer.id, neighbor.id],
+        ), contents: .init(), revision: 2)
+        let final = CollectionProjection(library: .init(
+            assets: [newcomer],
+            pendingDuplicateDecisions: [],
+            recoveredIngestionIDs: [],
+            committedAssetIDs: [newcomer.id],
+        ), contents: .init(), revision: 3)
+        let transitions: [(CollectionProjection, UUID?, [UUID]?)] = [
+            (gap, first.id, [first.id, neighbor.id]),
+            (removed, neighbor.id, [neighbor.id]),
+            (final, nil, nil),
+        ]
+        for (projection, selectedID, pages) in transitions {
+            fixture.change(to: projection.revision)
+            await store.receive(.shell(.collections(.changed(session, projection.revision))))
+            let read = try #require(await reads.next())
+            let readID = projection.revision + 1
+            if projection.revision == gap.revision {
+                await store.send(.shell(.collections(.loaded(session, readID: 1, .success(final)))))
+                #expect(store.state.shell.viewer?.currentID == first.id)
+                #expect(store.state.shell.viewer?.pageIDs == [first.id, neighbor.id])
+            }
+            if projection.revision == removed.revision {
+                read.resume(throwing: CollectionProjectionFailure.organizationUnavailable(
+                    library: projection.library,
+                    revision: projection.revision,
+                    recoveryFiltered: false,
+                ))
+                await store.receive(.shell(.collections(.organizationUnavailable(
+                    session,
+                    readID: readID,
+                    library: projection.library,
+                    revision: projection.revision,
+                    recoveryFiltered: false,
+                ))))
+                let accepted = MediaCollectionsFeature.viewerLibrary(in: store.state.shell.collections.readState)
+                #expect(accepted == projection.library)
+            } else {
+                read.resume(returning: projection)
+                await store.receive(.shell(.collections(.loaded(session, readID: readID, .success(projection)))))
+                #expect(store.state.shell.collections.projection == projection)
+            }
+            #expect(store.state.shell.viewer?.currentID == selectedID)
+            #expect(store.state.shell.viewer?.pageIDs == pages)
+        }
+        #expect(store.state.shell.viewerReturnEntry == entry)
         await store.send(.lock)
         await store.finish()
     }

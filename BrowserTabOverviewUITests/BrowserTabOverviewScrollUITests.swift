@@ -222,6 +222,15 @@ final class BrowserTabOverviewScrollUITests: XCTestCase {
         XCTAssertTrue(back.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["media-viewer.share"].isEnabled)
         XCTAssertFalse(app.buttons["media-viewer.delete"].isEnabled)
+        let commandLog = app.staticTexts.matching(identifier: "organization-command-log").firstMatch
+        app.buttons["media-library.favorite-action"].tap()
+        assertCommandRecorded("favorite:library-action-item.png:true", in: commandLog)
+        app.buttons["media-viewer.more"].tap()
+        app.buttons["Add to Album"].tap()
+        let roadTripChoice = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Road Trip")).firstMatch
+        XCTAssertTrue(roadTripChoice.waitForExistence(timeout: 5))
+        roadTripChoice.tap()
+        assertCommandRecorded("add:Road Trip:library-action-item.png", in: commandLog)
 
         let image = app.images["media-viewer.image"]
         XCTAssertTrue(image.waitForExistence(timeout: 10), app.debugDescription)
@@ -233,6 +242,10 @@ final class BrowserTabOverviewScrollUITests: XCTestCase {
         )
         XCTAssertEqual(XCTWaiter.wait(for: [pageChanged], timeout: 5), .completed)
         let secondPosition = image.value as? String
+        let previousCommands = commandLog.label
+        app.buttons["media-library.favorite-action"].tap()
+        assertCommandRecorded("favorite:favorite-action-item.png:false", in: commandLog)
+        XCTAssertEqual(commandLog.label, previousCommands + "|favorite:favorite-action-item.png:false")
         image.pinch(withScale: 1.8, velocity: 1)
         image.swipeLeft()
         XCTAssertEqual(image.value as? String, secondPosition)
@@ -243,10 +256,15 @@ final class BrowserTabOverviewScrollUITests: XCTestCase {
         XCTAssertEqual(image.value as? String, secondPosition)
         image.doubleTap()
 
+        let startingFrame = back.frame
         let shortStart = image.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.48))
         let shortEnd = image.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.54))
         shortStart.press(forDuration: 0.08, thenDragTo: shortEnd)
-        XCTAssertTrue(back.exists)
+        let dismissalReset = XCTNSPredicateExpectation(
+            predicate: NSPredicate { candidate, _ in (candidate as? XCUIElement)?.frame == startingFrame },
+            object: back,
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [dismissalReset], timeout: 5), .completed)
 
         app.buttons["media-viewer.more"].tap()
         app.buttons["Info"].tap()
@@ -267,6 +285,14 @@ final class BrowserTabOverviewScrollUITests: XCTestCase {
         favoriteItem.tap()
         XCTAssertTrue(back.waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons["media-library.favorite-action"].label, "Remove from Favorites")
+        app.buttons["media-library.favorite-action"].tap()
+        let favoriteCommand = "favorite:favorite-action-item.png:false"
+        let expectedLog = previousCommands + "|" + favoriteCommand + "|" + favoriteCommand
+        let removedFavorite = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label == %@", expectedLog),
+            object: commandLog,
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [removedFavorite], timeout: 5), .completed)
         back.tap()
         app.navigationBars["Favorites"].buttons["Collections"].tap()
 
@@ -278,7 +304,8 @@ final class BrowserTabOverviewScrollUITests: XCTestCase {
         albumItem.tap()
         XCTAssertTrue(back.waitForExistence(timeout: 5))
         app.buttons["media-viewer.more"].tap()
-        XCTAssertTrue(app.buttons["Remove from Album"].exists)
+        app.buttons["Remove from Album"].tap()
+        assertCommandRecorded("remove:Road Trip:album-action-item.png", in: commandLog)
     }
 
     func testGridPreferenceAlertWaitsForViewerDismissal() {

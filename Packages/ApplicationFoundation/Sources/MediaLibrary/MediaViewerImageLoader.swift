@@ -28,7 +28,10 @@ struct MediaViewerImageRequest: Equatable, Sendable {
     let maximumPixelSize: Int
     let rasterBytes: Int
 
-    func load(using client: MediaLibraryClient) async throws -> MediaViewerRendition? {
+    func load(
+        using client: MediaLibraryClient,
+        decodeImage: @Sendable (MediaViewerImageRequest, Data) async -> MediaViewerRendition? = { $0.decode($1) },
+    ) async throws -> MediaViewerRendition? {
         try Task.checkCancellation()
         guard let data = try await client.viewerData(
             for: resource,
@@ -39,7 +42,7 @@ struct MediaViewerImageRequest: Equatable, Sendable {
         }
 
         try Task.checkCancellation()
-        return decode(data)
+        return await decodeImage(self, data)
     }
 
     func decode(_ data: Data) -> MediaViewerRendition? {

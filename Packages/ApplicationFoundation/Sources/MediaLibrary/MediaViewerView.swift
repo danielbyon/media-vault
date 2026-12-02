@@ -27,7 +27,9 @@ public struct MediaViewerView: View {
     @State
     private var dragDistance: CGFloat = 0
     @State
-    private var transition: UUID?
+    private var dismissal: MediaViewerDismissal?
+    @State
+    private var isDismissing = false
     @State
     private var dimensions: (resource: MediaResource, size: CGSize)?
 
@@ -80,7 +82,14 @@ public struct MediaViewerView: View {
     }
 
     private func viewerContent(height: CGFloat) -> some View {
-        VStack(spacing: 0) {
+        let readID = collections.readID
+        let isLoading = collections.isLoading
+        let isInteractionCurrent = {
+            isCurrent(viewer.token) && viewer.panel == nil
+                && collections.readID == readID && collections.isLoading == isLoading
+                && isCurrentPanel(viewer.token, viewer.panelGeneration)
+        }
+        return VStack(spacing: 0) {
             HStack {
                 Button("Back", systemImage: "chevron.left") {
                     send(.dismissed)
@@ -97,12 +106,15 @@ public struct MediaViewerView: View {
                 viewer: viewer,
                 client: client,
                 resources: resourceLookup,
-                isLoading: collections.isLoading,
-                isEditable: viewer.panel == nil && transition == nil,
+                readID: readID,
+                isLoading: isLoading,
+                isEditable: viewer.panel == nil && !isDismissing,
                 permits: permits,
                 onAction: send,
-                onDrag: updateDrag,
-                onDragCompleted: { completeDrag($0, height: height) },
+                isInteractionCurrent: isInteractionCurrent,
+                onDismissal: { interaction, event in
+                    handleDismissal(event, interaction: interaction, height: height, isCurrent: isInteractionCurrent)
+                },
                 onDimensions: { resource, size in dimensions = (resource, size) },
             )
             .accessibilityAction(named: Text("Previous Photo")) { changePage(by: -1) }
@@ -253,8 +265,9 @@ public struct MediaViewerView: View {
             return [:]
         }
 
+        let pageIDs = Set(viewer.pageIDs)
         return Dictionary(uniqueKeysWithValues: library.assets.compactMap { asset in
-            guard let resource = asset.resources.first,
+            guard pageIDs.contains(asset.id), let resource = asset.resources.first,
                   !library.recoveryWithheldResourceIDs.contains(resource.id)
             else {
                 return nil
@@ -335,38 +348,56 @@ public struct MediaViewerView: View {
         send(.pageSettled(ids[index + offset]))
     }
 
-    private func updateDrag(_ distance: CGFloat) {
-        guard isCurrent(viewer.token), transition == nil else {
-            return
-        }
+    private func handleDismissal(
+        _ event: MediaViewerDismissalEvent,
+        interaction: MediaViewerDismissal,
+        height: CGFloat,
+        isCurrent: @escaping () -> Bool,
+    ) {
+        switch event {
+        case .cancelled:
+            Task { @MainActor in
+                guard dismissal === interaction else {
+                    return
+                }
 
-        dragDistance = distance
-    }
-
-    private func completeDrag(_ dismiss: Bool, height: CGFloat) {
-        guard isCurrent(viewer.token), transition == nil else {
-            return
-        }
-        guard dismiss else {
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { resetDrag() }
-            return
-        }
-
-        let id = UUID()
-        transition = id
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
-            dragDistance = height + 128
-        } completion: {
-            guard transition == id else {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { resetDrag() }
+            }
+        case let .moved(distance):
+            guard isCurrent(), !interaction.isCancelled, !isDismissing else {
                 return
             }
 
-            send(.dismissed)
+            dismissal = interaction
+            dragDistance = distance
+        case .finished:
+            guard isCurrent(), !interaction.isCancelled,
+                  dismissal === interaction, !isDismissing
+            else {
+                return
+            }
+
+            isDismissing = true
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
+                dragDistance = height + 128
+            } completion: {
+                guard dismissal === interaction, !interaction.isCancelled else {
+                    return
+                }
+                guard isCurrent() else {
+                    resetDrag()
+                    return
+                }
+
+                send(.dismissed)
+            }
         }
     }
 
     private func resetDrag() {
-        transition = nil
+        dismissal?.isCancelled = true
+        dismissal = nil
+        isDismissing = false
         dragDistance = 0
     }
 }

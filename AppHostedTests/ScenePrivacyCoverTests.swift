@@ -1133,12 +1133,190 @@ extension AppHostedUITests {
             }
         }
 
+        @Test(
+            "Native concealment occludes decoded viewer pixels",
+            arguments: ViewerSurface.allCases,
+            RootPrivacySnapshotLayout.sentinelLayoutsForCurrentSimulator,
+        )
+        func nativeConcealmentOccludesLoadedViewer(_ surface: ViewerSurface, _ layout: RootPrivacySnapshotLayout)
+            async throws {
+            let session = CollectionSession(id: UUID())
+            let fixture = viewerFixture()
+            let asset = fixture.asset
+            let album = Album(id: UUID(), name: "Fixture album", createdAt: .distantPast)
+            var contents = AlbumContents()
+            contents.albums = [album]
+            let projection = CollectionProjection(library: .init(assets: [asset]), contents: contents, revision: 1)
+            var client = MediaLibraryClient.testValue
+            client.resourceData = { _ in fixture.bytes }
+            client.collections = MediaCollectionsClient(
+                beginSession: { session },
+                endSession: {},
+                currentSession: { session },
+                load: { _ in projection },
+                apply: { _, _, _ in },
+                changes: { _ in AsyncStream { $0.finish() } },
+                revision: { 1 },
+            )
+            let viewer = MediaViewerState(id: UUID(), entry: .init(
+                destination: .library,
+                session: session,
+                anchor: .init(assetID: asset.id, screenY: 0, orderedIDs: [asset.id]),
+            ))
+            let (store, cleanup) = try makeRootStore(
+                phase: .authenticated,
+                clock: LockIsolated(.now),
+                collections: .init(session: session, projection: projection),
+                viewer: viewer,
+                viewerClient: client,
+            )
+            defer { cleanup() }
+
+            let host = try await makeRootPrivacyHost(
+                store: store,
+                frame: CGRect(origin: .zero, size: layout.size),
+                horizontalSizeClass: layout.horizontalSizeClass,
+                scenePhase: .active,
+                viewerClient: client,
+            )
+            do {
+                NotificationCenter.default.post(name: UIScene.didActivateNotification, object: host.scene)
+                let pager = try await awaitLoadedViewer(in: host.window)
+                let grid = try #require(pager.view as? UICollectionView)
+                let cell = try #require(grid.cellForItem(at: IndexPath(item: 0, section: 0)) as? MediaViewerPageCell)
+                try await awaitCoreAnimationCommit()
+                #expect(try ScenePrivacyCoverSentinelTestSupport.magentaPixelCount(in: host.window) > 1_000)
+                let restingY = grid.convert(CGPoint.zero, to: host.window).y
+                prepareViewerSurface(surface, store: store, viewer: viewer, pager: pager, cell: cell)
+                try await awaitCoreAnimationCommit()
+                let exposedPixels = try ScenePrivacyCoverSentinelTestSupport.magentaPixelCount(in: host.window)
+                #expect(cell.hasImage)
+                if surface == .albumEditor {
+                    // The full-screen editor covers the attached photo before the native cover takes over.
+                    #expect(exposedPixels == 0)
+                } else {
+                    #expect(exposedPixels > 1_000)
+                }
+
+                if [.dismissal, .finishingDismissal, .dismissalInterruptedByPanel].contains(surface) {
+                    #expect(grid.convert(CGPoint.zero, to: host.window).y > restingY)
+                }
+                if surface == .finishingDismissal || surface == .dismissalInterruptedByPanel {
+                    pager.finishDismissal(true)
+                }
+                if surface == .dismissalInterruptedByPanel {
+                    store.send(.vault(.shell(.viewer(viewer.token, .panelChanged(.actions)))))
+                    try await awaitCoreAnimationCommit()
+                    #expect(store.vault.shell.viewer?.panel == .actions)
+                    store.send(.vault(.shell(.viewer(viewer.token, .panelChanged(nil)))))
+                    for _ in 0 ..< 60 {
+                        if grid.convert(CGPoint.zero, to: host.window).y == restingY {
+                            break
+                        }
+                        try await Task.sleep(for: .milliseconds(25))
+                    }
+                    #expect(store.vault.shell.viewer?.token == viewer.token)
+                    #expect(grid.convert(CGPoint.zero, to: host.window).y == restingY)
+                }
+                _ = try await deactivateAndAwaitPrivacyCover(in: host) { coverWindow in
+                    #expect((try? ScenePrivacyCoverSentinelTestSupport.magentaPixelCount(in: host.window)) == 0)
+                    #expect((try? ScenePrivacyCoverSentinelTestSupport.magentaPixelCount(in: coverWindow)) == 0)
+                }
+                #expect(store.vault.shell.viewer?.isConcealed == true)
+                #expect(try ScenePrivacyCoverSentinelTestSupport.magentaPixelCount(in: host.window) == 0)
+                try await awaitCoreAnimationCommit()
+                #expect(!cell.hasImage)
+                #expect(store.vault.shell.viewer?.panel == nil)
+                #expect(store.vault.shell.viewerReturnEntry == nil)
+                try await unmountRootPrivacyHost(host)
+            } catch {
+                try? await unmountRootPrivacyHost(host)
+                throw error
+            }
+        }
+
+        enum ViewerSurface: CaseIterable {
+            case loaded
+            case zoomed
+            case info
+            case albumEditor
+            case dismissal
+            case finishingDismissal
+            case dismissalInterruptedByPanel
+        }
+
+        private func viewerFixture() -> (asset: MediaAsset, bytes: Data) {
+            let size = CGSize(width: 320, height: 480)
+            let bytes = UIGraphicsImageRenderer(size: size).pngData { canvas in
+                UIColor.magenta.setFill()
+                canvas.fill(CGRect(origin: .zero, size: size))
+            }
+            let resource = MediaResource(
+                id: UUID(),
+                role: .original,
+                relativePath: "fixture",
+                sourceFilename: "fixture.png",
+                sourceUTI: "public.png",
+                byteCount: Int64(bytes.count),
+                sha256: "fixture",
+            )
+            return (.init(id: UUID(), kind: .stillImage, importedAt: .distantPast, resources: [resource]), bytes)
+        }
+
+        private func awaitLoadedViewer(in window: UIWindow) async throws -> MediaViewerPagerController {
+            for _ in 0 ..< 60 {
+                let pager = findViewer(in: window)
+                let grid = pager?.view as? UICollectionView
+                if let pager,
+                   (grid?.cellForItem(at: IndexPath(item: 0, section: 0)) as? MediaViewerPageCell)?.hasImage == true {
+                    return pager
+                }
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            throw NSError(domain: "Viewer fixture did not display", code: 1)
+        }
+
+        private func findViewer(in view: UIView) -> MediaViewerPagerController? {
+            if let controller = view.next as? MediaViewerPagerController {
+                return controller
+            }
+            return view.subviews.lazy.compactMap { findViewer(in: $0) }.first
+        }
+
+        private func prepareViewerSurface(
+            _ surface: ViewerSurface,
+            store: StoreOf<RootFeature>,
+            viewer: MediaViewerState,
+            pager: MediaViewerPagerController,
+            cell: MediaViewerPageCell,
+        ) {
+            switch surface {
+            case .loaded:
+                break
+            case .zoomed:
+                UIView.performWithoutAnimation { cell.toggleCenteredZoom() }
+                #expect(cell.zoomScale == 2)
+            case .info:
+                store.send(.vault(.shell(.viewer(viewer.token, .panelChanged(.info)))))
+                #expect(store.vault.shell.viewer?.panel == .info)
+            case .albumEditor:
+                store.send(.vault(.shell(.viewer(viewer.token, .panelChanged(.addToAlbum)))))
+                #expect(store.vault.shell.viewer?.panel == .addToAlbum)
+            case .dismissal,
+                 .finishingDismissal,
+                 .dismissalInterruptedByPanel:
+                pager.beginDismissal()
+                pager.moveDismissal(90)
+            }
+        }
+
         private func makeRootStore(
             phase: VaultFeaturePhase,
             clock: LockIsolated<ContinuousClock.Instant>,
             calculatorPersistenceLoad: CalculatorPersistenceLoadSignal? = nil,
             collections: MediaCollectionsFeature.State? = nil,
             viewer: MediaViewerState? = nil,
+            viewerClient: MediaLibraryClient? = nil,
         ) throws -> (
             store: StoreOf<RootFeature>,
             removePersistentDomain: () -> Void,
@@ -1181,6 +1359,9 @@ extension AppHostedUITests {
                 )
                 $0.mediaLibrary.loadAssets = { [] }
                 $0.mediaLibrary.resourceData = { _ in Data() }
+                if let viewerClient {
+                    $0.mediaLibrary = viewerClient
+                }
             } operation: {
                 RootComposition.makeStore(vault: vault)
             }
@@ -1422,6 +1603,7 @@ extension AppHostedUITests {
         /// Awaits the cover window's key event before capturing protected-state snapshots.
         private func deactivateAndAwaitPrivacyCover(
             in host: ScenePrivacyCoverTestHost,
+            observeAtKey: @escaping @MainActor @Sendable (UIWindow) -> Void = { _ in },
         ) async throws -> RootPrivacyCoverTransition {
             let scene = host.scene
             let coverWindow = try #require(privacyCoverWindow(in: host))
@@ -1445,6 +1627,7 @@ extension AppHostedUITests {
                             return nil
                         }
 
+                        observeAtKey(coverWindow)
                         return RootPrivacyPrimaryDecoyState(
                             decoy: primaryDecoy(in: host),
                             hostWindow: host.window,
@@ -1593,6 +1776,7 @@ extension AppHostedUITests {
             horizontalSizeClass: UserInterfaceSizeClass,
             scenePhase: ScenePhase,
             editor: HostedAlbumPresentation? = nil,
+            viewerClient: MediaLibraryClient? = nil,
         ) async throws -> ScenePrivacyCoverTestHost {
             let window = UIKitTestSupport.makeWindow(frame: frame)
             let scene = try #require(window.windowScene)
@@ -1612,7 +1796,13 @@ extension AppHostedUITests {
                 if let editor {
                     AnyView(HostedAlbumEditorRoot(store: store, editor: editor))
                 } else {
-                    AnyView(RootView(store: store))
+                    withDependencies {
+                        if let viewerClient {
+                            $0.mediaLibrary = viewerClient
+                        }
+                    } operation: {
+                        AnyView(RootView(store: store))
+                    }
                 }
             let foregroundRoot = rootView
                 .environment(\.scenePhase, scenePhase)

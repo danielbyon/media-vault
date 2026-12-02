@@ -8,7 +8,6 @@
 import CoreFoundation
 import CoreGraphics
 import Foundation
-import ObjectiveC
 import SwiftUI
 import UIKit
 
@@ -16,12 +15,13 @@ struct MediaViewerPager: UIViewControllerRepresentable {
     let viewer: MediaViewerState
     let client: MediaLibraryClient
     let resources: [UUID: MediaResource]
+    let readID: UInt64
     let isLoading: Bool
     let isEditable: Bool
     let permits: (MediaViewerImageRequest) -> Bool
     let onAction: (MediaViewerAction) -> Void
-    let onDrag: (CGFloat) -> Void
-    let onDragCompleted: (Bool) -> Void
+    let isInteractionCurrent: () -> Bool
+    let onDismissal: (MediaViewerDismissal, MediaViewerDismissalEvent) -> Void
     let onDimensions: (MediaResource, CGSize) -> Void
 
     func makeUIViewController(context _: Context) -> MediaViewerPagerController {
@@ -39,10 +39,24 @@ struct MediaViewerPager: UIViewControllerRepresentable {
     }
 }
 
+/// Lets an invalidated UIKit interaction cancel an already-started SwiftUI animation.
+@MainActor
+final class MediaViewerDismissal {
+    var isCancelled = false
+}
+
+enum MediaViewerDismissalEvent {
+    case moved(CGFloat)
+    case finished
+    case cancelled
+}
+
 /// Keeps UIKit's paging and zoom state local to the visible presentation.
 final class MediaViewerPagerController: UIViewController, UICollectionViewDataSource, UICollectionViewDelegate,
     UIGestureRecognizerDelegate {
     private let owner = UUID()
+    private let imageLoader: MediaViewerImageLoader
+    private let decodeImage: @Sendable (MediaViewerImageRequest, Data) async -> MediaViewerRendition?
     private let layout = UICollectionViewFlowLayout()
     private lazy var pager = MediaViewerCollectionView(frame: .zero, collectionViewLayout: layout)
     private lazy var dismissPan = UIPanGestureRecognizer(target: self, action: #selector(didDrag(_:)))
@@ -51,12 +65,44 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
     private var request: MediaViewerImageRequest?
     private var requestID: UUID?
     private var failed: MediaViewerImageRequest?
-    private var currentRaster: MediaViewerImageRequest?
-    private var isDraggingToDismiss = false
+    private var paging: Paging?
+    private var dismissal: Dismissal?
+    private var displayedCells: Set<MediaViewerPageCell> = []
+
+    private struct Paging {
+        let currentID: UUID
+        let isCurrent: () -> Bool
+        let onAction: (MediaViewerAction) -> Void
+        var isDecelerating = false
+    }
+
+    private struct Dismissal {
+        let interaction: MediaViewerDismissal
+        let isCurrent: () -> Bool
+        let onEvent: (MediaViewerDismissal, MediaViewerDismissalEvent) -> Void
+        var isFinishing = false
+    }
+
     private var awaitsPageUpdate = false
     private var previousSize: CGSize = .zero
     private var needsPosition = true
     private var memoryWarning = false
+
+    init(
+        imageLoader: MediaViewerImageLoader = .shared,
+        decodeImage: @escaping @Sendable (MediaViewerImageRequest, Data) async -> MediaViewerRendition? = {
+            $0.decode($1)
+        },
+    ) {
+        self.imageLoader = imageLoader
+        self.decodeImage = decodeImage
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) is unavailable")
+    }
 
     override func loadView() {
         view = pager
@@ -73,6 +119,7 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
         pager.dataSource = self
         pager.delegate = self
         pager.register(MediaViewerPageCell.self, forCellWithReuseIdentifier: MediaViewerPageCell.identifier)
+        pager.canBeginPaging = { [weak self] in self?.canBeginPaging == true }
         dismissPan.delegate = self
         dismissPan.maximumNumberOfTouches = 1
         pager.addGestureRecognizer(dismissPan)
@@ -89,7 +136,7 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
             previousSize = pager.bounds.size
             layout.itemSize = previousSize
             layout.invalidateLayout()
-            cancelDismissal()
+            invalidateInteractions()
             needsPosition = true
         }
         guard needsPosition else {
@@ -106,35 +153,48 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
         super.didReceiveMemoryWarning()
         memoryWarning = true
         model?.client.gridImageCache?.invalidate()
+        invalidateInteractions()
         clearImages()
         currentCell?.showPlaceholder(loading: false)
     }
 
     func apply(_ model: MediaViewerPager) {
         let previous = self.model
+        let tokenChanged = previous?.viewer.token != model.viewer.token
+        let pagesChanged = ids != model.viewer.pageIDs
+        let eligibilityChanged = previous?.resources != model.resources || previous?.readID != model.readID
+            || previous?.isLoading != model.isLoading
         self.model = model
         loadViewIfNeeded()
-        pager.isUserInteractionEnabled = model.isEditable
-        if !model.isEditable {
+        if previous == nil {
+            dismissPan.isEnabled = true
+            pager.panGestureRecognizer.isEnabled = true
+        }
+        if tokenChanged || pagesChanged || eligibilityChanged || (!model.isEditable && paging != nil) {
+            awaitsPageUpdate = false
+            invalidateInteractions()
+        }
+        if let transition = dismissal,
+           transition.interaction.isCancelled || !transition
+           .isCurrent() || (!model.isEditable && !transition.isFinishing) {
             cancelDismissal()
         }
+        pager.isUserInteractionEnabled = model.isEditable
 
-        if previous?.viewer.token != model.viewer.token {
+        if tokenChanged {
             memoryWarning = false
-            awaitsPageUpdate = false
             clearImages()
             needsPosition = true
-        } else if previous?.resources[model.viewer.currentID] != model.resources[model.viewer.currentID] {
-            clearImages()
+        } else {
+            reconcileImages(with: model)
         }
-
-        if ids != model.viewer.pageIDs {
+        if pagesChanged {
             ids = model.viewer.pageIDs
             pager.reloadData()
             needsPosition = true
         }
 
-        if let cell = currentCell, currentRaster == nil {
+        if let cell = currentCell, !cell.hasImage {
             cell.showPlaceholder(loading: !memoryWarning && failed == nil
                 && (model.isLoading || model.resources[model.viewer.currentID] != nil))
         }
@@ -147,20 +207,49 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
     }
 
     func clear() {
+        invalidateInteractions()
         model = nil
         clearImages()
+        displayedCells.removeAll()
         dismissPan.isEnabled = false
         pager.panGestureRecognizer.isEnabled = false
     }
 
-    private func clearImages() {
-        MediaViewerImageLoader.shared.cancel(owner: owner)
+    private func cancelRequest() {
+        imageLoader.cancel(owner: owner)
         request = nil
         requestID = nil
-        currentRaster = nil
+    }
+
+    private var visibleCells: Set<MediaViewerPageCell> {
+        displayedCells.union(pager.visibleCells.compactMap { $0 as? MediaViewerPageCell })
+    }
+
+    private func clearImages() {
+        cancelRequest()
         failed = nil
-        for cell in pager.visibleCells.compactMap({ $0 as? MediaViewerPageCell }) {
+        for cell in visibleCells {
             cell.clear()
+        }
+    }
+
+    private func reconcileImages(with model: MediaViewerPager) {
+        func isEligible(_ demand: MediaViewerImageRequest) -> Bool {
+            model.resources[demand.assetID] == demand.resource && model.permits(demand)
+        }
+        if let request, !isEligible(request) {
+            cancelRequest()
+        }
+        if let failed, !isEligible(failed) {
+            self.failed = nil
+        }
+        for cell in visibleCells {
+            guard let displayed = cell.displayedRequest, !isEligible(displayed) else {
+                continue
+            }
+
+            cell.clear()
+            cell.showPlaceholder(loading: model.isLoading || model.resources[displayed.assetID] != nil)
         }
     }
 
@@ -207,16 +296,43 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
         return cell
     }
 
-    func collectionView(_: UICollectionView, willDisplay _: UICollectionViewCell, forItemAt _: IndexPath) {
+    func collectionView(_: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt _: IndexPath) {
+        if let page = cell as? MediaViewerPageCell {
+            displayedCells.insert(page)
+        }
         Task { @MainActor [weak self] in self?.requestImage() }
     }
 
     func collectionView(_: UICollectionView, didEndDisplaying cell: UICollectionViewCell, forItemAt _: IndexPath) {
-        (cell as? MediaViewerPageCell)?.clear()
+        guard let page = cell as? MediaViewerPageCell else {
+            return
+        }
+
+        displayedCells.remove(page)
+        page.clear()
+    }
+
+    func scrollViewWillBeginDragging(_: UIScrollView) {
+        guard let model, canBeginPaging else {
+            stopPaging()
+            return
+        }
+
+        paging = Paging(
+            currentID: model.viewer.currentID,
+            isCurrent: model.isInteractionCurrent,
+            onAction: model.onAction,
+        )
+    }
+
+    private var canBeginPaging: Bool {
+        model?.isEditable == true && model?.isInteractionCurrent() == true && dismissal == nil && !awaitsPageUpdate
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        guard !needsPosition, scrollView.isTracking || scrollView.isDecelerating else {
+        guard paging?.isCurrent() == true,
+              !needsPosition, scrollView.isTracking || scrollView.isDecelerating
+        else {
             return
         }
 
@@ -224,17 +340,33 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
     }
 
     func scrollViewDidEndDragging(_: UIScrollView, willDecelerate decelerate: Bool) {
-        if !decelerate {
+        guard paging?.isDecelerating == false else {
+            return
+        }
+
+        if decelerate {
+            paging?.isDecelerating = true
+        } else {
             settle()
         }
     }
 
     func scrollViewDidEndDecelerating(_: UIScrollView) {
+        guard paging?.isDecelerating == true else {
+            return
+        }
+
         settle()
     }
 
     private func settle() {
-        guard let model, pager.bounds.width > 0 else {
+        guard let interaction = paging else {
+            return
+        }
+
+        paging = nil
+        guard interaction.isCurrent(), pager.bounds.width > 0 else {
+            positionCurrentPage()
             return
         }
 
@@ -244,9 +376,9 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
         }
 
         let candidate = ids[index]
-        if candidate != model.viewer.currentID {
+        if candidate != interaction.currentID {
             awaitsPageUpdate = true
-            model.onAction(.pageSettled(candidate))
+            interaction.onAction(.pageSettled(candidate))
         } else {
             releasePreviews()
             requestImage()
@@ -255,8 +387,10 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
 
     private func releasePreviews() {
         let currentID = model?.viewer.currentID
-        for case let cell as MediaViewerPageCell in pager.visibleCells where cell.assetID != currentID {
+        for cell in visibleCells where cell.assetID != currentID {
             cell.clear()
+            let hasResource = cell.assetID.flatMap { model?.resources[$0] } != nil
+            cell.showPlaceholder(loading: model?.isLoading == true || hasResource)
         }
     }
 
@@ -276,13 +410,14 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
                 preview: false,
                 model: model,
             )
-            if next != currentRaster, next != failed {
+            if next != cell.displayedRequest, next != failed {
                 releasePreviews()
                 begin(next)
                 return
             }
         }
-        guard request == nil, pager.isTracking || pager.isDecelerating else {
+        guard request == nil, paging?.isCurrent() == true,
+              pager.isTracking || pager.isDecelerating else {
             return
         }
 
@@ -332,7 +467,8 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
         requestID = id
         request = next
         let client = model.client
-        MediaViewerImageLoader.shared.request(owner: owner, canStart: { [weak self] in
+        let decode = decodeImage
+        imageLoader.request(owner: owner, canStart: { [weak self] in
             guard let self, requestID == id else {
                 return false
             }
@@ -344,7 +480,7 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
 
             return true
         }) {
-            try await next.load(using: client)
+            try await next.load(using: client, decodeImage: decode)
         } deliver: { [weak self] rendition in
             self?.deliver(rendition, request: next, id: id)
         }
@@ -357,7 +493,8 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
 
         request = nil
         requestID = nil
-        guard model.permits(next), let index = ids.firstIndex(of: next.assetID),
+        guard model.resources[next.assetID] == next.resource, model.permits(next),
+              let index = ids.firstIndex(of: next.assetID),
               let cell = pager.cellForItem(at: IndexPath(item: index, section: 0)) as? MediaViewerPageCell,
               cell.assetID == next.assetID
         else {
@@ -365,9 +502,8 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
         }
 
         if let rendition {
-            cell.show(image: rendition.image)
+            cell.show(image: rendition.image, for: next)
             if model.viewer.currentID == next.assetID {
-                currentRaster = next
                 model.onDimensions(next.resource, CGSize(width: rendition.sourceWidth, height: rendition.sourceHeight))
             }
         } else {
@@ -401,7 +537,7 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard gestureRecognizer === dismissPan, model?.isEditable == true, currentCell?.isAtFit == true,
-              !pager.isDecelerating, !awaitsPageUpdate
+              model?.isInteractionCurrent() == true, !pager.isDecelerating, !awaitsPageUpdate
         else {
             return false
         }
@@ -412,44 +548,90 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
 
     @objc
     private func didDrag(_ gesture: UIPanGestureRecognizer) {
-        guard let model else {
-            return
-        }
-
         let distance = max(0, gesture.translation(in: pager).y)
         switch gesture.state {
         case .began:
-            isDraggingToDismiss = true
+            beginDismissal()
         case .changed:
-            if isDraggingToDismiss {
-                model.onDrag(distance)
-            }
+            moveDismissal(distance)
         case .ended:
-            guard isDraggingToDismiss else {
-                return
-            }
-
             let fraction = distance / max(pager.bounds.height, 1)
             let velocity = gesture.velocity(in: pager).y
-            isDraggingToDismiss = false
-            model.onDragCompleted(fraction >= 0.25 || (fraction >= 0.10 && velocity >= 700))
+            finishDismissal(fraction >= 0.25 || (fraction >= 0.10 && velocity >= 700))
         default:
             cancelDismissal()
         }
     }
 
-    private func cancelDismissal() {
-        guard isDraggingToDismiss else {
+    func beginDismissal() {
+        guard let model, model.isEditable, model.isInteractionCurrent(), paging == nil, dismissal == nil else {
             return
         }
 
-        isDraggingToDismiss = false
-        model?.onDragCompleted(false)
+        let transition = Dismissal(
+            interaction: MediaViewerDismissal(),
+            isCurrent: model.isInteractionCurrent,
+            onEvent: model.onDismissal,
+        )
+        dismissal = transition
+        transition.onEvent(transition.interaction, .moved(0))
+    }
+
+    func moveDismissal(_ distance: CGFloat) {
+        guard let dismissal, !dismissal.isFinishing, dismissal.isCurrent() else {
+            return
+        }
+
+        dismissal.onEvent(dismissal.interaction, .moved(distance))
+    }
+
+    func finishDismissal(_ shouldDismiss: Bool) {
+        guard let dismissal, !dismissal.isFinishing else {
+            return
+        }
+        guard shouldDismiss, dismissal.isCurrent() else {
+            cancelDismissal()
+            return
+        }
+
+        self.dismissal?.isFinishing = true
+        dismissal.onEvent(dismissal.interaction, .finished)
+    }
+
+    private func cancelDismissal() {
+        guard let dismissal else {
+            return
+        }
+
+        self.dismissal = nil
+        dismissal.interaction.isCancelled = true
+        dismissal.onEvent(dismissal.interaction, .cancelled)
+        dismissPan.isEnabled = false
+        dismissPan.isEnabled = true
+    }
+
+    /// Clears the originating callbacks before UIKit emits any cancellation callbacks.
+    private func invalidateInteractions() {
+        cancelDismissal()
+        guard paging != nil else {
+            return
+        }
+
+        stopPaging()
+    }
+
+    private func stopPaging() {
+        paging = nil
+        pager.panGestureRecognizer.isEnabled = false
+        pager.stopScrollingAndZooming()
+        positionCurrentPage()
+        pager.panGestureRecognizer.isEnabled = true
     }
 }
 
 private final class MediaViewerCollectionView: UICollectionView {
     var allowsHorizontalPaging = true
+    var canBeginPaging: () -> Bool = { false }
 
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard gestureRecognizer === panGestureRecognizer else {
@@ -457,7 +639,7 @@ private final class MediaViewerCollectionView: UICollectionView {
         }
 
         let velocity = panGestureRecognizer.velocity(in: self)
-        return allowsHorizontalPaging && abs(velocity.x) >= abs(velocity.y)
+        return allowsHorizontalPaging && canBeginPaging() && abs(velocity.x) >= abs(velocity.y)
             && super.gestureRecognizerShouldBegin(gestureRecognizer)
     }
 }

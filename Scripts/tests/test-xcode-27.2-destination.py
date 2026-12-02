@@ -47,6 +47,12 @@ elif tool == "xcrun":
         summary = bundle / "summary.json"
         print(summary.read_text() if summary.exists() else '{"totalTestCount": 3}')
         if os.environ.get("SCENARIO") == "summary-error": sys.exit(2)
+    elif args[:4] == ["xcresulttool", "get", "test-results", "test-details"]:
+        identifier = args[args.index("--test-id") + 1]
+        runs = 14 if "nativeConcealmentOccludesLoadedViewer" in identifier else 1
+        if os.environ.get("SCENARIO") == "missing-viewer-case": runs -= 1
+        print(json.dumps(dict(testIdentifier=identifier, testResult="Passed",
+                              testRuns=[{"result": "Passed"}] * runs)))
     elif args[:3] == ["xcresulttool", "export", "attachments"]:
         bundle = pathlib.Path(args[args.index("--path") + 1])
         output = pathlib.Path(args[args.index("--output-path") + 1])
@@ -310,6 +316,11 @@ class DestinationTests(unittest.TestCase):
                         "nativeConcealmentRetiresViewerToken(_:)",
                         commands[2],
                     )
+                    self.assertIn(
+                        "-only-testing:AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/"
+                        "nativeConcealmentOccludesLoadedViewer(_:_:)",
+                        commands[2],
+                    )
                     viewer_suite = "-only-testing:BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/"
                     self.assertEqual(
                         [arg for arg in commands[3] if arg.startswith("-only-testing:")],
@@ -318,6 +329,14 @@ class DestinationTests(unittest.TestCase):
                             viewer_suite + "testGridPreferenceAlertWaitsForViewerDismissal",
                         ],
                     )
+                    missing_viewer = subprocess.run(
+                        [MAKE, target, f"XCODE_WRAPPER={self.wrapper}",
+                         f"VERIFIED_SIMULATOR_UDID={UDID}", f"PATH={self.env['PATH']}"],
+                        cwd=checkout, env=dict(self.env, SCENARIO="missing-viewer-case"),
+                        text=True, capture_output=True,
+                    )
+                    self.assertNotEqual(missing_viewer.returncode, 0)
+                    self.assertIn("Expected 14 passing cases", missing_viewer.stderr)
 
 
     def native_run(self, scenario="", scale="3", **overrides):

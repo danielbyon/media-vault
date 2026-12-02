@@ -43,6 +43,19 @@ enum ScenePrivacyCoverSentinelTestSupport {
         }
     }
 
+    /// Counts the synthetic fixture's magenta pixels, including under dimmed viewer chrome.
+    static func magentaPixelCount(in window: UIWindow) throws -> Int {
+        let pixels = try capturePixels(in: window)
+        return stride(from: 0, to: pixels.rgba.count, by: 4).reduce(into: 0) { count, offset in
+            let red = Int(pixels.rgba[offset])
+            let green = Int(pixels.rgba[offset + 1])
+            let blue = Int(pixels.rgba[offset + 2])
+            if red > green + 48, blue > green + 48 {
+                count += 1
+            }
+        }
+    }
+
     private static func setPatchColors(_ colors: [UIColor], on patches: [UIView], in window: UIWindow) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)

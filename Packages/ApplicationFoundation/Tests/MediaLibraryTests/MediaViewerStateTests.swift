@@ -7,11 +7,15 @@
 
 import CoreFoundation
 import CoreGraphics
+import CryptoKit
 import Dependencies
 import Foundation
+import GRDB
 import ObjectiveC
+import PersistenceSupport
 import Testing
 import UIKit
+@_spi(Testing)
 @testable import MediaLibrary
 
 @Suite("Media viewer state")
@@ -122,6 +126,58 @@ struct MediaViewerDecodeTests {
         #expect(rendition.image.width == 120)
         #expect(rendition.image.height == 60)
         #expect(request.decode(Data([1, 2, 3])) == nil)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func canonicalViewerReadChecksBoundsIntegrityAndGeneration() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let database = try PersistenceStore.makePersistent(at: root.appendingPathComponent("library.sqlite"))
+        defer { try? database.close() }
+        let resourceRoot = root.appendingPathComponent("resources", isDirectory: true)
+        let client = try MediaLibraryClient.forCollectionsTesting(database: database, resourceRoot: resourceRoot)
+        let bytes = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 16)).pngData { canvas in
+            UIColor.cyan.setFill()
+            canvas.fill(CGRect(x: 0, y: 0, width: 16, height: 16))
+        }
+        let id = UUID()
+        let resource = MediaResource(
+            id: id,
+            role: .original,
+            relativePath: id.uuidString.lowercased(),
+            sourceFilename: "test.png",
+            sourceUTI: "public.png",
+            byteCount: Int64(bytes.count),
+            sha256: SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined(),
+        )
+        let url = resourceRoot.appendingPathComponent(resource.relativePath)
+        try bytes.write(to: url)
+        let generation = client.currentResourceLoadGeneration
+        #expect(try await client.viewerData(for: resource, generation: generation, maximumBytes: bytes.count) == bytes)
+        await #expect(throws: MediaLibraryStoreError.unavailable) {
+            try await client.viewerData(for: resource, generation: generation, maximumBytes: bytes.count - 1)
+        }
+
+        client.advanceResourceLoadGeneration()
+        #expect(try await client.viewerData(for: resource, generation: generation, maximumBytes: bytes.count) == nil)
+        let current = client.currentResourceLoadGeneration
+        #expect(try await client.viewerData(for: resource, generation: current, maximumBytes: bytes.count) == bytes)
+
+        try (bytes + Data([0])).write(to: url)
+        await #expect(throws: MediaLibraryStoreError.corrupt) {
+            try await client.viewerData(for: resource, generation: current, maximumBytes: bytes.count)
+        }
+        var alteredBytes = bytes
+        alteredBytes[alteredBytes.startIndex] ^= 0xff
+        try alteredBytes.write(to: url)
+        await #expect(throws: MediaLibraryStoreError.corrupt) {
+            try await client.viewerData(for: resource, generation: current, maximumBytes: bytes.count)
+        }
+        try FileManager.default.removeItem(at: url)
+        await #expect(throws: MediaLibraryStoreError.unavailable) {
+            try await client.viewerData(for: resource, generation: current, maximumBytes: bytes.count)
+        }
     }
 
     @Test(.timeLimit(.minutes(1)))
