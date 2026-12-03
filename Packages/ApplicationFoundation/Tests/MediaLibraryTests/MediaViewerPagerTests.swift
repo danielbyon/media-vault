@@ -12,6 +12,7 @@ import Foundation
 import Synchronization
 import Testing
 import UIKit
+import UIUtilities
 @testable import MediaLibrary
 
 @MainActor
@@ -21,7 +22,7 @@ struct MediaViewerPagerTests {
     private let neighbor = UUID(1)
 
     @Test
-    func displayedPreviewIsClearedWhenOnlyItsEligibilityChanges() throws {
+    func `displayed preview is cleared when only its eligibility changes`() throws {
         let controller = MediaViewerPagerController()
         var viewer = makeViewer()
         let resource = makeResource()
@@ -58,8 +59,328 @@ struct MediaViewerPagerTests {
         controller.clear()
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func `favorite refresh clears pixels and restores the current viewport`() async throws {
+        let fixtureSize = CGSize(width: 128, height: 64)
+        let original = makeBytes(color: .magenta, size: fixtureSize)
+        let refreshed = makeBytes(color: .cyan, size: fixtureSize)
+        let currentImageData = Mutex(original)
+        var client = MediaLibraryClient.testValue
+        client.resourceData = { _ in currentImageData.withLock { $0 } }
+        let controller = MediaViewerPagerController(imageLoader: MediaViewerImageLoader())
+        let deliveries = AsyncStream<UInt64>.makeStream()
+        var delivered = deliveries.stream.makeAsyncIterator()
+        var viewer = makeViewer()
+        let resource = makeResource()
+        controller.apply(model(
+            viewer,
+            resources: [current: resource],
+            client: client,
+            onDeliveryReadID: { deliveries.continuation.yield($0) },
+        ))
+        let collection = try #require(controller.view as? UICollectionView)
+        collection.frame = CGRect(x: 0, y: 0, width: 320, height: 400)
+        collection.layoutIfNeeded()
+        controller.viewDidLayoutSubviews()
+        collection.layoutIfNeeded()
+        controller.viewDidLayoutSubviews()
+        var receivedInitialImage = false
+        while let readID = await delivered.next() {
+            if readID == 0 {
+                receivedInitialImage = true
+                break
+            }
+        }
+        #expect(receivedInitialImage)
+        let cell = try #require(collection.cellForItem(at: IndexPath(item: 0, section: 0)) as? MediaViewerPageCell)
+        #expect(cell.assetID == current)
+        let scroll = try #require(cell.contentView.subviews.compactMap { $0 as? UIScrollView }.first)
+        let imageView = try #require(scroll.subviews.compactMap { $0 as? UIImageView }.first)
+        #expect(cell.hasImage)
+        let originalPixel = try renderedPixel(of: #require(imageView.image?.cgImage))
+        #expect(originalPixel[0] > 231 && originalPixel[1] < 24 && originalPixel[2] > 231)
+        scroll.setZoomScale(2.5, animated: false)
+        scroll.setContentOffset(CGPoint(x: 180, y: 120), animated: false)
+        let initialScale = scroll.zoomScale
+        let initialFocalPoint = imageView.convert(
+            CGPoint(x: scroll.bounds.midX, y: scroll.bounds.midY),
+            from: scroll,
+        )
+        let initialImage = try #require(imageView.image)
+        let initialNormalizedFocalPoint = normalizedImagePoint(
+            initialFocalPoint,
+            imageSize: initialImage.size,
+            bounds: imageView.bounds,
+        )
+        #expect(cell.displayedRequest?.token == viewer.token)
+        #expect(initialScale > 1)
+
+        let originalToken = viewer.token
+        let invalidated = viewer.reconcile(committed: [current, neighbor], eligible: [])
+        #expect(invalidated)
+        #expect(viewer.token != originalToken)
+        controller.apply(model(viewer, resources: [:], client: client, readID: 1, isLoading: true))
+        #expect(!cell.hasImage)
+        #expect(cell.displayedRequest == nil)
+        controller.apply(model(viewer, resources: [:], client: client, readID: 2, isLoading: true))
+        controller.apply(model(viewer, resources: [:], client: client, readID: 3, isReadFailed: true))
+        controller.apply(model(viewer, resources: [:], client: client, readID: 4, isLoading: true))
+
+        collection.frame = CGRect(x: 0, y: 0, width: 640, height: 320)
+        collection.layoutIfNeeded()
+        controller.viewDidLayoutSubviews()
+
+        let restored = viewer.reconcile(committed: [current, neighbor], eligible: [current])
+        #expect(restored)
+        currentImageData.withLock { $0 = refreshed }
+        controller.apply(model(
+            viewer,
+            resources: [current: resource],
+            client: client,
+            readID: 5,
+            onDeliveryReadID: { deliveries.continuation.yield($0) },
+        ))
+        collection.layoutIfNeeded()
+        controller.viewDidLayoutSubviews()
+        collection.layoutIfNeeded()
+        var receivedRetryImage = false
+        while let readID = await delivered.next() {
+            if readID == 5 {
+                receivedRetryImage = true
+                break
+            }
+        }
+        #expect(receivedRetryImage)
+
+        #expect(cell.hasImage)
+        #expect(cell.displayedRequest?.token == viewer.token)
+        #expect(abs(cell.zoomScale - initialScale) < 0.01)
+        let restoredFocalPoint = imageView.convert(
+            CGPoint(x: scroll.bounds.midX, y: scroll.bounds.midY),
+            from: scroll,
+        )
+        let restoredImage = try #require(imageView.image)
+        let restoredNormalizedFocalPoint = normalizedImagePoint(
+            restoredFocalPoint,
+            imageSize: restoredImage.size,
+            bounds: imageView.bounds,
+        )
+        #expect(abs(restoredNormalizedFocalPoint.x - initialNormalizedFocalPoint.x) < 0.02)
+        #expect(abs(restoredNormalizedFocalPoint.y - initialNormalizedFocalPoint.y) < 0.02)
+        let image = try #require(imageView.image?.cgImage)
+        let pixel = try renderedPixel(of: image)
+        #expect(pixel[0] < 24 && pixel[1] > 231 && pixel[2] > 231)
+        let firstReturnedToken = viewer.token
+        let secondInvalidation = viewer.reconcile(committed: [current, neighbor], eligible: [])
+        #expect(secondInvalidation)
+        #expect(viewer.token != firstReturnedToken)
+        controller.apply(model(viewer, resources: [:], client: client, readID: 6, isLoading: true))
+        #expect(!cell.hasImage)
+        let secondRestoration = viewer.reconcile(committed: [current, neighbor], eligible: [current])
+        #expect(secondRestoration)
+        controller.apply(model(
+            viewer,
+            resources: [current: resource],
+            client: client,
+            readID: 7,
+            onDeliveryReadID: { deliveries.continuation.yield($0) },
+        ))
+        collection.layoutIfNeeded()
+        controller.viewDidLayoutSubviews()
+        collection.layoutIfNeeded()
+        var receivedResizedImage = false
+        while let readID = await delivered.next() {
+            if readID == 7 {
+                receivedResizedImage = true
+                break
+            }
+        }
+        #expect(receivedResizedImage)
+        #expect(cell.hasImage)
+        #expect(abs(cell.zoomScale - initialScale) < 0.01)
+        let repeatedFocalPoint = imageView.convert(
+            CGPoint(x: scroll.bounds.midX, y: scroll.bounds.midY),
+            from: scroll,
+        )
+        #expect(abs(repeatedFocalPoint.x / imageView.bounds.width - initialNormalizedFocalPoint.x) < 0.02)
+        #expect(abs(repeatedFocalPoint.y / imageView.bounds.height - initialNormalizedFocalPoint.y) < 0.02)
+        controller.clear()
+    }
+
+    @Test(.timeLimit(.minutes(1)), arguments: ViewportInvalidation.allCases)
+    func `stale viewport geometry is rejected after genuine invalidation`(
+        _ invalidation: ViewportInvalidation,
+    ) async throws {
+        var viewer = makeViewer()
+        let resource = makeResource()
+        var client = MediaLibraryClient.testValue
+        let imageBytes = makeBytes(color: .magenta)
+        client.resourceData = { _ in imageBytes }
+        let deliveries = AsyncStream<Void>.makeStream()
+        var delivered = deliveries.stream.makeAsyncIterator()
+        let controller = MediaViewerPagerController(imageLoader: MediaViewerImageLoader())
+        func modelWithDelivery(
+            _ state: MediaViewerState,
+            resources: [UUID: MediaResource],
+            client: MediaLibraryClient,
+            readID: UInt64 = 0,
+            isLoading: Bool = false,
+            isReadFailed: Bool = false,
+            isEditable: Bool = true,
+        ) -> MediaViewerPager {
+            model(
+                state,
+                resources: resources,
+                client: client,
+                readID: readID,
+                isLoading: isLoading,
+                isReadFailed: isReadFailed,
+                isEditable: isEditable,
+                onDimensions: { _, _ in deliveries.continuation.yield() },
+            )
+        }
+        controller.apply(modelWithDelivery(viewer, resources: [current: resource], client: client))
+        let collection = try #require(controller.view as? UICollectionView)
+        collection.frame = CGRect(x: 0, y: 0, width: 320, height: 400)
+        collection.layoutIfNeeded()
+        controller.viewDidLayoutSubviews()
+        collection.layoutIfNeeded()
+        controller.viewDidLayoutSubviews()
+        _ = await delivered.next()
+
+        let cell = try #require(collection.cellForItem(at: IndexPath(item: 0, section: 0)) as? MediaViewerPageCell)
+        let scroll = try #require(cell.contentView.subviews.compactMap { $0 as? UIScrollView }.first)
+        #expect(cell.hasImage)
+        scroll.setZoomScale(2.5, animated: false)
+        scroll.setContentOffset(CGPoint(x: 180, y: 120), animated: false)
+
+        let invalidated = viewer.reconcile(committed: [current, neighbor], eligible: [])
+        #expect(invalidated)
+        controller.apply(modelWithDelivery(viewer, resources: [:], client: client, readID: 1, isLoading: true))
+        #expect(!cell.hasImage)
+        #expect(abs(cell.zoomScale - 1) < 0.01)
+
+        var authorizedAssetID = current
+        var authorizedResource = resource
+        switch invalidation {
+        case .resourceWithdrawn:
+            controller.apply(modelWithDelivery(viewer, resources: [:], client: client, readID: 2))
+            let restored = viewer.reconcile(committed: [current, neighbor], eligible: [current])
+            #expect(restored)
+            controller.apply(modelWithDelivery(viewer, resources: [current: resource], client: client, readID: 3))
+        case .resourceReplaced:
+            authorizedResource = makeResource(resourceID: UUID(5), sha256: "replacement")
+            controller.apply(modelWithDelivery(
+                viewer,
+                resources: [current: authorizedResource],
+                client: client,
+                readID: 2,
+            ))
+        case .pageChanged:
+            viewer.settle(on: neighbor)
+            authorizedAssetID = neighbor
+            controller.apply(modelWithDelivery(viewer, resources: [neighbor: resource], client: client, readID: 2))
+            collection.layoutIfNeeded()
+            controller.viewDidLayoutSubviews()
+            collection.layoutIfNeeded()
+        case .canonicalRemoval:
+            let retained = viewer.reconcile(committed: [neighbor], eligible: [neighbor])
+            #expect(retained)
+            authorizedAssetID = neighbor
+            controller.apply(modelWithDelivery(viewer, resources: [neighbor: resource], client: client, readID: 2))
+            collection.layoutIfNeeded()
+            controller.viewDidLayoutSubviews()
+            collection.layoutIfNeeded()
+        case .concealed:
+            viewer.setConcealed(true)
+            controller.apply(modelWithDelivery(viewer, resources: [:], client: client, readID: 2, isEditable: false))
+            viewer.setConcealed(false)
+            controller.apply(modelWithDelivery(viewer, resources: [current: resource], client: client, readID: 3))
+        case .locked:
+            controller.clear()
+            viewer = makeViewer(viewerID: UUID(8), sessionID: UUID(9))
+            controller.apply(modelWithDelivery(viewer, resources: [current: resource], client: client, readID: 2))
+        case .viewerReplaced:
+            viewer = makeViewer(viewerID: UUID(8), sessionID: UUID(3))
+            controller.apply(modelWithDelivery(viewer, resources: [current: resource], client: client, readID: 2))
+        case .sessionReplaced:
+            viewer = makeViewer(viewerID: UUID(2), sessionID: UUID(9))
+            controller.apply(modelWithDelivery(viewer, resources: [current: resource], client: client, readID: 2))
+        }
+
+        let item = try #require(viewer.pageIDs.firstIndex(of: authorizedAssetID))
+        collection.layoutIfNeeded()
+        controller.viewDidLayoutSubviews()
+        collection.layoutIfNeeded()
+        _ = await delivered.next()
+        let destination = try #require(
+            collection.cellForItem(at: IndexPath(item: item, section: 0)) as? MediaViewerPageCell,
+        )
+
+        #expect(destination.hasImage)
+        #expect(abs(destination.zoomScale - 1) < 0.01)
+        let destinationScroll = try #require(destination.contentView.subviews.compactMap { $0 as? UIScrollView }.first)
+        let destinationImage = try #require(destinationScroll.subviews.compactMap { $0 as? UIImageView }.first)
+        let focalPoint = destinationImage.convert(
+            CGPoint(x: destinationScroll.bounds.midX, y: destinationScroll.bounds.midY),
+            from: destinationScroll,
+        )
+        #expect(abs(focalPoint.x / destinationImage.bounds.width - 0.5) < 0.02)
+        #expect(abs(focalPoint.y / destinationImage.bounds.height - 0.5) < 0.02)
+        controller.clear()
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `memory warning clears displayed pixels and resets zoom`() async throws {
+        let imageBytes = makeBytes(color: .magenta)
+        var client = MediaLibraryClient.testValue
+        client.resourceData = { _ in imageBytes }
+        let deliveries = AsyncStream<Void>.makeStream()
+        var delivered = deliveries.stream.makeAsyncIterator()
+        let controller = MediaViewerPagerController(imageLoader: MediaViewerImageLoader())
+        let viewer = makeViewer()
+        let resource = makeResource()
+        controller.apply(model(
+            viewer,
+            resources: [current: resource],
+            client: client,
+            onDimensions: { _, _ in deliveries.continuation.yield() },
+        ))
+        let collection = try #require(controller.view as? UICollectionView)
+        collection.frame = CGRect(x: 0, y: 0, width: 320, height: 400)
+        collection.layoutIfNeeded()
+        controller.viewDidLayoutSubviews()
+        collection.layoutIfNeeded()
+        controller.viewDidLayoutSubviews()
+        _ = await delivered.next()
+
+        let cell = try #require(collection.cellForItem(at: IndexPath(item: 0, section: 0)) as? MediaViewerPageCell)
+        let scroll = try #require(cell.contentView.subviews.compactMap { $0 as? UIScrollView }.first)
+        scroll.setZoomScale(2.5, animated: false)
+        scroll.setContentOffset(CGPoint(x: 180, y: 120), animated: false)
+        #expect(cell.hasImage)
+        #expect(cell.zoomScale > 1)
+
+        controller.didReceiveMemoryWarning()
+        #expect(!cell.hasImage)
+        #expect(cell.displayedRequest == nil)
+        #expect(abs(cell.zoomScale - 1) < 0.01)
+        controller.clear()
+    }
+
+    enum ViewportInvalidation: CaseIterable {
+        case resourceWithdrawn
+        case resourceReplaced
+        case pageChanged
+        case canonicalRemoval
+        case concealed
+        case locked
+        case viewerReplaced
+        case sessionReplaced
+    }
+
     @Test(arguments: Interruption.allCases)
-    func retiringAnInteractionRejectsPagingAndDismissalCallbacks(_ interruption: Interruption) throws {
+    func `retiring an interaction rejects paging and dismissal callbacks`(_ interruption: Interruption) throws {
         let controller = MediaViewerPagerController(imageLoader: MediaViewerImageLoader())
         let viewer = makeViewer()
         let resource = makeResource()
@@ -119,8 +440,10 @@ struct MediaViewerPagerTests {
         case locked
     }
 
-    @Test("A live authority change restores the selected page before the next UIKit update", arguments: [true, false])
-    func stalePagingRestoresTheCurrentPage(interruptAfterAdmission: Bool) throws {
+    @Test(arguments: [true, false])
+    func aLiveAuthorityChangeRestoresSelectedPageBeforeNextUIKitUpdate(
+        interruptAfterAdmission: Bool,
+    ) throws {
         let controller = MediaViewerPagerController(imageLoader: MediaViewerImageLoader())
         let viewer = makeViewer()
         var currentAuthority = true
@@ -151,8 +474,8 @@ struct MediaViewerPagerTests {
         controller.clear()
     }
 
-    @Test("A panel opening cancels an already-finishing dismissal at the same viewer token")
-    func openingAPanelRetiresFinishingDismissal() throws {
+    @Test
+    func aPanelOpeningCancelsAnAlreadyFinishingDismissalAtSameViewerToken() throws {
         let controller = MediaViewerPagerController(imageLoader: MediaViewerImageLoader())
         var viewer = makeViewer()
         var currentAuthority = true
@@ -216,7 +539,7 @@ struct MediaViewerPagerTests {
     }
 
     @Test(.timeLimit(.minutes(1)), arguments: WorkerDelay.allCases, WorkerReturn.allCases)
-    func oldWorkerCannotAttachPixelsAcrossPrivacyTransitions(
+    func `old worker cannot attach pixels across privacy transitions`(
         _ delay: WorkerDelay,
         _ privacyReturn: WorkerReturn,
     ) async throws {
@@ -335,10 +658,10 @@ struct MediaViewerPagerTests {
         case lock
     }
 
-    private func makeViewer() -> MediaViewerState {
-        .init(id: UUID(2), entry: .init(
+    private func makeViewer(viewerID: UUID = UUID(2), sessionID: UUID = UUID(3)) -> MediaViewerState {
+        .init(id: viewerID, entry: .init(
             destination: .library,
-            session: .init(id: UUID(3)),
+            session: .init(id: sessionID),
             anchor: .init(assetID: current, screenY: 0, orderedIDs: [current, neighbor]),
         ))
     }
@@ -347,50 +670,85 @@ struct MediaViewerPagerTests {
         _ viewer: MediaViewerState,
         resources: [UUID: MediaResource],
         client: MediaLibraryClient = .testValue,
+        readID: UInt64 = 0,
+        isLoading: Bool = false,
+        isReadFailed: Bool = false,
         isEditable: Bool = true,
         isInteractionCurrent: @escaping () -> Bool = { true },
         onAction: @escaping (MediaViewerAction) -> Void = { _ in },
         onDismissal: @escaping (MediaViewerDismissal, MediaViewerDismissalEvent) -> Void = { _, _ in },
         onDimensions: @escaping (MediaResource, CGSize) -> Void = { _, _ in },
+        onDeliveryReadID: @escaping (UInt64) -> Void = { _ in },
     ) -> MediaViewerPager {
         MediaViewerPager(
             viewer: viewer,
             client: client,
             resources: resources,
-            readID: 0,
-            isLoading: false,
+            readID: readID,
+            isLoading: isLoading,
+            isReadFailed: isReadFailed,
             isEditable: isEditable,
-            permits: { resources[$0.assetID] == $0.resource },
+            permits: { viewer.accepts($0.token) && resources[$0.assetID] == $0.resource },
             onAction: onAction,
             isInteractionCurrent: isInteractionCurrent,
             onDismissal: onDismissal,
-            onDimensions: onDimensions,
+            onDimensions: { resource, size in
+                onDimensions(resource, size)
+                onDeliveryReadID(readID)
+            },
         )
     }
 
-    private func makeBytes(color: UIColor) -> Data {
-        UIGraphicsImageRenderer(size: CGSize(width: 32, height: 32)).pngData {
+    private func makeBytes(
+        color: UIColor,
+        size: CGSize = CGSize(width: 32, height: 32),
+    ) -> Data {
+        UIGraphicsImageRenderer(size: size).pngData {
             color.setFill()
-            $0.fill(CGRect(x: 0, y: 0, width: 32, height: 32))
+            $0.fill(CGRect(origin: .zero, size: size))
         }
     }
 
-    private func makeResource() -> MediaResource {
+    private func normalizedImagePoint(
+        _ point: CGPoint,
+        imageSize: CGSize,
+        bounds: CGRect,
+    ) -> CGPoint {
+        let scale = min(bounds.width / imageSize.width, bounds.height / imageSize.height)
+        let contentSize = CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
+        let contentRect = CGRect(
+            x: bounds.midX - contentSize.width / 2,
+            y: bounds.midY - contentSize.height / 2,
+            width: contentSize.width,
+            height: contentSize.height,
+        )
+
+        return CGPoint(
+            x: (point.x - contentRect.minX) / contentRect.width,
+            y: (point.y - contentRect.minY) / contentRect.height,
+        )
+    }
+
+    private func makeResource(resourceID: UUID = UUID(4), sha256: String = "fixture") -> MediaResource {
         .init(
-            id: UUID(4),
+            id: resourceID,
             role: .original,
             relativePath: "preview",
             sourceFilename: "preview.png",
             sourceUTI: "public.png",
             byteCount: 1,
-            sha256: "fixture",
+            sha256: sha256,
         )
     }
 
     private func makeImage() -> CGImage? {
+        makeImage(color: .magenta)
+    }
+
+    private func makeImage(color: UIColor) -> CGImage? {
         UIGraphicsImageRenderer(size: CGSize(width: 32, height: 32))
             .image {
-                UIColor.magenta.setFill()
+                color.setFill()
                 $0.fill(CGRect(x: 0, y: 0, width: 32, height: 32))
             }
             .cgImage

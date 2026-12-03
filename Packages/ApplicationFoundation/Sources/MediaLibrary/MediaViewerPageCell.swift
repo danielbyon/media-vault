@@ -10,6 +10,13 @@ import CoreGraphics
 import Foundation
 import QuartzCore
 import UIKit
+import UIUtilities
+
+/// Stores zoom and the image point at the viewport center without keeping image pixels.
+struct MediaViewerViewportGeometry: Equatable {
+    let zoomScale: CGFloat
+    let normalizedFocalPoint: CGPoint
+}
 
 /// Owns the single decoded image displayed by a reusable pager cell.
 final class MediaViewerPageCell: UICollectionViewCell, UIScrollViewDelegate {
@@ -36,6 +43,106 @@ final class MediaViewerPageCell: UICollectionViewCell, UIScrollViewDelegate {
 
     var hasImage: Bool {
         imageView.image != nil
+    }
+
+    /// Captures the zoom scale and image point at the viewport center.
+    func captureViewportGeometry() -> MediaViewerViewportGeometry? {
+        guard hasImage, scroll.bounds.width > 0, scroll.bounds.height > 0,
+              imageView.bounds.width > 0, imageView.bounds.height > 0,
+              scroll.zoomScale.isFinite,
+              scroll.zoomScale >= scroll.minimumZoomScale,
+              scroll.zoomScale <= scroll.maximumZoomScale
+        else {
+            return nil
+        }
+
+        let focalPoint = imageView.convert(
+            CGPoint(x: scroll.bounds.midX, y: scroll.bounds.midY),
+            from: scroll,
+        )
+        guard let imageContentRect = aspectFitImageContentRect() else {
+            return nil
+        }
+
+        let normalizedX = (focalPoint.x - imageContentRect.minX) / imageContentRect.width
+        let normalizedY = (focalPoint.y - imageContentRect.minY) / imageContentRect.height
+        guard normalizedX.isFinite, normalizedY.isFinite else {
+            return nil
+        }
+
+        return MediaViewerViewportGeometry(
+            zoomScale: scroll.zoomScale,
+            normalizedFocalPoint: CGPoint(
+                x: min(max(normalizedX, 0), 1),
+                y: min(max(normalizedY, 0), 1),
+            ),
+        )
+    }
+
+    /// Restores captured geometry after a fresh image has been attached.
+    func restoreViewportGeometry(_ geometry: MediaViewerViewportGeometry) {
+        guard hasImage, scroll.bounds.width > 0, scroll.bounds.height > 0,
+              imageView.bounds.width > 0, imageView.bounds.height > 0,
+              geometry.zoomScale.isFinite,
+              geometry.normalizedFocalPoint.x.isFinite,
+              geometry.normalizedFocalPoint.y.isFinite
+        else {
+            return
+        }
+        guard let imageContentRect = aspectFitImageContentRect() else {
+            return
+        }
+
+        let restoredZoomScale = min(max(geometry.zoomScale, scroll.minimumZoomScale), scroll.maximumZoomScale)
+        let focalPoint = CGPoint(
+            x: imageContentRect.minX
+                + min(max(geometry.normalizedFocalPoint.x, 0), 1) * imageContentRect.width,
+            y: imageContentRect.minY
+                + min(max(geometry.normalizedFocalPoint.y, 0), 1) * imageContentRect.height,
+        )
+        scroll.setZoomScale(restoredZoomScale, animated: false)
+        let viewportPoint = imageView.convert(focalPoint, to: scroll)
+        let currentOffset = scroll.contentOffset
+        scroll.setContentOffset(CGPoint(
+            x: currentOffset.x + viewportPoint.x - scroll.bounds.midX,
+            y: currentOffset.y + viewportPoint.y - scroll.bounds.midY,
+        ), animated: false)
+        scroll.panGestureRecognizer.isEnabled = scroll.zoomScale > 1.001
+        onZoomChanged?()
+    }
+
+    /// Returns the visible image rectangle after `.scaleAspectFit` letterboxing.
+    ///
+    /// Focal points use this rectangle so a resize preserves the same image location.
+    private func aspectFitImageContentRect() -> CGRect? {
+        guard let image = imageView.image else {
+            return nil
+        }
+
+        let bounds = imageView.bounds
+        let imageSize = image.size
+        guard bounds.width.isFinite, bounds.height.isFinite,
+              imageSize.width.isFinite, imageSize.height.isFinite,
+              bounds.width > 0, bounds.height > 0,
+              imageSize.width > 0, imageSize.height > 0
+        else {
+            return nil
+        }
+
+        let scale = min(bounds.width / imageSize.width, bounds.height / imageSize.height)
+        let contentSize = CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
+        guard contentSize.width.isFinite, contentSize.height.isFinite,
+              contentSize.width > 0, contentSize.height > 0
+        else {
+            return nil
+        }
+
+        return CGRect(
+            x: bounds.midX - contentSize.width / 2,
+            y: bounds.midY - contentSize.height / 2,
+            width: contentSize.width,
+            height: contentSize.height,
+        )
     }
 
     override init(frame: CGRect) {
@@ -140,12 +247,12 @@ final class MediaViewerPageCell: UICollectionViewCell, UIScrollViewDelegate {
 
     func clear() {
         displayedRequest = nil
-        imageView.image = nil
-        imageView.layer.contents = nil
-        imageView.isHidden = true
         scroll.stopScrollingAndZooming()
         scroll.setZoomScale(1, animated: false)
         scroll.contentOffset = .zero
+        imageView.image = nil
+        imageView.layer.contents = nil
+        imageView.isHidden = true
         scroll.pinchGestureRecognizer?.isEnabled = false
         showPlaceholder(loading: true)
     }

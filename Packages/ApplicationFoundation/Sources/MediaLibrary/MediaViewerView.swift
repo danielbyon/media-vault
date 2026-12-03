@@ -108,6 +108,7 @@ public struct MediaViewerView: View {
                 resources: resourceLookup,
                 readID: readID,
                 isLoading: isLoading,
+                isReadFailed: collections.readState == .failed,
                 isEditable: viewer.panel == nil && !isDismissing,
                 permits: permits,
                 onAction: send,

@@ -17,6 +17,7 @@ struct MediaViewerPager: UIViewControllerRepresentable {
     let resources: [UUID: MediaResource]
     let readID: UInt64
     let isLoading: Bool
+    let isReadFailed: Bool
     let isEditable: Bool
     let permits: (MediaViewerImageRequest) -> Bool
     let onAction: (MediaViewerAction) -> Void
@@ -83,10 +84,20 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
         var isFinishing = false
     }
 
+    /// Holds one asset's non-pixel viewport while its collection read is pending.
+    private struct ViewportSnapshot {
+        let viewerID: UUID
+        let session: CollectionSession
+        let assetID: UUID
+        let resource: MediaResource
+        let geometry: MediaViewerViewportGeometry
+    }
+
     private var awaitsPageUpdate = false
     private var previousSize: CGSize = .zero
     private var needsPosition = true
     private var memoryWarning = false
+    private var viewportSnapshot: ViewportSnapshot?
 
     init(
         imageLoader: MediaViewerImageLoader = .shared,
@@ -136,6 +147,7 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
             previousSize = pager.bounds.size
             layout.itemSize = previousSize
             layout.invalidateLayout()
+            // The saved focal point is image-relative, so a bounds change alone does not invalidate it.
             invalidateInteractions()
             needsPosition = true
         }
@@ -154,6 +166,7 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
         memoryWarning = true
         model?.client.gridImageCache?.invalidate()
         invalidateInteractions()
+        viewportSnapshot = nil
         clearImages()
         currentCell?.showPlaceholder(loading: false)
     }
@@ -163,7 +176,8 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
         let tokenChanged = previous?.viewer.token != model.viewer.token
         let pagesChanged = ids != model.viewer.pageIDs
         let eligibilityChanged = previous?.resources != model.resources || previous?.readID != model.readID
-            || previous?.isLoading != model.isLoading
+            || previous?.isLoading != model.isLoading || previous?.isReadFailed != model.isReadFailed
+        reconcileViewportSnapshot(from: previous, to: model, pagesChanged: pagesChanged)
         self.model = model
         loadViewIfNeeded()
         if previous == nil {
@@ -209,6 +223,7 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
     func clear() {
         invalidateInteractions()
         model = nil
+        viewportSnapshot = nil
         clearImages()
         displayedCells.removeAll()
         dismissPan.isEnabled = false
@@ -230,6 +245,76 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
         failed = nil
         for cell in visibleCells {
             cell.clear()
+        }
+    }
+
+    private func reconcileViewportSnapshot(
+        from previous: MediaViewerPager?,
+        to next: MediaViewerPager,
+        pagesChanged: Bool,
+    ) {
+        guard let previous,
+              !previous.viewer.isConcealed, !next.viewer.isConcealed,
+              previous.viewer.id == next.viewer.id,
+              previous.viewer.entry.session == next.viewer.entry.session,
+              previous.viewer.currentID == next.viewer.currentID,
+              !pagesChanged
+        else {
+            viewportSnapshot = nil
+            return
+        }
+
+        let assetID = next.viewer.currentID
+        if next.isLoading || next.isReadFailed {
+            if let snapshot = viewportSnapshot {
+                guard snapshot.viewerID == next.viewer.id,
+                      snapshot.session == next.viewer.entry.session,
+                      snapshot.assetID == assetID,
+                      next.resources[assetID] == nil
+                else {
+                    viewportSnapshot = nil
+                    return
+                }
+
+                return
+            }
+
+            guard !previous.isLoading, !previous.isReadFailed,
+                  next.resources[assetID] == nil,
+                  let resource = previous.resources[assetID],
+                  let cell = currentCell,
+                  cell.assetID == assetID,
+                  let displayed = cell.displayedRequest,
+                  displayed.assetID == assetID,
+                  displayed.token == previous.viewer.token,
+                  displayed.resource == resource,
+                  displayed.resourceGeneration == previous.client.currentResourceLoadGeneration,
+                  let geometry = cell.captureViewportGeometry()
+            else {
+                viewportSnapshot = nil
+                return
+            }
+
+            viewportSnapshot = ViewportSnapshot(
+                viewerID: previous.viewer.id,
+                session: previous.viewer.entry.session,
+                assetID: assetID,
+                resource: resource,
+                geometry: geometry,
+            )
+            return
+        }
+
+        guard let snapshot = viewportSnapshot else {
+            return
+        }
+        guard snapshot.viewerID == next.viewer.id,
+              snapshot.session == next.viewer.entry.session,
+              snapshot.assetID == assetID,
+              next.resources[assetID] == snapshot.resource
+        else {
+            viewportSnapshot = nil
+            return
         }
     }
 
@@ -487,12 +572,20 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
     }
 
     private func deliver(_ rendition: MediaViewerRendition?, request next: MediaViewerImageRequest, id: UUID) {
-        guard requestID == id, let model else {
+        guard requestID == id else {
             return
         }
 
         request = nil
         requestID = nil
+        attach(rendition, for: next)
+    }
+
+    /// Attaches a rendition only while the current viewer authorizes its request.
+    private func attach(_ rendition: MediaViewerRendition?, for next: MediaViewerImageRequest) {
+        guard let model else {
+            return
+        }
         guard model.resources[next.assetID] == next.resource, model.permits(next),
               let index = ids.firstIndex(of: next.assetID),
               let cell = pager.cellForItem(at: IndexPath(item: index, section: 0)) as? MediaViewerPageCell,
@@ -504,6 +597,23 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
         if let rendition {
             cell.show(image: rendition.image, for: next)
             if model.viewer.currentID == next.assetID {
+                if let snapshot = viewportSnapshot {
+                    if snapshot.viewerID == model.viewer.id,
+                       snapshot.session == model.viewer.entry.session,
+                       snapshot.assetID == next.assetID,
+                       snapshot.resource == next.resource,
+                       model.resources[next.assetID] == next.resource,
+                       !model.viewer.isConcealed,
+                       !model.isLoading,
+                       !model.isReadFailed {
+                        cell.restoreViewportGeometry(snapshot.geometry)
+                        viewportSnapshot = nil
+                        updatePaging()
+                        requestImage()
+                    } else {
+                        viewportSnapshot = nil
+                    }
+                }
                 model.onDimensions(next.resource, CGSize(width: rendition.sourceWidth, height: rendition.sourceHeight))
             }
         } else {
