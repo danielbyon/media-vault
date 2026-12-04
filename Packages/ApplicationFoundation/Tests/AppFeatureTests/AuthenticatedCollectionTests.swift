@@ -11,6 +11,7 @@ import CoreFoundation
 import CoreGraphics
 import Dependencies
 import Foundation
+import ObjectiveC
 import Testing
 import UIKit
 import UIUtilities
@@ -127,11 +128,18 @@ struct AuthenticatedCollectionTests {
         let store = fixture.store(retaining: asset)
         store.dependencies.uuid = .constant(UUID(23))
         var reads = fixture.reads.makeAsyncIterator()
-        let originalBytes = Self.makeImageData(color: .magenta)
-        let refreshedBytes = Self.makeImageData(color: .cyan)
+        let fixtureSize = CGSize(width: 128, height: 64)
+        let originalBytes = Self.makeImageData(color: .magenta, size: fixtureSize)
+        let refreshedBytes = Self.makeImageData(color: .cyan, size: fixtureSize)
+        let staleRenditionBytes = Self.makeImageData(
+            color: .yellow,
+            size: CGSize(width: 256, height: 128),
+        )
         let currentImageData = LockIsolated(originalBytes)
         var client = MediaLibraryClient.testValue
         client.resourceData = { _ in currentImageData.value }
+        let renditionGate = ViewerRenditionGate()
+        let deliveredDimensions = LockIsolated<[CGSize]>([])
         let imageDeliveries = AsyncStream<UInt64>.makeStream()
         var imageEvents = imageDeliveries.stream.makeAsyncIterator()
 
@@ -140,6 +148,7 @@ struct AuthenticatedCollectionTests {
             resources: [UUID: MediaResource],
             readID: UInt64,
             isLoading: Bool,
+            isReadFailed: Bool = false,
         ) -> MediaViewerPager {
             MediaViewerPager(
                 viewer: viewer,
@@ -147,7 +156,7 @@ struct AuthenticatedCollectionTests {
                 resources: resources,
                 readID: readID,
                 isLoading: isLoading,
-                isReadFailed: false,
+                isReadFailed: isReadFailed,
                 isEditable: true,
                 permits: { request in
                     viewer.accepts(request.token)
@@ -157,7 +166,10 @@ struct AuthenticatedCollectionTests {
                 onAction: { _ in },
                 isInteractionCurrent: { true },
                 onDismissal: { _, _ in },
-                onDimensions: { _, _ in imageDeliveries.continuation.yield(readID) },
+                onDimensions: { _, dimensions in
+                    deliveredDimensions.withValue { $0.append(dimensions) }
+                    imageDeliveries.continuation.yield(readID)
+                },
             )
         }
 
@@ -178,7 +190,16 @@ struct AuthenticatedCollectionTests {
         let opened = try #require(store.state.shell.viewer)
         #expect(opened.currentID == asset.id)
 
-        let pager = MediaViewerPagerController(imageLoader: MediaViewerImageLoader())
+        let pager = MediaViewerPagerController(
+            imageLoader: MediaViewerImageLoader(),
+            decodeImage: { request, data in
+                await renditionGate.decode(
+                    request,
+                    data: data,
+                    staleData: staleRenditionBytes,
+                )
+            },
+        )
         let initialReadID = store.state.shell.collections.readID
         pager.apply(pagerModel(
             opened,
@@ -266,6 +287,7 @@ struct AuthenticatedCollectionTests {
 
         let returned = try #require(store.state.shell.viewer)
         let returnedReadID = store.state.shell.collections.readID
+        await renditionGate.suspendAfterNextDecode()
         pager.apply(pagerModel(
             returned,
             resources: [asset.id: resource],
@@ -292,6 +314,12 @@ struct AuthenticatedCollectionTests {
         #expect(returned.id == opened.id)
         #expect(returned.currentID == opened.currentID)
         #expect(returned.token != opened.token)
+        let preUnfavoriteZoomScale = cell.zoomScale
+        let preUnfavoriteFocalPoint = normalizedFocalPoint()
+        let retiredRequest = try #require(await renditionGate.waitForSuspendedRequest())
+        #expect(retiredRequest.token == returned.token)
+        #expect(retiredRequest.assetID == asset.id)
+        #expect(retiredRequest.resource == resource)
 
         let removeFavorite = CollectionCommand.setFavorite(assetID: asset.id, value: false)
         await store.send(.shell(.viewer(returned.token, .favoriteTapped)))
@@ -307,19 +335,89 @@ struct AuthenticatedCollectionTests {
         fixture.change(to: 3)
         await store.receive(.shell(.collections(.changed(session, 3))))
         let failedRead = try #require(await reads.next())
+        let unavailableUnfavoriteViewer = try #require(store.state.shell.viewer)
+        #expect(unavailableUnfavoriteViewer.token != returned.token)
+        pager.apply(pagerModel(
+            unavailableUnfavoriteViewer,
+            resources: [:],
+            readID: store.state.shell.collections.readID,
+            isLoading: true,
+        ))
+        #expect(!cell.hasImage)
+        #expect(cell.displayedRequest == nil)
+        #expect(abs(cell.zoomScale - 1) < 0.01)
+        await renditionGate.waitForCancellation()
+
         failedRead.resume(throwing: MediaLibraryStoreError.unavailable)
         await store.receive(.shell(.collections(.loaded(session, readID: 4, .failure(.unavailable)))))
         #expect(store.state.shell.collections.failed)
         #expect(store.state.shell.collections.projection == nil)
         #expect(store.state.shell.viewer?.id == opened.id)
+        let failedViewer = try #require(store.state.shell.viewer)
+        pager.apply(pagerModel(
+            failedViewer,
+            resources: [:],
+            readID: store.state.shell.collections.readID,
+            isLoading: false,
+            isReadFailed: true,
+        ))
+        #expect(!cell.hasImage)
+        #expect(cell.displayedRequest == nil)
+        #expect(abs(cell.zoomScale - 1) < 0.01)
 
         await store.send(.shell(.collections(.retry(session: session))))
         let unfavoriteRead = try #require(await reads.next())
+        let retryingViewer = try #require(store.state.shell.viewer)
+        pager.apply(pagerModel(
+            retryingViewer,
+            resources: [:],
+            readID: store.state.shell.collections.readID,
+            isLoading: true,
+        ))
         let unfavorite = Self.projection(asset, revision: 3, favorite: false)
+        currentImageData.withValue { $0 = refreshedBytes }
         unfavoriteRead.resume(returning: unfavorite)
         await store.receive(.shell(.collections(.loaded(session, readID: 5, .success(unfavorite)))))
         #expect(store.state.shell.collections.projection == unfavorite)
-        #expect(store.state.shell.viewer?.id == opened.id)
+        let unfavoritedViewer = try #require(store.state.shell.viewer)
+        #expect(unfavoritedViewer.id == opened.id)
+        #expect(unfavoritedViewer.currentID == opened.currentID)
+        #expect(unfavoritedViewer.token != returned.token)
+        let unfavoriteReadID = store.state.shell.collections.readID
+        let dimensionsBeforeRetry = deliveredDimensions.value.count
+        pager.apply(pagerModel(
+            unfavoritedViewer,
+            resources: [asset.id: resource],
+            readID: unfavoriteReadID,
+            isLoading: false,
+        ))
+        collection.layoutIfNeeded()
+        pager.viewDidLayoutSubviews()
+        collection.layoutIfNeeded()
+        await renditionGate.release()
+        var receivedUnfavoriteImage = false
+        while let readID = await imageEvents.next() {
+            if readID == unfavoriteReadID {
+                receivedUnfavoriteImage = true
+                break
+            }
+        }
+        #expect(receivedUnfavoriteImage)
+        #expect(cell.hasImage)
+        #expect(cell.displayedRequest?.token == unfavoritedViewer.token)
+        #expect(cell.displayedRequest?.assetID == asset.id)
+        #expect(cell.displayedRequest?.resource == resource)
+        #expect(cell.displayedRequest?.resourceGeneration == client.currentResourceLoadGeneration)
+        #expect(abs(cell.zoomScale - preUnfavoriteZoomScale) < 0.01)
+        let restoredUnfavoriteFocalPoint = normalizedFocalPoint()
+        #expect(abs(restoredUnfavoriteFocalPoint.x - preUnfavoriteFocalPoint.x) < 0.02)
+        #expect(abs(restoredUnfavoriteFocalPoint.y - preUnfavoriteFocalPoint.y) < 0.02)
+        let retryDimensions = deliveredDimensions.value.dropFirst(dimensionsBeforeRetry)
+        #expect(retryDimensions.contains(CGSize(width: 128, height: 64)))
+        #expect(!retryDimensions.contains(CGSize(width: 256, height: 128)))
+        let currentRendition = try #require(imageView.image?.cgImage)
+        let currentPixel = try #require(Self.renderedPixel(of: currentRendition))
+        #expect(currentPixel[0] < 24 && currentPixel[1] > 231 && currentPixel[2] > 231)
         await store.send(.lock)
         await store.finish()
         pager.clear()
@@ -529,11 +627,44 @@ struct AuthenticatedCollectionTests {
         )
     }
 
-    private static func makeImageData(color: UIColor) -> Data {
-        UIGraphicsImageRenderer(size: CGSize(width: 32, height: 32)).pngData { renderer in
+    private static func makeImageData(
+        color: UIColor,
+        size: CGSize = CGSize(width: 32, height: 32),
+    ) -> Data {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).pngData { renderer in
             color.setFill()
-            renderer.fill(CGRect(x: 0, y: 0, width: 32, height: 32))
+            renderer.fill(CGRect(origin: .zero, size: size))
         }
+    }
+
+    private static func renderedPixel(of image: CGImage) -> [UInt8]? {
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGBitmapInfo.byteOrder32Big.union(
+            CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+        )
+        let rendered = pixel.withUnsafeMutableBufferPointer { buffer in
+            guard let baseAddress = buffer.baseAddress,
+                  let context = CGContext(
+                      data: baseAddress,
+                      width: 1,
+                      height: 1,
+                      bitsPerComponent: 8,
+                      bytesPerRow: 4,
+                      space: colorSpace,
+                      bitmapInfo: bitmapInfo.rawValue,
+                  )
+            else {
+                return false
+            }
+
+            context.interpolationQuality = .none
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            return true
+        }
+        return rendered ? pixel : nil
     }
 
     private static func projection(
@@ -544,6 +675,64 @@ struct AuthenticatedCollectionTests {
         var contents = AlbumContents()
         contents.favoriteIDs = favorite ? [asset.id] : []
         return .init(library: .init(assets: [asset]), contents: contents, revision: revision)
+    }
+}
+
+private actor ViewerRenditionGate {
+    private let suspendedRequests = AsyncStream<MediaViewerImageRequest>.makeStream(
+        bufferingPolicy: .bufferingNewest(1),
+    )
+    private let cancellationEvents = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    private var permittedDecodesBeforeSuspension = 0
+    private var isArmed = false
+    private var suspended: CheckedContinuation<Void, Never>?
+
+    func suspendAfterNextDecode() {
+        permittedDecodesBeforeSuspension = 1
+        isArmed = true
+    }
+
+    func decode(
+        _ request: MediaViewerImageRequest,
+        data: Data,
+        staleData: Data,
+    ) async -> MediaViewerRendition? {
+        guard isArmed else {
+            return request.decode(data)
+        }
+
+        if permittedDecodesBeforeSuspension > 0 {
+            permittedDecodesBeforeSuspension -= 1
+            return request.decode(data)
+        }
+
+        isArmed = false
+        let requests = suspendedRequests.continuation
+        let cancellations = cancellationEvents.continuation
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                suspended = continuation
+                requests.yield(request)
+            }
+        } onCancel: {
+            cancellations.yield()
+        }
+        return request.decode(staleData)
+    }
+
+    func waitForSuspendedRequest() async -> MediaViewerImageRequest? {
+        var events = suspendedRequests.stream.makeAsyncIterator()
+        return await events.next()
+    }
+
+    func waitForCancellation() async {
+        var events = cancellationEvents.stream.makeAsyncIterator()
+        _ = await events.next()
+    }
+
+    func release() {
+        suspended?.resume()
+        suspended = nil
     }
 }
 

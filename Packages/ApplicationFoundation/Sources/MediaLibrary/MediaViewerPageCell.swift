@@ -12,9 +12,12 @@ import QuartzCore
 import UIKit
 import UIUtilities
 
-/// Stores zoom and the image point at the viewport center without keeping image pixels.
+/// Stores fit-relative magnification and normalized image coordinates without retaining image pixels.
 struct MediaViewerViewportGeometry: Equatable {
-    let zoomScale: CGFloat
+    /// Zoom relative to the cell's minimum fit scale.
+    let zoomMultiplier: CGFloat
+
+    /// Image position at the viewport center, normalized to visible image content.
     let normalizedFocalPoint: CGPoint
 }
 
@@ -38,17 +41,19 @@ final class MediaViewerPageCell: UICollectionViewCell, UIScrollViewDelegate {
     }
 
     var isAtFit: Bool {
-        scroll.zoomScale <= 1.001 && !scroll.isZooming
+        scroll.zoomScale <= scroll.minimumZoomScale + 0.001 && !scroll.isZooming
     }
 
     var hasImage: Bool {
         imageView.image != nil
     }
 
-    /// Captures the zoom scale and image point at the viewport center.
+    /// Captures fit-relative magnification and the image point under the viewport center.
     func captureViewportGeometry() -> MediaViewerViewportGeometry? {
         guard hasImage, scroll.bounds.width > 0, scroll.bounds.height > 0,
               imageView.bounds.width > 0, imageView.bounds.height > 0,
+              scroll.minimumZoomScale.isFinite,
+              scroll.minimumZoomScale > 0,
               scroll.zoomScale.isFinite,
               scroll.zoomScale >= scroll.minimumZoomScale,
               scroll.zoomScale <= scroll.maximumZoomScale
@@ -70,8 +75,13 @@ final class MediaViewerPageCell: UICollectionViewCell, UIScrollViewDelegate {
             return nil
         }
 
+        let zoomMultiplier = scroll.zoomScale / scroll.minimumZoomScale
+        guard zoomMultiplier.isFinite else {
+            return nil
+        }
+
         return MediaViewerViewportGeometry(
-            zoomScale: scroll.zoomScale,
+            zoomMultiplier: zoomMultiplier,
             normalizedFocalPoint: CGPoint(
                 x: min(max(normalizedX, 0), 1),
                 y: min(max(normalizedY, 0), 1),
@@ -79,13 +89,21 @@ final class MediaViewerPageCell: UICollectionViewCell, UIScrollViewDelegate {
         )
     }
 
-    /// Restores captured geometry after a fresh image has been attached.
+    /// Restores captured geometry when an authorized image is available.
     func restoreViewportGeometry(_ geometry: MediaViewerViewportGeometry) {
         guard hasImage, scroll.bounds.width > 0, scroll.bounds.height > 0,
               imageView.bounds.width > 0, imageView.bounds.height > 0,
-              geometry.zoomScale.isFinite,
+              geometry.zoomMultiplier.isFinite,
               geometry.normalizedFocalPoint.x.isFinite,
               geometry.normalizedFocalPoint.y.isFinite
+        else {
+            return
+        }
+
+        let minimumZoomScale = scroll.minimumZoomScale
+        let maximumZoomScale = scroll.maximumZoomScale
+        guard minimumZoomScale.isFinite, minimumZoomScale > 0,
+              maximumZoomScale.isFinite, maximumZoomScale >= minimumZoomScale
         else {
             return
         }
@@ -93,7 +111,9 @@ final class MediaViewerPageCell: UICollectionViewCell, UIScrollViewDelegate {
             return
         }
 
-        let restoredZoomScale = min(max(geometry.zoomScale, scroll.minimumZoomScale), scroll.maximumZoomScale)
+        let maximumZoomMultiplier = maximumZoomScale / minimumZoomScale
+        let restoredZoomMultiplier = min(max(geometry.zoomMultiplier, 1), maximumZoomMultiplier)
+        let restoredZoomScale = restoredZoomMultiplier * minimumZoomScale
         let focalPoint = CGPoint(
             x: imageContentRect.minX
                 + min(max(geometry.normalizedFocalPoint.x, 0), 1) * imageContentRect.width,
@@ -103,11 +123,24 @@ final class MediaViewerPageCell: UICollectionViewCell, UIScrollViewDelegate {
         scroll.setZoomScale(restoredZoomScale, animated: false)
         let viewportPoint = imageView.convert(focalPoint, to: scroll)
         let currentOffset = scroll.contentOffset
+        let insets = scroll.adjustedContentInset
+        let minimumOffsetX = -insets.left
+        let minimumOffsetY = -insets.top
+        let maximumOffsetX = max(
+            minimumOffsetX,
+            scroll.contentSize.width - scroll.bounds.width + insets.right,
+        )
+        let maximumOffsetY = max(
+            minimumOffsetY,
+            scroll.contentSize.height - scroll.bounds.height + insets.bottom,
+        )
+        let requestedOffsetX = currentOffset.x + viewportPoint.x - scroll.bounds.midX
+        let requestedOffsetY = currentOffset.y + viewportPoint.y - scroll.bounds.midY
         scroll.setContentOffset(CGPoint(
-            x: currentOffset.x + viewportPoint.x - scroll.bounds.midX,
-            y: currentOffset.y + viewportPoint.y - scroll.bounds.midY,
+            x: min(max(requestedOffsetX, minimumOffsetX), maximumOffsetX),
+            y: min(max(requestedOffsetY, minimumOffsetY), maximumOffsetY),
         ), animated: false)
-        scroll.panGestureRecognizer.isEnabled = scroll.zoomScale > 1.001
+        scroll.panGestureRecognizer.isEnabled = scroll.zoomScale > minimumZoomScale + 0.001
         onZoomChanged?()
     }
 
@@ -199,16 +232,21 @@ final class MediaViewerPageCell: UICollectionViewCell, UIScrollViewDelegate {
         fatalError("init(coder:) is unavailable")
     }
 
+    /// Recomputes fit geometry while preserving magnification and the visible image point.
     override func layoutSubviews() {
         super.layoutSubviews()
         guard scroll.frame.size != contentView.bounds.size else {
             return
         }
 
+        let viewportGeometry = isAtFit ? nil : captureViewportGeometry()
+        scroll.setZoomScale(scroll.minimumZoomScale, animated: false)
         scroll.frame = contentView.bounds
-        scroll.setZoomScale(1, animated: false)
         imageView.frame = scroll.bounds
         scroll.contentSize = imageView.bounds.size
+        if let viewportGeometry {
+            restoreViewportGeometry(viewportGeometry)
+        }
     }
 
     override func prepareForReuse() {
@@ -275,7 +313,7 @@ final class MediaViewerPageCell: UICollectionViewCell, UIScrollViewDelegate {
     }
 
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
-        scrollView.panGestureRecognizer.isEnabled = scrollView.zoomScale > 1.001
+        scrollView.panGestureRecognizer.isEnabled = scrollView.zoomScale > scrollView.minimumZoomScale + 0.001
         onZoomChanged?()
     }
 
@@ -295,8 +333,8 @@ final class MediaViewerPageCell: UICollectionViewCell, UIScrollViewDelegate {
 
     private func toggleZoom(at point: CGPoint) {
         let animated = !UIAccessibility.isReduceMotionEnabled
-        if scroll.zoomScale > 1.001 {
-            scroll.setZoomScale(1, animated: animated)
+        if scroll.zoomScale > scroll.minimumZoomScale + 0.001 {
+            scroll.setZoomScale(scroll.minimumZoomScale, animated: animated)
         } else {
             let size = CGSize(width: scroll.bounds.width / 2, height: scroll.bounds.height / 2)
             scroll.zoom(to: CGRect(
