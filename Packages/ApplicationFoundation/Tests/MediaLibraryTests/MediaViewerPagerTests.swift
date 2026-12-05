@@ -32,6 +32,7 @@ struct MediaViewerPagerTests {
         controller.apply(model(viewer, resources: [neighbor: resource]))
 
         let collection = try #require(controller.view as? UICollectionView)
+        controller.prepareForViewportTransition(to: CGSize(width: 320, height: 400))
         collection.frame = CGRect(x: 0, y: 0, width: 320, height: 400)
         collection.layoutIfNeeded()
         collection.setContentOffset(CGPoint(x: 120, y: 0), animated: false)
@@ -79,6 +80,7 @@ struct MediaViewerPagerTests {
             onDeliveryReadID: { deliveries.continuation.yield($0) },
         ))
         let collection = try #require(controller.view as? UICollectionView)
+        controller.prepareForViewportTransition(to: CGSize(width: 320, height: 400))
         collection.frame = CGRect(x: 0, y: 0, width: 320, height: 400)
         collection.layoutIfNeeded()
         controller.viewDidLayoutSubviews()
@@ -126,6 +128,7 @@ struct MediaViewerPagerTests {
         controller.apply(model(viewer, resources: [:], client: client, readID: 3, isReadFailed: true))
         controller.apply(model(viewer, resources: [:], client: client, readID: 4, isLoading: true))
 
+        controller.prepareForViewportTransition(to: CGSize(width: 640, height: 320))
         collection.frame = CGRect(x: 0, y: 0, width: 640, height: 320)
         collection.layoutIfNeeded()
         controller.viewDidLayoutSubviews()
@@ -205,139 +208,6 @@ struct MediaViewerPagerTests {
         #expect(abs(repeatedFocalPoint.x / imageView.bounds.width - initialNormalizedFocalPoint.x) < 0.02)
         #expect(abs(repeatedFocalPoint.y / imageView.bounds.height - initialNormalizedFocalPoint.y) < 0.02)
         controller.clear()
-    }
-
-    @Test(.timeLimit(.minutes(1)))
-    func `viewport resizing keeps fit and image focal point through repeated layouts`() async throws {
-        let viewport = try await makeLoadedViewport(
-            size: CGSize(width: 568, height: 320),
-            imageSize: CGSize(width: 640, height: 480),
-        )
-        let pageOrder = viewport.viewer.pageIDs
-        let pager = viewport.collection
-
-        #expect(viewport.cell.isAtFit)
-        #expect(abs(viewport.scroll.zoomScale - 1) < 0.01)
-        #expect(pager.isPagingEnabled)
-        #expect(!viewport.scroll.panGestureRecognizer.isEnabled)
-
-        resize(viewport, to: CGSize(width: 320, height: 568))
-        #expect(viewport.cell.isAtFit)
-        #expect(abs(viewport.scroll.zoomScale - 1) < 0.01)
-        #expect(pager.isPagingEnabled)
-        #expect(pager.panGestureRecognizer.isEnabled)
-
-        viewport.scroll.setZoomScale(2.6, animated: false)
-        viewport.scroll.setContentOffset(CGPoint(x: 420, y: 360), animated: false)
-        #expect(abs(viewport.scroll.zoomScale / viewport.scroll.minimumZoomScale - 2.6) < 0.01)
-        let image = try #require(viewport.imageView.image)
-        let startingFocalPoint = viewport.imageView.convert(
-            CGPoint(x: viewport.scroll.bounds.midX, y: viewport.scroll.bounds.midY),
-            from: viewport.scroll,
-        )
-        let normalizedFocalPoint = normalizedImagePoint(
-            startingFocalPoint,
-            imageSize: image.size,
-            bounds: viewport.imageView.bounds,
-        )
-        #expect(normalizedFocalPoint.x > 0.6 && normalizedFocalPoint.x < 1)
-        #expect(normalizedFocalPoint.y > 0.05 && normalizedFocalPoint.y < 0.5)
-        #expect(pager.panGestureRecognizer.isEnabled)
-        #expect(viewport.scroll.panGestureRecognizer.isEnabled)
-        #expect(viewport.scroll.pinchGestureRecognizer?.isEnabled == true)
-        let tapRecognizers = viewport.scroll.gestureRecognizers?.compactMap { $0 as? UITapGestureRecognizer }
-        let doubleTapEnabled = tapRecognizers?.contains { $0.numberOfTapsRequired == 2 && $0.isEnabled }
-        #expect(doubleTapEnabled == true)
-
-        let panRecognizers = pager.gestureRecognizers?.compactMap { $0 as? UIPanGestureRecognizer }
-        let dismissalPan = try #require(panRecognizers?.first { $0 !== pager.panGestureRecognizer })
-        #expect(!viewport.controller.gestureRecognizerShouldBegin(dismissalPan))
-
-        let viewportSizes = [
-            CGSize(width: 568, height: 320),
-            CGSize(width: 320, height: 568),
-            CGSize(width: 834, height: 1_194),
-            CGSize(width: 1_024, height: 768),
-            CGSize(width: 834, height: 1_194),
-            CGSize(width: 568, height: 320),
-            CGSize(width: 320, height: 568),
-        ]
-        for size in viewportSizes {
-            resize(viewport, to: size)
-            let currentImage = try #require(viewport.imageView.image)
-            let focalPoint = viewport.imageView.convert(
-                CGPoint(x: viewport.scroll.bounds.midX, y: viewport.scroll.bounds.midY),
-                from: viewport.scroll,
-            )
-            let restoredFocalPoint = normalizedImagePoint(
-                focalPoint,
-                imageSize: currentImage.size,
-                bounds: viewport.imageView.bounds,
-            )
-
-            #expect(viewport.cell.assetID == current)
-            #expect(abs(viewport.scroll.zoomScale / viewport.scroll.minimumZoomScale - 2.6) < 0.01)
-            #expect(abs(restoredFocalPoint.x - normalizedFocalPoint.x) < 0.01)
-            #expect(abs(restoredFocalPoint.y - normalizedFocalPoint.y) < 0.01)
-            #expect(!viewport.cell.isAtFit)
-            #expect(viewport.scroll.panGestureRecognizer.isEnabled)
-            #expect(pager.panGestureRecognizer.isEnabled)
-        }
-
-        #expect(viewport.viewer.currentID == current)
-        #expect(viewport.viewer.pageIDs == pageOrder)
-        viewport.controller.clear()
-    }
-
-    @Test(.timeLimit(.minutes(1)))
-    func `viewport resizing clamps a focal point at scroll limits`() async throws {
-        let viewport = try await makeLoadedViewport(
-            size: CGSize(width: 568, height: 320),
-            imageSize: CGSize(width: 640, height: 480),
-        )
-        viewport.scroll.setZoomScale(3.5, animated: false)
-        viewport.scroll.setContentOffset(CGPoint(x: 0, y: 100), animated: false)
-        #expect(abs(viewport.scroll.zoomScale / viewport.scroll.minimumZoomScale - 3.5) < 0.01)
-
-        let image = try #require(viewport.imageView.image)
-        let startingFocalPoint = viewport.imageView.convert(
-            CGPoint(x: viewport.scroll.bounds.midX, y: viewport.scroll.bounds.midY),
-            from: viewport.scroll,
-        )
-        let startingNormalizedPoint = normalizedImagePoint(
-            startingFocalPoint,
-            imageSize: image.size,
-            bounds: viewport.imageView.bounds,
-        )
-        #expect(startingNormalizedPoint.x > 0 && startingNormalizedPoint.x < 0.05)
-        #expect(startingNormalizedPoint.y > 0.2 && startingNormalizedPoint.y < 0.3)
-
-        resize(viewport, to: CGSize(width: 320, height: 568))
-
-        let restoredImage = try #require(viewport.imageView.image)
-        let restoredFocalPoint = viewport.imageView.convert(
-            CGPoint(x: viewport.scroll.bounds.midX, y: viewport.scroll.bounds.midY),
-            from: viewport.scroll,
-        )
-        let restoredNormalizedPoint = normalizedImagePoint(
-            restoredFocalPoint,
-            imageSize: restoredImage.size,
-            bounds: viewport.imageView.bounds,
-        )
-        let minimumOffsetX = -viewport.scroll.adjustedContentInset.left
-        let maximumOffsetX = max(
-            minimumOffsetX,
-            viewport.scroll.contentSize.width - viewport.scroll.bounds.width
-                + viewport.scroll.adjustedContentInset.right,
-        )
-
-        #expect(abs(viewport.scroll.zoomScale - 3.5) < 0.01)
-        #expect(viewport.scroll.contentOffset.x >= minimumOffsetX)
-        #expect(viewport.scroll.contentOffset.x <= maximumOffsetX)
-        #expect(abs(viewport.scroll.contentOffset.x - minimumOffsetX) < 0.01)
-        #expect(abs(restoredNormalizedPoint.x - 1.0 / 7.0) < 0.02)
-        #expect(abs(restoredNormalizedPoint.y - startingNormalizedPoint.y) < 0.01)
-        viewport.controller.clear()
     }
 
     @Test(.timeLimit(.minutes(1)), arguments: ViewportInvalidation.allCases)
@@ -574,7 +444,7 @@ struct MediaViewerPagerTests {
     }
 
     @Test(arguments: [true, false])
-    func aLiveAuthorityChangeRestoresSelectedPageBeforeNextUIKitUpdate(
+    func `a live authority change restores selected page before next UI kit update`(
         interruptAfterAdmission: Bool,
     ) throws {
         let controller = MediaViewerPagerController(imageLoader: MediaViewerImageLoader())
@@ -608,7 +478,7 @@ struct MediaViewerPagerTests {
     }
 
     @Test
-    func aPanelOpeningCancelsAnAlreadyFinishingDismissalAtSameViewerToken() throws {
+    func `a panel opening cancels an already finishing dismissal at same viewer token`() throws {
         let controller = MediaViewerPagerController(imageLoader: MediaViewerImageLoader())
         var viewer = makeViewer()
         var currentAuthority = true
@@ -799,7 +669,8 @@ struct MediaViewerPagerTests {
         ))
     }
 
-    private func model(
+    // swiftformat:disable:next testSuiteAccessControl
+    func model(
         _ viewer: MediaViewerState,
         resources: [UUID: MediaResource],
         client: MediaLibraryClient = .testValue,
@@ -832,20 +703,33 @@ struct MediaViewerPagerTests {
         )
     }
 
-    private struct LoadedViewport {
+    struct LoadedViewport {
         let viewer: MediaViewerState
         let controller: MediaViewerPagerController
         let collection: UICollectionView
         let cell: MediaViewerPageCell
         let scroll: UIScrollView
         let imageView: UIImageView
+        let resource: MediaResource
+        let client: MediaLibraryClient
+        let deliveryContinuation: AsyncStream<UInt64>.Continuation
+        let deliveryStream: AsyncStream<UInt64>
     }
 
-    private func makeLoadedViewport(size: CGSize, imageSize: CGSize) async throws -> LoadedViewport {
-        let imageBytes = makeBytes(color: .magenta, size: imageSize)
+    // Shared with the focused viewport tests in the companion file.
+    // swiftformat:disable:next testSuiteAccessControl
+    func makeLoadedViewport(
+        size: CGSize,
+        imageSize: CGSize,
+        fixtureBytes: Data? = nil,
+        onDeliveryReadID: @escaping (UInt64) -> Void = { _ in },
+    ) async throws -> LoadedViewport {
+        let imageBytes = fixtureBytes ?? makeBytes(color: .magenta, size: imageSize)
         var client = MediaLibraryClient.testValue
         client.resourceData = { _ in imageBytes }
         let controller = MediaViewerPagerController(imageLoader: MediaViewerImageLoader())
+        controller.loadViewIfNeeded()
+        controller.view.frame = CGRect(origin: .zero, size: size)
         let deliveries = AsyncStream<UInt64>.makeStream()
         var delivered = deliveries.stream.makeAsyncIterator()
         let viewer = makeViewer()
@@ -854,11 +738,12 @@ struct MediaViewerPagerTests {
             viewer,
             resources: [current: resource],
             client: client,
-            onDeliveryReadID: { deliveries.continuation.yield($0) },
+            onDeliveryReadID: {
+                deliveries.continuation.yield($0)
+                onDeliveryReadID($0)
+            },
         ))
         let collection = try #require(controller.view as? UICollectionView)
-        collection.frame = CGRect(origin: .zero, size: size)
-        collection.layoutIfNeeded()
         controller.viewDidLayoutSubviews()
         collection.layoutIfNeeded()
         controller.viewDidLayoutSubviews()
@@ -886,10 +771,16 @@ struct MediaViewerPagerTests {
             cell: cell,
             scroll: scroll,
             imageView: imageView,
+            resource: resource,
+            client: client,
+            deliveryContinuation: deliveries.continuation,
+            deliveryStream: deliveries.stream,
         )
     }
 
-    private func resize(_ viewport: LoadedViewport, to size: CGSize) {
+    // swiftformat:disable:next testSuiteAccessControl
+    func resize(_ viewport: LoadedViewport, to size: CGSize) {
+        viewport.controller.prepareForViewportTransition(to: size)
         viewport.collection.frame = CGRect(origin: .zero, size: size)
         viewport.controller.viewDidLayoutSubviews()
         viewport.collection.layoutIfNeeded()
@@ -907,7 +798,8 @@ struct MediaViewerPagerTests {
         }
     }
 
-    private func normalizedImagePoint(
+    // swiftformat:disable:next testSuiteAccessControl
+    func normalizedImagePoint(
         _ point: CGPoint,
         imageSize: CGSize,
         bounds: CGRect,
