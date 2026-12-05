@@ -12,6 +12,14 @@ behavior on iPhone and the hosted privacy sentinel on iPad.
 baseline. `make test-native-snapshots` qualifies the focused root and hosted
 snapshots at the destination's native scale, defaulting to the 3x iPhone.
 
+The functional gate also runs the still-image viewer's focused interaction
+tests in the `BrowserTabOverviewUITests` scheme. These tests drive UIKit
+gestures through the authenticated shell and check that queued grid alerts
+wait until the viewer closes. The iPad hosted privacy selection checks that
+native scene concealment retires the viewer's presentation token. The
+canonical snapshot gate includes the viewer references in
+`MediaLibrarySnapshotTests`.
+
 ## Privacy test layers
 
 Privacy coverage uses three layers so UIKit protection does not depend on

@@ -13,6 +13,20 @@ import QuartzCore
 import SwiftUI
 import UIKit
 
+/// During dismissal, the backdrop can retain eligible pixels without starting new grid work.
+enum MediaGridImageVisibility {
+    case active
+    case backdrop
+    case concealed
+}
+
+struct MediaGridViewerAccess {
+    let open: (MediaGridScrollAnchor) -> Void
+    let returnAnchor: MediaGridScrollAnchor?
+    let didRestore: () -> Void
+    let images: MediaGridImageVisibility
+}
+
 struct MediaGridCollectionView: UIViewRepresentable {
     let sections: [MediaGridSection]
     let density: MediaGridDensity
@@ -23,6 +37,7 @@ struct MediaGridCollectionView: UIViewRepresentable {
     let isAssetEligible: @MainActor (UUID, MediaResource) -> Bool
     let onAssetTapped: (MediaAsset) -> Void
     let onDensityChanged: (MediaGridDensity) -> Void
+    var viewerAccess: MediaGridViewerAccess?
 
     func makeCoordinator() -> Coordinator {
         Coordinator(imagePipeline: imagePipeline)
@@ -56,6 +71,7 @@ struct MediaGridCollectionView: UIViewRepresentable {
             onAssetTapped: onAssetTapped,
             onDensityChanged: onDensityChanged,
             in: collectionView,
+            viewerAccess: viewerAccess,
         )
         return collectionView
     }
@@ -71,6 +87,7 @@ struct MediaGridCollectionView: UIViewRepresentable {
             onAssetTapped: onAssetTapped,
             onDensityChanged: onDensityChanged,
             in: collectionView,
+            viewerAccess: viewerAccess,
         )
     }
 
@@ -81,12 +98,6 @@ struct MediaGridCollectionView: UIViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, UICollectionViewDelegate, UICollectionViewDataSourcePrefetching,
         UICollectionViewDelegateFlowLayout {
-        private struct ScrollAnchor {
-            let assetID: UUID
-            let screenY: CGFloat
-            let previousOrder: [UUID]
-        }
-
         private let imagePipeline: MediaGridImagePipeline
         private var dataSource: UICollectionViewDiffableDataSource<Int, UUID>?
         private var sections: [MediaGridSection] = []
@@ -100,6 +111,12 @@ struct MediaGridCollectionView: UIViewRepresentable {
         private var onDensityChanged: ((MediaGridDensity) -> Void)?
         private var prefetchTasks: [UUID: Task<Void, Never>] = [:]
         private var pinchGesture: UIPinchGestureRecognizer?
+        private var viewerAccess: MediaGridViewerAccess?
+        private var images: MediaGridImageVisibility {
+            viewerAccess?.images ?? .active
+        }
+
+        private var snapshotVersion: UInt64 = 0
 
         /// Counts each prefetch until its image request exits, including after cancellation.
         var outstandingPrefetchCount: Int {
@@ -133,6 +150,7 @@ struct MediaGridCollectionView: UIViewRepresentable {
                     isFocused: assetID == focusedAssetID,
                     isSelected: selectedAssetIDs.contains(assetID),
                     selectionEnabled: selectionEnabled,
+                    images: images,
                     isAssetEligible: { [weak self] requestedAssetID, resource in
                         self?.isCurrentlyEligible(assetID: requestedAssetID, resource: resource) == true
                     },
@@ -175,6 +193,7 @@ struct MediaGridCollectionView: UIViewRepresentable {
             onAssetTapped: @escaping (MediaAsset) -> Void,
             onDensityChanged: @escaping (MediaGridDensity) -> Void,
             in collectionView: UICollectionView,
+            viewerAccess: MediaGridViewerAccess? = nil,
         ) {
             let anchor = captureAnchor(in: collectionView)
             let sectionsChanged = self.sections != sections
@@ -188,17 +207,37 @@ struct MediaGridCollectionView: UIViewRepresentable {
             self.isAssetEligible = isAssetEligible
             self.onAssetTapped = onAssetTapped
             self.onDensityChanged = onDensityChanged
+            self.viewerAccess = viewerAccess
+            let returnAnchor = viewerAccess?.returnAnchor
+            if images != .active {
+                for task in prefetchTasks.values {
+                    task.cancel()
+                }
+            }
             cancelIneligiblePrefetches()
             refreshVisibleCells(in: collectionView)
 
-            guard sectionsChanged || densityChanged else {
+            guard sectionsChanged || densityChanged || returnAnchor != nil else {
                 return
+            }
+
+            snapshotVersion &+= 1
+            let version = snapshotVersion
+            let restorePosition = { [weak self, weak collectionView] in
+                guard let self, let collectionView, snapshotVersion == version else {
+                    return
+                }
+
+                collectionView.layoutIfNeeded()
+                restore(returnAnchor ?? anchor, in: collectionView, fallBackToFirst: returnAnchor != nil)
+                if returnAnchor != nil, let viewerAccess {
+                    Task { @MainActor in viewerAccess.didRestore() }
+                }
             }
 
             (collectionView.collectionViewLayout as? UICollectionViewFlowLayout)?.invalidateLayout()
             guard sectionsChanged else {
-                collectionView.layoutIfNeeded()
-                restore(anchor, in: collectionView)
+                restorePosition()
                 return
             }
             guard let dataSource else {
@@ -211,14 +250,7 @@ struct MediaGridCollectionView: UIViewRepresentable {
                 snapshot.appendItems(section.assets.map(\.id), toSection: sectionIndex)
             }
             snapshot.reconfigureItems(snapshot.itemIdentifiers)
-            dataSource.apply(snapshot, animatingDifferences: false) { [weak self, weak collectionView] in
-                guard let self, let collectionView else {
-                    return
-                }
-
-                collectionView.layoutIfNeeded()
-                restore(anchor, in: collectionView)
-            }
+            dataSource.apply(snapshot, animatingDifferences: false, completion: restorePosition)
         }
 
         func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
@@ -226,6 +258,19 @@ struct MediaGridCollectionView: UIViewRepresentable {
                   let assetID = dataSource.itemIdentifier(for: indexPath),
                   let asset = assetsByID[assetID]
             else {
+                return
+            }
+
+            if !selectionEnabled, let viewerAccess, images == .active,
+               let frame = collectionView.layoutAttributesForItem(at: indexPath)?.frame {
+                viewerAccess.open(.init(
+                    assetID: assetID,
+                    screenY: frame.minY - collectionView.contentOffset.y,
+                    orderedIDs: dataSource.snapshot().itemIdentifiers,
+                ))
+                return
+            }
+            guard images == .active else {
                 return
             }
 
@@ -255,6 +300,9 @@ struct MediaGridCollectionView: UIViewRepresentable {
         }
 
         func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
+            guard images == .active else {
+                return
+            }
             guard let dataSource else {
                 return
             }
@@ -368,6 +416,7 @@ struct MediaGridCollectionView: UIViewRepresentable {
                     isFocused: assetID == focusedAssetID,
                     isSelected: selectedAssetIDs.contains(assetID),
                     selectionEnabled: selectionEnabled,
+                    images: images,
                     isAssetEligible: { [weak self] requestedAssetID, resource in
                         self?.isCurrentlyEligible(assetID: requestedAssetID, resource: resource) == true
                     },
@@ -400,7 +449,7 @@ struct MediaGridCollectionView: UIViewRepresentable {
             return isAssetEligible?(assetID, resource) == true
         }
 
-        private func captureAnchor(in collectionView: UICollectionView) -> ScrollAnchor? {
+        private func captureAnchor(in collectionView: UICollectionView) -> MediaGridScrollAnchor? {
             let topCell = collectionView.visibleCells
                 .compactMap { candidate -> (UUID, CGFloat)? in
                     guard let cell = candidate as? MediaGridCell,
@@ -416,23 +465,28 @@ struct MediaGridCollectionView: UIViewRepresentable {
                 return nil
             }
 
-            return ScrollAnchor(
+            return MediaGridScrollAnchor(
                 assetID: topCell.0,
                 screenY: topCell.1,
-                previousOrder: sections.flatMap { $0.assets.map(\.id) },
+                orderedIDs: dataSource?.snapshot().itemIdentifiers ?? [],
             )
         }
 
-        private func restore(_ anchor: ScrollAnchor?, in collectionView: UICollectionView) {
+        private func restore(
+            _ anchor: MediaGridScrollAnchor?,
+            in collectionView: UICollectionView,
+            fallBackToFirst: Bool = false,
+        ) {
             guard let anchor else {
                 return
             }
 
             let available = Set(assetsByID.keys)
-            let assetID = available.contains(anchor.assetID)
+            let survivor = available.contains(anchor.assetID)
                 ? anchor.assetID
-                : nearestSurvivor(to: anchor.assetID, in: anchor.previousOrder, available: available)
-            guard let assetID,
+                : nearestSurvivor(to: anchor.assetID, in: anchor.orderedIDs, available: available)
+            let fallback = fallBackToFirst ? dataSource?.snapshot().itemIdentifiers.first : nil
+            guard let assetID = survivor ?? fallback,
                   let dataSource,
                   let indexPath = dataSource.indexPath(for: assetID),
                   let attributes = collectionView.collectionViewLayout.layoutAttributesForItem(at: indexPath)
@@ -536,23 +590,30 @@ final class MediaGridCell: UICollectionViewCell {
         isFocused: Bool,
         isSelected: Bool,
         selectionEnabled: Bool,
+        images: MediaGridImageVisibility = .active,
         isAssetEligible: @escaping (UUID, MediaResource) -> Bool,
     ) {
         assetID = asset.id
         self.isAssetEligible = isAssetEligible
         updateFocus(isFocused: isFocused, isSelected: isSelected, selectionEnabled: selectionEnabled)
         accessibilityLabel = asset.resources.first?.sourceFilename ?? "Photo"
-        accessibilityHint = "Double-tap to focus this item and show its actions."
+        accessibilityHint = selectionEnabled ? "Double-tap to select or deselect." : "Double-tap to open or focus."
         guard let resource = asset.resources.first else {
             clearImage()
             return
         }
-        guard isAssetEligible(asset.id, resource) else {
+        guard images != .concealed, isAssetEligible(asset.id, resource) else {
             clearImage()
             return
         }
 
         let key = MediaGridRenditionKey(resource: resource, maximumPixelSize: maximumPixelSize)
+        if images == .backdrop {
+            if imageTask != nil || renditionKey != key {
+                clearImage()
+            }
+            return
+        }
         guard renditionKey != key else {
             return
         }
@@ -579,6 +640,7 @@ final class MediaGridCell: UICollectionViewCell {
             }
 
             imageView.image = image?.value ?? UIImage(systemName: "photo")
+            imageTask = nil
         }
     }
 

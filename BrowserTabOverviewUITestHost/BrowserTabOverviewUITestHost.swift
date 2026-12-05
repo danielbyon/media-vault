@@ -10,6 +10,7 @@ import CalculatorFeature
 import Combine
 import ComposableArchitecture
 import CoreFoundation
+import CoreGraphics
 import Dependencies
 import Entitlement
 import Foundation
@@ -116,6 +117,9 @@ private struct LibraryOrganizationUITestHostView: View {
     @State
     private var commandLog: LibraryOrganizationCommandLog
     private let sessionForPreferenceLoad: CollectionSession
+    private let viewerClient: MediaLibraryClient
+    private let shellStore: StoreOf<VaultShellFeature>?
+    private let queueAlertDuringViewer: Bool
     private let preferenceLoadFailureEnabled: Bool
     private let preferenceSaveFailureEnabled: Bool
     private let libraryStore: StoreOf<MediaLibraryFeature>
@@ -124,7 +128,9 @@ private struct LibraryOrganizationUITestHostView: View {
     init() {
         let launchArguments = ProcessInfo.processInfo.arguments
         let failPreferenceLoad = launchArguments.contains("--grid-preference-load-failure")
-        let failPreferenceSave = launchArguments.contains("--grid-preference-save-failure")
+        let showViewer = launchArguments.contains("--media-viewer")
+        queueAlertDuringViewer = launchArguments.contains("--viewer-queued-alert")
+        let failPreferenceSave = launchArguments.contains("--grid-preference-save-failure") || queueAlertDuringViewer
         let showQueuedPreferenceAlerts = launchArguments.contains("--grid-preference-queued-alerts")
         preferenceLoadFailureEnabled = failPreferenceLoad
         preferenceSaveFailureEnabled = failPreferenceSave
@@ -179,6 +185,8 @@ private struct LibraryOrganizationUITestHostView: View {
             )
         }
         mediaLibrary.loadAssets = { mediaAssets }
+        let image = Self.fixtureImage
+        mediaLibrary.resourceData = { _ in image }
         mediaLibrary.collections = MediaCollectionsClient(
             beginSession: { session },
             endSession: {},
@@ -200,6 +208,17 @@ private struct LibraryOrganizationUITestHostView: View {
                 MediaLibraryFeature()
             }
         }
+        viewerClient = mediaLibrary
+        shellStore = showViewer
+            ? withDependencies {
+                $0.mediaLibrary = mediaLibrary
+            } operation
+            : {
+                Store(initialState: VaultShellFeature.State(
+                    library: .init(assets: mediaAssets),
+                    collections: collectionState,
+                )) { VaultShellFeature() }
+            }: nil
         collectionsStore = withDependencies {
             $0.mediaLibrary = mediaLibrary
         } operation: {
@@ -210,6 +229,37 @@ private struct LibraryOrganizationUITestHostView: View {
     }
 
     var body: some View {
+        Group {
+            if let shellStore {
+                VaultShellView(
+                    store: shellStore,
+                    sessionSettings: .init(),
+                    viewerClient: viewerClient,
+                    onLock: {},
+                    onEmergencyLockGesture: { _, _ in },
+                    onSessionSettingsChanged: { _ in },
+                )
+                .task(id: shellStore.viewer?.id) {
+                    guard queueAlertDuringViewer, shellStore.viewer != nil else {
+                        return
+                    }
+
+                    await queueViewerAlert(in: shellStore)
+                }
+            } else {
+                standaloneLibrary
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            Text(verbatim: commandLog.summary.isEmpty ? "ready" : commandLog.summary)
+                .font(.system(size: 1))
+                .accessibilityIdentifier("organization-command-log")
+                .frame(width: 1, height: 1)
+                .allowsHitTesting(false)
+        }
+    }
+
+    private var standaloneLibrary: some View {
         TabView {
             NavigationStack {
                 MediaLibraryView(store: libraryStore, collections: collectionsStore, onLock: {})
@@ -222,13 +272,6 @@ private struct LibraryOrganizationUITestHostView: View {
                     .navigationTitle("Collections")
             }
             .tabItem { Label("Collections", systemImage: "rectangle.stack") }
-        }
-        .overlay(alignment: .topLeading) {
-            Text(verbatim: commandLog.summary.isEmpty ? "ready" : commandLog.summary)
-                .font(.system(size: 1))
-                .accessibilityIdentifier("organization-command-log")
-                .frame(width: 1, height: 1)
-                .allowsHitTesting(false)
         }
         .task {
             guard preferenceLoadFailureEnabled || preferenceSaveFailureEnabled else {
@@ -247,6 +290,30 @@ private struct LibraryOrganizationUITestHostView: View {
             .finish()
         }
     }
+
+    private func queueViewerAlert(in store: StoreOf<VaultShellFeature>) async {
+        await store.send(.collections(.gridPreferencesLoaded(
+            sessionForPreferenceLoad,
+            loadID: 0,
+            epoch: 1,
+            result: .success([:]),
+        )))
+        .finish()
+        await store.send(.collections(.gridPreferenceChanged(
+            sessionForPreferenceLoad,
+            destination: .library,
+            preferences: MediaGridPreferences.defaults(for: .library).updatingDensity(to: .compact),
+        )))
+        .finish()
+    }
+
+    private static let fixtureImage: Data = UIGraphicsImageRenderer(size: CGSize(width: 1_000, height: 700))
+        .pngData { renderer in
+            UIColor.systemTeal.setFill()
+            renderer.fill(CGRect(x: 0, y: 0, width: 1_000, height: 700))
+            UIColor.systemOrange.setFill()
+            renderer.fill(CGRect(x: 270, y: 120, width: 460, height: 460))
+        }
 
     private static var fixtureDate: Date {
         Date(timeIntervalSince1970: 1_725_000_000)
@@ -269,7 +336,7 @@ private struct LibraryOrganizationUITestHostView: View {
             relativePath: resourceID.uuidString.lowercased(),
             sourceFilename: filename,
             sourceUTI: "public.png",
-            byteCount: 1,
+            byteCount: Int64(fixtureImage.count),
             sha256: String(repeating: "0", count: 64),
         )
         return MediaAsset(id: assetID, kind: .stillImage, importedAt: fixtureDate, resources: [resource])

@@ -191,6 +191,10 @@ public struct FileMediaResourceRepository: Sendable {
 
     /// Loads canonical bytes after validating that the database path remains relative and opaque.
     public func data(for resource: MediaResource) throws -> Data {
+        try verifiedData(for: resource, maximumBytes: nil)
+    }
+
+    func verifiedData(for resource: MediaResource, maximumBytes: Int?) throws -> Data {
         guard resource.relativePath == resource.id.uuidString.lowercased(),
               !resource.relativePath.contains("/"),
               !resource.relativePath.contains("\\"),
@@ -201,7 +205,19 @@ public struct FileMediaResourceRepository: Sendable {
         }
 
         do {
-            let data = try Data(contentsOf: url(for: resource), options: [.mappedIfSafe])
+            let url = url(for: resource)
+            let data: Data
+            if let maximumBytes {
+                guard resource.byteCount <= maximumBytes, resource.byteCount < Int.max else {
+                    throw MediaLibraryStoreError.unavailable
+                }
+
+                let handle = try FileHandle(forReadingFrom: url)
+                defer { try? handle.close() }
+                data = try handle.read(upToCount: Int(resource.byteCount) + 1) ?? Data()
+            } else {
+                data = try Data(contentsOf: url, options: [.mappedIfSafe])
+            }
             guard Int64(data.count) == resource.byteCount,
                   SHA256.hash(data: data).hexString == resource.sha256
             else {
@@ -719,7 +735,13 @@ public actor MediaLibraryImporter {
         } catch {
             // Journal read failures do not invalidate already committed assets.
             try authorize()
-            return try await (MediaLibrarySnapshot(assets: store.loadAssets()), false, false)
+            let assets = try await store.loadAssets()
+            return (MediaLibrarySnapshot(
+                assets: assets,
+                pendingDuplicateDecisions: [],
+                recoveredIngestionIDs: [],
+                committedAssetIDs: Set(assets.map(\.id)),
+            ), false, false)
         }
 
         guard !snapshot.hasUnidentifiedAssetRows else {
@@ -738,13 +760,16 @@ public actor MediaLibraryImporter {
                 pendingDuplicateDecisions: pendingDuplicateDecisions(in: snapshot.entries),
                 recoveredIngestionIDs: [],
                 recoveryWithheldResourceIDs: withheldResourceIDs,
+                committedAssetIDs: Set(existingAssets.map(\.id)),
             ), true, false)
         }
 
         try authorize()
         let blockedIDs = await reconcile(snapshot: snapshot, using: existingAssets)
         try authorize()
-        let assets = try await store.loadAssets().filter { !blockedIDs.contains($0.id) }
+        let committedAssets = try await store.loadAssets()
+        let committedAssetIDs = Set(committedAssets.map(\.id))
+        let assets = committedAssets.filter { !blockedIDs.contains($0.id) }
         let eligibleAssetIDs = Set(assets.map(\.id))
         let eligibleResourceIDs = Set(assets.flatMap(\.resources).map(\.id))
         let withheldResourceIDs = Set(
@@ -766,6 +791,7 @@ public actor MediaLibraryImporter {
                     pendingDuplicateDecisions: [],
                     recoveredIngestionIDs: recoveredIngestionIDs,
                     recoveryWithheldResourceIDs: withheldResourceIDs,
+                    committedAssetIDs: committedAssetIDs,
                 ),
                 false,
                 true,
@@ -776,6 +802,7 @@ public actor MediaLibraryImporter {
             pendingDuplicateDecisions: pendingDuplicateDecisions(in: latestSnapshot.entries),
             recoveredIngestionIDs: recoveredIngestionIDs,
             recoveryWithheldResourceIDs: withheldResourceIDs,
+            committedAssetIDs: committedAssetIDs,
         ), true, true)
     }
 

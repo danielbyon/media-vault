@@ -38,6 +38,7 @@ public struct ScenePrivacyCover: UIViewRepresentable {
     public let isCovered: Bool
     private let onCoverageUpdate: (@MainActor (Bool) -> Void)?
     private let initialSceneIsActiveOverride: Bool?
+    private var onSceneConcealment: (@MainActor () -> Void)?
 
     /// Creates a scene cover that follows the application's validated privacy state.
     ///
@@ -46,6 +47,12 @@ public struct ScenePrivacyCover: UIViewRepresentable {
         self.isCovered = isCovered
         onCoverageUpdate = nil
         initialSceneIsActiveOverride = nil
+    }
+
+    /// Notifies the caller after native deactivation covers the scene.
+    public init(isCovered: Bool, onSceneConcealment: @escaping @MainActor () -> Void) {
+        self.init(isCovered: isCovered)
+        self.onSceneConcealment = onSceneConcealment
     }
 
     init(
@@ -66,10 +73,12 @@ public struct ScenePrivacyCover: UIViewRepresentable {
     /// - Parameter context: The representable context supplied by SwiftUI.
     /// - Returns: A view that manages this scene's transparent interaction and accessibility barrier.
     public func makeUIView(context _: Context) -> UIView {
-        ScenePrivacyCoverAnchorView(
+        let anchor = ScenePrivacyCoverAnchorView(
             isCovered: isCovered,
             initialSceneIsActiveOverride: initialSceneIsActiveOverride,
         )
+        anchor.onSceneConcealment = onSceneConcealment
+        return anchor
     }
 
     /// Applies validated coverage updates to the scene window host.
@@ -82,6 +91,7 @@ public struct ScenePrivacyCover: UIViewRepresentable {
             return
         }
 
+        anchorView.onSceneConcealment = onSceneConcealment
         anchorView.update(isCovered: isCovered)
         onCoverageUpdate?(isCovered)
     }
@@ -99,6 +109,10 @@ public struct ScenePrivacyCover: UIViewRepresentable {
 @MainActor
 private final class ScenePrivacyCoverAnchorView: UIView {
     private let host: ScenePrivacyCoverWindowHost
+    var onSceneConcealment: (@MainActor () -> Void)? {
+        get { host.onSceneConcealment }
+        set { host.onSceneConcealment = newValue }
+    }
 
     init(isCovered: Bool, initialSceneIsActiveOverride: Bool?) {
         host = ScenePrivacyCoverWindowHost(
@@ -134,6 +148,7 @@ private final class ScenePrivacyCoverAnchorView: UIView {
 
 @MainActor
 private final class ScenePrivacyCoverWindowHost: NSObject {
+    var onSceneConcealment: (@MainActor () -> Void)?
     private weak var scene: UIWindowScene?
     private weak var primaryWindow: UIWindow?
     private var primaryDecoyView: ScenePrivacyCoverCalculatorView?
@@ -289,6 +304,7 @@ private final class ScenePrivacyCoverWindowHost: NSObject {
 
         policy?.sceneWillDeactivate()
         updateCoverVisibility()
+        onSceneConcealment?()
     }
 
     @objc
@@ -299,6 +315,7 @@ private final class ScenePrivacyCoverWindowHost: NSObject {
 
         policy?.sceneWillDeactivate()
         updateCoverVisibility()
+        onSceneConcealment?()
     }
 
     @objc

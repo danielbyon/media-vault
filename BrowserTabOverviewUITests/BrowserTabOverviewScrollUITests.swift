@@ -210,6 +210,121 @@ final class BrowserTabOverviewScrollUITests: XCTestCase {
         assertCommandRecorded("remove:Road Trip:album-action-item.png", in: commandLog)
     }
 
+    func testMediaViewerNativeGesturesAndChrome() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--library-organization", "--media-viewer"]
+        app.launch()
+
+        let first = app.cells["library-action-item.png"]
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        first.tap()
+        let back = app.buttons["media-viewer.back"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["media-viewer.share"].isEnabled)
+        XCTAssertFalse(app.buttons["media-viewer.delete"].isEnabled)
+        let commandLog = app.staticTexts.matching(identifier: "organization-command-log").firstMatch
+        app.buttons["media-library.favorite-action"].tap()
+        assertCommandRecorded("favorite:library-action-item.png:true", in: commandLog)
+        app.buttons["media-viewer.more"].tap()
+        app.buttons["Add to Album"].tap()
+        let roadTripChoice = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Road Trip")).firstMatch
+        XCTAssertTrue(roadTripChoice.waitForExistence(timeout: 5))
+        roadTripChoice.tap()
+        assertCommandRecorded("add:Road Trip:library-action-item.png", in: commandLog)
+
+        let image = app.images["media-viewer.image"]
+        XCTAssertTrue(image.waitForExistence(timeout: 10), app.debugDescription)
+        let firstPosition = image.value as? String
+        image.swipeLeft()
+        let pageChanged = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value != %@", firstPosition ?? ""),
+            object: image,
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [pageChanged], timeout: 5), .completed)
+        let secondPosition = image.value as? String
+        let previousCommands = commandLog.label
+        app.buttons["media-library.favorite-action"].tap()
+        assertCommandRecorded("favorite:favorite-action-item.png:false", in: commandLog)
+        XCTAssertEqual(commandLog.label, previousCommands + "|favorite:favorite-action-item.png:false")
+        image.pinch(withScale: 1.8, velocity: 1)
+        image.swipeLeft()
+        XCTAssertEqual(image.value as? String, secondPosition)
+        image.pinch(withScale: 0.3, velocity: -1)
+        image.doubleTap()
+        image.swipeDown()
+        XCTAssertTrue(back.exists)
+        XCTAssertEqual(image.value as? String, secondPosition)
+        image.doubleTap()
+
+        let startingFrame = back.frame
+        let shortStart = image.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.48))
+        let shortEnd = image.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.54))
+        shortStart.press(forDuration: 0.08, thenDragTo: shortEnd)
+        let dismissalReset = XCTNSPredicateExpectation(
+            predicate: NSPredicate { candidate, _ in (candidate as? XCUIElement)?.frame == startingFrame },
+            object: back,
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [dismissalReset], timeout: 5), .completed)
+
+        app.buttons["media-viewer.more"].tap()
+        app.buttons["Info"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["media-viewer.info.date-added"]
+            .firstMatch
+            .waitForExistence(timeout: 4))
+        app.buttons["media-viewer.panel.done"].tap()
+        image.swipeDown()
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertFalse(back.exists)
+
+        app.tabBars.buttons["Collections"].tap()
+        let favorites = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Favorites")).firstMatch
+        XCTAssertTrue(favorites.waitForExistence(timeout: 5))
+        favorites.tap()
+        let favoriteItem = app.cells["favorite-action-item.png"]
+        XCTAssertTrue(favoriteItem.waitForExistence(timeout: 5), app.debugDescription)
+        favoriteItem.tap()
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["media-library.favorite-action"].label, "Remove from Favorites")
+        app.buttons["media-library.favorite-action"].tap()
+        let favoriteCommand = "favorite:favorite-action-item.png:false"
+        let expectedLog = previousCommands + "|" + favoriteCommand + "|" + favoriteCommand
+        let removedFavorite = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label == %@", expectedLog),
+            object: commandLog,
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [removedFavorite], timeout: 5), .completed)
+        back.tap()
+        app.navigationBars["Favorites"].buttons["Collections"].tap()
+
+        let album = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Road Trip")).firstMatch
+        XCTAssertTrue(album.waitForExistence(timeout: 5))
+        album.tap()
+        let albumItem = app.cells["album-action-item.png"]
+        XCTAssertTrue(albumItem.waitForExistence(timeout: 5), app.debugDescription)
+        albumItem.tap()
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        app.buttons["media-viewer.more"].tap()
+        app.buttons["Remove from Album"].tap()
+        assertCommandRecorded("remove:Road Trip:album-action-item.png", in: commandLog)
+    }
+
+    func testGridPreferenceAlertWaitsForViewerDismissal() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--library-organization", "--media-viewer", "--viewer-queued-alert"]
+        app.launch()
+
+        let item = app.cells["library-action-item.png"]
+        XCTAssertTrue(item.waitForExistence(timeout: 10))
+        item.tap()
+        let back = app.buttons["media-viewer.back"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        let alert = app.alerts["Couldn't Save View Preferences"]
+        XCTAssertFalse(alert.exists)
+        back.tap()
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["OK"].tap()
+    }
+
     private func menuOption(_ title: String, in app: XCUIApplication) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
     }

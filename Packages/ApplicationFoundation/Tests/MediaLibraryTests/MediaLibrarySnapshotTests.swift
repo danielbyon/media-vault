@@ -15,6 +15,7 @@ import FoundationTestSupport
 import GRDB
 import ObjectiveC
 import PersistenceSupport
+import QuartzCore
 import SnapshotTesting
 import SnapshotTestingCustomDump
 import SwiftUI
@@ -41,6 +42,161 @@ extension MediaLibrarySnapshot: CustomDumpReflectable {
 @MainActor
 @Suite("Media library snapshots")
 struct MediaLibrarySnapshotTests {
+    @Test("Viewer chrome and unavailable states adapt to phone and iPad")
+    func stillImageViewer() throws {
+        let scale = try NativeSnapshotScale.current(capture: #function, target: "ApplicationFoundation")
+        let asset = SnapshotFixtures.asset
+        let session = CollectionSession(id: asset.id)
+        var contents = AlbumContents()
+        contents.favoriteIDs = [asset.id]
+        let projection = CollectionProjection(
+            library: MediaLibrarySnapshot(assets: [asset]),
+            contents: contents,
+            revision: 1,
+        )
+        let store = Store(initialState: MediaCollectionsFeature.State(session: session, projection: projection)) {
+            MediaCollectionsFeature()
+        }
+        var viewer = MediaViewerState(id: asset.id, entry: .init(
+            destination: .library,
+            session: session,
+            anchor: .init(assetID: asset.id, screenY: 0, orderedIDs: [asset.id]),
+        ))
+        for (name, layout) in [
+            ("phone", DeterministicTestSupport.compactPhone),
+            ("tablet", DeterministicTestSupport.regularWidthIPad),
+            ("unavailable", DeterministicTestSupport.compactPhone),
+        ] {
+            let config = scale.configuration(layout)
+            viewer.setPanel(name == "tablet" ? .actions : nil)
+            let unavailable = Store(initialState: MediaCollectionsFeature.State(
+                session: session,
+                projection: .init(library: .init(assets: []), contents: .init(), revision: 1),
+            )) { MediaCollectionsFeature() }
+            let view = MediaViewerView(
+                viewer: viewer,
+                client: .testValue,
+                collections: name == "unavailable" ? unavailable : store,
+                isCurrent: { _ in false },
+                isCurrentPanel: { _, _ in false },
+                onAction: { _, _ in },
+                onLock: {},
+            )
+            assertSnapshot(
+                of: view,
+                as: .image(layout: .device(config: config), traits: config.traits),
+                named: scale.referenceName(name),
+            )
+        }
+    }
+
+    @Test("Native photo zoom fills a viewport with the selected detail")
+    func stillImageViewerZoom() throws {
+        let scale = try NativeSnapshotScale.current(capture: #function, target: "ApplicationFoundation")
+        let size = CGSize(width: 320, height: 360)
+        let cell = MediaViewerPageCell(frame: CGRect(origin: .zero, size: size))
+        cell.configure(id: SnapshotFixtures.assetID, position: "1 of 1", loading: false)
+        cell.layoutIfNeeded()
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let fixture = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor.systemTeal.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            UIColor.systemOrange.setFill()
+            context.fill(CGRect(x: 64, y: 80, width: 192, height: 200))
+        }
+        let asset = SnapshotFixtures.asset
+        try cell.show(image: #require(fixture.cgImage), for: .init(
+            token: .init(viewerID: asset.id, session: .init(id: asset.id), presentationGeneration: 0),
+            assetID: asset.id,
+            resource: #require(asset.resources.first),
+            resourceGeneration: 0,
+            maximumPixelSize: 360,
+            rasterBytes: MediaViewerImageRequest.currentRasterBytes,
+        ))
+        let traits = scale.configuration(DeterministicTestSupport.compactPhone).traits
+        assertSnapshot(of: cell as UIView, as: .image(size: size, traits: traits), named: scale.referenceName("fit"))
+        UIView.performWithoutAnimation { cell.toggleCenteredZoom() }
+        #expect(cell.zoomScale == 2)
+        assertSnapshot(of: cell as UIView, as: .image(size: size, traits: traits), named: scale.referenceName("zoomed"))
+    }
+
+    @Test("Decoded photos are visible in the phone and iPad viewer layouts")
+    func populatedStillImageViewer() async throws {
+        let scale = try NativeSnapshotScale.current(capture: #function, target: "ApplicationFoundation")
+        let asset = SnapshotFixtures.asset
+        let session = CollectionSession(id: SnapshotFixtures.assetID)
+        let projection = CollectionProjection(library: .init(assets: [asset]), contents: .init(), revision: 1)
+        let store = Store(initialState: MediaCollectionsFeature.State(session: session, projection: projection)) {
+            MediaCollectionsFeature()
+        }
+        let photoSize = CGSize(width: 480, height: 320)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let bytes = UIGraphicsImageRenderer(size: photoSize, format: format).pngData { canvas in
+            UIColor(red: 0.08, green: 0.38, blue: 0.50, alpha: 1).setFill()
+            canvas.fill(CGRect(origin: .zero, size: photoSize))
+            UIColor(red: 0.98, green: 0.64, blue: 0.25, alpha: 1).setFill()
+            canvas.fill(CGRect(x: 64, y: 52, width: 180, height: 184))
+            UIColor(red: 0.39, green: 0.69, blue: 0.63, alpha: 1).setFill()
+            canvas.fill(CGRect(x: 246, y: 194, width: 234, height: 126))
+        }
+        var client = MediaLibraryClient.testValue
+        client.resourceData = { _ in bytes }
+        client.collections.currentSession = { session }
+        let viewer = MediaViewerState(id: asset.id, entry: .init(
+            destination: .library,
+            session: session,
+            anchor: .init(assetID: asset.id, screenY: 0, orderedIDs: [asset.id]),
+        ))
+        for (name, layout) in [
+            ("phone", DeterministicTestSupport.compactPhone),
+            ("tablet", DeterministicTestSupport.regularWidthIPad),
+        ] {
+            let config = scale.configuration(layout)
+            let size = try #require(config.size)
+            let viewerView = MediaViewerView(
+                viewer: viewer,
+                client: client,
+                collections: store,
+                isCurrent: { $0 == viewer.token },
+                isCurrentPanel: { _, _ in true },
+                onAction: { _, _ in },
+                onLock: {},
+            )
+            let host = UIHostingController(rootView: viewerView)
+            host.traitOverrides.horizontalSizeClass = config.traits.horizontalSizeClass
+            host.traitOverrides.verticalSizeClass = config.traits.verticalSizeClass
+            host.traitOverrides.userInterfaceStyle = .dark
+            let window = UIWindow(frame: CGRect(origin: .zero, size: size))
+            window.rootViewController = host
+            window.isHidden = false
+            defer { window.isHidden = true }
+            let view = try #require(host.view)
+            for _ in 0 ..< 100 {
+                window.layoutIfNeeded()
+                if loadedViewerCell(in: view) != nil {
+                    break
+                }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            _ = try #require(loadedViewerCell(in: view)?.displayedRequest?.assetID == asset.id)
+            let snapshotFormat = UIGraphicsImageRendererFormat()
+            snapshotFormat.scale = scale.value
+            let image = UIGraphicsImageRenderer(size: size, format: snapshotFormat).image { canvas in
+                view.layer.render(in: canvas.cgContext)
+            }
+            assertSnapshot(of: image, as: .image, named: scale.referenceName(name))
+        }
+    }
+
+    private func loadedViewerCell(in view: UIView) -> MediaViewerPageCell? {
+        if let cell = view as? MediaViewerPageCell, cell.hasImage {
+            return cell
+        }
+        return view.subviews.lazy.compactMap { loadedViewerCell(in: $0) }.first
+    }
+
     @Test("Source-file normalization has a stable structural snapshot")
     func sourceNormalization() async throws {
         let fileManager = FileManager.default

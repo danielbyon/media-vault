@@ -40,12 +40,14 @@ public struct MediaCollectionsView: View {
 @MainActor
 struct GridPreferencesSaveAlertModifier: ViewModifier {
     let store: StoreOf<MediaCollectionsFeature>?
+    @Environment(\.mediaGridViewer)
+    private var viewer
 
     func body(content: Content) -> some View {
         content.alert(item: Binding(
-            get: { store?.presentedGridPreferencesSaveAlert },
+            get: { viewer?.allowsUnderlyingPresentation() == false ? nil : store?.presentedGridPreferencesSaveAlert },
             set: { alert in
-                guard alert == nil else {
+                guard alert == nil, viewer?.allowsUnderlyingPresentation() != false else {
                     return
                 }
 
@@ -98,9 +100,6 @@ private struct CollectionIndex: View {
                 CollectionLoadStatus(store: store, session: session)
             }
         }
-        .navigationDestination(for: CollectionDestination.self) { destination in
-            CollectionDetail(destination: destination, store: store, session: session, onLock: onLock)
-        }
         .albumEditor($editor, store: store, onLock: onLock)
     }
 
@@ -108,7 +107,9 @@ private struct CollectionIndex: View {
         let authority = CollectionEditAuthority(session: session, revision: projection.revision, readID: store.readID)
         return List {
             Section {
-                NavigationLink(value: CollectionDestination.favorites) {
+                NavigationLink {
+                    CollectionDetail(destination: .favorites, store: store, session: session, onLock: onLock)
+                } label: {
                     LabeledContent {
                         Text(projection.contents.favoriteIDs.count.formatted())
                     } label: {
@@ -119,7 +120,9 @@ private struct CollectionIndex: View {
 
             Section("Albums") {
                 ForEach(projection.contents.albums) { album in
-                    NavigationLink(value: CollectionDestination.album(album.id)) {
+                    NavigationLink {
+                        CollectionDetail(destination: .album(album.id), store: store, session: session, onLock: onLock)
+                    } label: {
                         Label(album.name, systemImage: "rectangle.stack")
                     }
                 }
@@ -171,6 +174,8 @@ struct CollectionDetail: View {
     private var focusedAssetID: UUID?
     @State
     private var dateContext = MediaGridDateContext.current
+    @Environment(\.mediaGridViewer)
+    private var viewer
     @Environment(\.calendar)
     private var calendar
     @Environment(\.locale)
@@ -235,6 +240,11 @@ struct CollectionDetail: View {
             focusedAssetID = nil
         }
         .onAppear { refreshDateContext() }
+        .onChange(of: viewer?.isPresented) { _, presented in
+            if presented == false, case .album = destination, store.projection != nil, currentAlbum == nil {
+                dismissUnavailableAlbum()
+            }
+        }
         .onChange(of: calendar) { _, _ in refreshDateContext() }
         .onChange(of: locale) { _, _ in refreshDateContext() }
         .onChange(of: timeZone) { _, _ in refreshDateContext() }
@@ -243,6 +253,15 @@ struct CollectionDetail: View {
             endSelection()
             focusedAssetID = nil
         }
+    }
+
+    private func dismissUnavailableAlbum() {
+        guard viewer?.isPresented != true else {
+            return
+        }
+
+        viewer?.restore(in: gridDestination, session: session)
+        dismiss()
     }
 
     private var gridDestination: MediaGridDestination {
@@ -286,7 +305,7 @@ struct CollectionDetail: View {
                 )
             } else {
                 ContentUnavailableView("Album unavailable", systemImage: "rectangle.stack")
-                    .onAppear { dismiss() }
+                    .onAppear { dismissUnavailableAlbum() }
             }
         }
     }
@@ -330,41 +349,12 @@ struct CollectionDetail: View {
                     systemImage: album == nil ? "heart" : "rectangle.stack",
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onAppear { viewer?.restore(in: gridDestination, session: session) }
+                .onChange(of: viewer?.returnEntry) { _, _ in
+                    viewer?.restore(in: gridDestination, session: session)
+                }
             } else {
-                MediaGridCollectionView(
-                    sections: sections,
-                    density: preferences.density,
-                    focusedAssetID: focusedAssetID,
-                    selectedAssetIDs: selectedIDs,
-                    selectionEnabled: selectionAuthority != nil,
-                    imagePipeline: mediaLibrary.gridImagePipeline,
-                    isAssetEligible: { assetID, resource in
-                        store.withState { state in
-                            state.session != nil
-                                && state.allowsGridRendition(
-                                    assetID: assetID,
-                                    resource: resource,
-                                    in: gridDestination,
-                                )
-                        }
-                    },
-                    onAssetTapped: { asset in
-                        if selectionAuthority != nil {
-                            if selectedIDs.contains(asset.id) {
-                                selectedIDs.remove(asset.id)
-                            } else {
-                                selectedIDs.insert(asset.id)
-                            }
-                        } else {
-                            focusedAssetID = asset.id
-                        }
-                    },
-                    onDensityChanged: { density in
-                        var updated = preferences
-                        updated.density = density
-                        setGridPreferences(updated, destination: preferenceDestination)
-                    },
-                )
+                collectionGrid(sections: sections, preferences: preferences, destination: preferenceDestination)
 
                 if selectionAuthority == nil,
                    let asset = assets.first(where: { $0.id == focusedAssetID }) {
@@ -430,6 +420,48 @@ struct CollectionDetail: View {
             }
         }
         .navigationTitle(title)
+    }
+
+    private func collectionGrid(
+        sections: [MediaGridSection],
+        preferences: MediaGridPreferences,
+        destination preferenceDestination: MediaGridDestination,
+    ) -> MediaGridCollectionView {
+        MediaGridCollectionView(
+            sections: sections,
+            density: preferences.density,
+            focusedAssetID: focusedAssetID,
+            selectedAssetIDs: selectedIDs,
+            selectionEnabled: selectionAuthority != nil,
+            imagePipeline: mediaLibrary.gridImagePipeline,
+            isAssetEligible: { assetID, resource in
+                store.withState { state in
+                    state.session != nil
+                        && state.allowsGridRendition(
+                            assetID: assetID,
+                            resource: resource,
+                            in: gridDestination,
+                        )
+                }
+            },
+            onAssetTapped: { asset in
+                if selectionAuthority != nil {
+                    if selectedIDs.contains(asset.id) {
+                        selectedIDs.remove(asset.id)
+                    } else {
+                        selectedIDs.insert(asset.id)
+                    }
+                } else {
+                    focusedAssetID = asset.id
+                }
+            },
+            onDensityChanged: { density in
+                var updated = preferences
+                updated.density = density
+                setGridPreferences(updated, destination: preferenceDestination)
+            },
+            viewerAccess: viewer?.gridAccess(in: gridDestination, session: session),
+        )
     }
 
     private func assets(in projection: CollectionProjection) -> [MediaAsset] {
@@ -600,12 +632,36 @@ extension View {
         store: StoreOf<MediaCollectionsFeature>?,
         onLock: @escaping () -> Void,
     ) -> some View {
-        sheet(item: editor) { route in
+        modifier(AlbumEditorPresentation(editor: editor, store: store, onLock: onLock))
+    }
+}
+
+private struct AlbumEditorPresentation: ViewModifier {
+    @Binding
+    var editor: AlbumEditorRoute?
+    let store: StoreOf<MediaCollectionsFeature>?
+    let onLock: () -> Void
+    @Environment(\.mediaGridViewer)
+    private var viewer
+
+    func body(content: Content) -> some View {
+        content.sheet(item: presentation) { route in
             if let store, store.session == route.authority.session {
-                AlbumEditorView(route: route, store: store, onLock: onLock) { editor.wrappedValue = nil }
+                AlbumEditorView(route: route, store: store, onLock: onLock) { editor = nil }
             }
         }
-        .onChange(of: store?.session) { _, _ in editor.wrappedValue = nil }
+        .onChange(of: store?.session) { _, _ in editor = nil }
+    }
+
+    private var presentation: Binding<AlbumEditorRoute?> {
+        Binding(
+            get: { viewer?.allowsUnderlyingPresentation() == false ? nil : editor },
+            set: {
+                if viewer?.allowsUnderlyingPresentation() != false {
+                    editor = $0
+                }
+            },
+        )
     }
 }
 
@@ -701,6 +757,7 @@ struct AlbumEditorView: View {
     let store: StoreOf<MediaCollectionsFeature>
     let onLock: () -> Void
     let close: () -> Void
+    let canSubmit: () -> Bool
     @State
     private var draft: AlbumEditorDraft
     @Dependency(\.uuid)
@@ -715,12 +772,14 @@ struct AlbumEditorView: View {
         name: String = "",
         selection: Set<UUID> = [],
         namingInline: Bool = false,
+        canSubmit: @escaping () -> Bool = { true },
         close: @escaping () -> Void,
     ) {
         self.route = route
         self.store = store
         self.onLock = onLock
         self.close = close
+        self.canSubmit = canSubmit
         _draft = State(initialValue: AlbumEditorDraft(
             purpose: route.purpose,
             authority: route.authority,
@@ -868,7 +927,7 @@ struct AlbumEditorView: View {
     }
 
     private func submit(_ command: CollectionCommand, authority: CollectionEditAuthority) {
-        guard authority == draft.authority, draft.phase(in: store.state) == .editing else {
+        guard canSubmit(), authority == draft.authority, draft.phase(in: store.state) == .editing else {
             return
         }
 
