@@ -127,70 +127,68 @@ struct BrowserOpenTabsSessionTests {
         events.record(.reservationCompleted)
         let observerDeadline = DispatchTime.now() + .milliseconds(20)
         try await Task.sleep(for: .milliseconds(50))
-        let delayedObserverResult = events.wait(for: .reservationCompleted, until: observerDeadline)
+        let delayedObserverResult = await events.wait(for: .reservationCompleted, until: observerDeadline)
 
         #expect(delayedObserverResult == .completed)
     }
 
     @Test("Timed-out event waits release their registrations")
-    func timedOutEventWaitsReleaseRegistrations() {
+    func timedOutEventWaitsReleaseRegistrations() async {
         let events = WorkerEventRecorder()
 
         for _ in 0 ..< 3 {
             let deadline = DispatchTime.now() + .milliseconds(5)
-            #expect(events.wait(for: .reservationCompleted, until: deadline) == .timedOut)
+            let outcome = await events.wait(for: .reservationCompleted, until: deadline)
+            #expect(outcome == .timedOut)
             #expect(events.activeWaiterCount == 0)
         }
 
         let deadline = DispatchTime.now() + .milliseconds(5)
-        #expect(
-            events.waitForAll(
-                [.mutationReleased, .reservationWorkerCompleted],
-                until: deadline,
-            ) == .timedOut,
+        let outcome = await events.waitForAll(
+            [.mutationReleased, .reservationWorkerCompleted],
+            until: deadline,
         )
+        #expect(outcome == .timedOut)
         #expect(events.activeWaiterCount == 0)
     }
 
     @Test("Cancellation wakes and unregisters an event waiter")
-    func cancellationWakesAndUnregistersEventWaiter() throws {
+    func cancellationWakesAndUnregistersEventWaiter() async throws {
         let events = WorkerEventRecorder()
         let deadline = WorkerSynchronizationBudget()
-        let outcome = LockIsolated<WorkerWaitOutcome?>(nil)
-        var cleanupStarted = false
-
-        func cancelAndVerifyWorkerCleanup() {
-            guard !cleanupStarted else {
-                return
-            }
-
-            cleanupStarted = true
-            events.record(.coordinationCancelled)
-            let cleanupResult = events.wait(for: .eventWaiterCompleted, until: deadline.cleanupDeadline)
-            #expect(cleanupResult == .completed)
-            #expect(outcome.value == .cancelled)
-            #expect(events.activeWaiterCount == 0)
-        }
-        defer { cancelAndVerifyWorkerCleanup() }
-
-        DispatchQueue.global(qos: .default).async {
-            outcome.setValue(
-                events.wait(
-                    for: .reservationCompleted,
-                    until: deadline.operation,
-                    stopOnCancellation: true,
-                    onWaiterRegistered: { events.record(.eventWaiterRegistered) },
-                ),
+        let waiterTask = Task {
+            let outcome = await events.wait(
+                for: .reservationCompleted,
+                until: deadline.operation,
+                stopOnCancellation: true,
+                onWaiterRegistered: { events.record(.eventWaiterRegistered) },
             )
             events.record(.eventWaiterCompleted)
+            return outcome
         }
 
-        let registrationResult = events.wait(for: .eventWaiterRegistered, until: deadline.operation)
+        func cancelAndVerifyWorkerCleanup() async {
+            events.record(.coordinationCancelled)
+            let cleanupResult = await events.wait(for: .eventWaiterCompleted, until: deadline.cleanupDeadline)
+            #expect(cleanupResult == .completed)
+            let waiterOutcome = await waiterTask.value
+            #expect(waiterOutcome == .cancelled)
+            #expect(events.activeWaiterCount == 0)
+        }
+
+        let registrationResult = await withTaskCancellationHandler {
+            await events.wait(for: .eventWaiterRegistered, until: deadline.operation)
+        } onCancel: {
+            events.record(.coordinationCancelled)
+        }
+        if registrationResult != .completed {
+            await cancelAndVerifyWorkerCleanup()
+        }
         try #require(
             registrationResult == .completed,
             "The worker must register its waiter before cancellation begins.",
         )
-        cancelAndVerifyWorkerCleanup()
+        await cancelAndVerifyWorkerCleanup()
     }
 
     @Test("Revision reservations complete while a storage mutation is active")
@@ -268,7 +266,7 @@ struct BrowserOpenTabsSessionTests {
                     events.record(.cancellationWaitInstalled)
                 }
 
-                let result = events.waitForAll(
+                let result = await events.waitForAll(
                     [
                         .reservationAttemptStarted,
                         .reservationCompleted,
@@ -288,27 +286,44 @@ struct BrowserOpenTabsSessionTests {
         }
         defer { coordinatingTask.cancel() }
 
-        let cancellationWaitResult = events.wait(
-            for: .cancellationWaitInstalled,
-            until: deadline.operation,
-        )
-        let reservationEntryResult = events.wait(
-            for: .reservationWorkerEntered,
-            until: deadline.operation,
-        )
-        let mutationEntryResult = events.wait(
-            for: .mutationEntered,
-            until: deadline.operation,
-        )
-        let reservationAttemptResult = events.wait(
-            for: .reservationAttemptStarted,
-            until: deadline.operation,
-        )
-        let reservationObservedMutation = gate.waitForReservationToObserveActiveMutation(
-            until: deadline.operation,
-        )
-        coordinatingTask.cancel()
-        await coordinatingTask.value
+        let (
+            cancellationWaitResult,
+            reservationEntryResult,
+            mutationEntryResult,
+            reservationAttemptResult,
+            reservationObservedMutation,
+        ) = await withTaskCancellationHandler {
+            let cancellationWaitResult = await events.wait(
+                for: .cancellationWaitInstalled,
+                until: deadline.operation,
+            )
+            let reservationEntryResult = await events.wait(
+                for: .reservationWorkerEntered,
+                until: deadline.operation,
+            )
+            let mutationEntryResult = await events.wait(
+                for: .mutationEntered,
+                until: deadline.operation,
+            )
+            let reservationAttemptResult = await events.wait(
+                for: .reservationAttemptStarted,
+                until: deadline.operation,
+            )
+            let reservationObservedMutation = await gate.waitForReservationToObserveActiveMutation(
+                until: deadline.operation,
+            )
+            coordinatingTask.cancel()
+            await coordinatingTask.value
+            return (
+                cancellationWaitResult,
+                reservationEntryResult,
+                mutationEntryResult,
+                reservationAttemptResult,
+                reservationObservedMutation,
+            )
+        } onCancel: {
+            coordinatingTask.cancel()
+        }
 
         #expect(cancellationWaitResult == .completed)
         #expect(reservationEntryResult == .completed)
@@ -826,6 +841,7 @@ private enum WorkerSynchronizationEvent: Hashable, CaseIterable {
     case mutationWorkerCompleted
     case reservationWorkerEntered
     case reservationAttemptStarted
+    case reservationObservedActiveMutation
     case reservationCompleted
     case reservationWorkerCompleted
     case eventWaiterRegistered
@@ -846,20 +862,26 @@ private enum WorkerWaitOutcome: Equatable {
     case cancelled
 }
 
-/// Stores the events one active wait should observe and the signal that wakes it.
+/// Holds one suspended observer until its events arrive or its deadline expires.
 private struct WorkerEventWaitRegistration {
     let events: Set<WorkerSynchronizationEvent>
     let observesCancellation: Bool
-    let wakeSignal: DispatchSemaphore
+    let deadline: DispatchTime
+    let continuation: CheckedContinuation<WorkerWaitOutcome, Never>
+    let timeout: DispatchWorkItem
 
     func includes(_ event: WorkerSynchronizationEvent) -> Bool {
         events.contains(event) || (observesCancellation && event == .coordinationCancelled)
     }
 }
 
-/// Records each worker event once, preserves event order, and wakes registered observers.
+/// Latches worker events and resumes suspended observers when their event conditions are met.
 private final class WorkerEventRecorder: @unchecked Sendable {
     private let lock = NSLock()
+    private let deadlineQueue = DispatchQueue(
+        label: "BrowserOpenTabsSessionTests.event-wait-deadlines",
+        qos: .default,
+    )
     private var records: [WorkerSynchronizationEvent: WorkerEventRecord] = [:]
     private var nextSequence: UInt64 = 0
     private var waiters: [UUID: WorkerEventWaitRegistration] = [:]
@@ -882,12 +904,34 @@ private final class WorkerEventRecorder: @unchecked Sendable {
             sequence: nextSequence,
             uptimeNanoseconds: DispatchTime.now().uptimeNanoseconds,
         )
-        let waitingSignals = waiters.values
-            .filter { $0.includes(event) }
-            .map(\.wakeSignal)
+        let readyWaiters = waiters.compactMap { waiterID, registration -> (UUID, WorkerWaitOutcome)? in
+            guard registration.includes(event),
+                  let outcome = recordedOutcome(
+                      for: registration.events,
+                      until: registration.deadline,
+                      stopOnCancellation: registration.observesCancellation,
+                  )
+            else {
+                return nil
+            }
+
+            return (waiterID, outcome)
+        }
+        var completedWaiters: [(DispatchWorkItem, CheckedContinuation<WorkerWaitOutcome, Never>, WorkerWaitOutcome)] =
+            []
+        for (waiterID, outcome) in readyWaiters {
+            guard let registration = waiters.removeValue(forKey: waiterID) else {
+                continue
+            }
+
+            completedWaiters.append((registration.timeout, registration.continuation, outcome))
+        }
         lock.unlock()
 
-        waitingSignals.forEach { $0.signal() }
+        for completedWaiter in completedWaiters {
+            completedWaiter.0.cancel()
+            completedWaiter.1.resume(returning: completedWaiter.2)
+        }
     }
 
     func wait(
@@ -895,67 +939,20 @@ private final class WorkerEventRecorder: @unchecked Sendable {
         until deadline: DispatchTime,
         stopOnCancellation: Bool = false,
         onWaiterRegistered: (() -> Void)? = nil,
-    ) -> WorkerWaitOutcome {
-        let waiterID = UUID()
-        let wakeSignal = DispatchSemaphore(value: 0)
-        let registration = WorkerEventWaitRegistration(
-            events: [event],
-            observesCancellation: stopOnCancellation,
-            wakeSignal: wakeSignal,
+    ) async -> WorkerWaitOutcome {
+        await waitForEvents(
+            [event],
+            until: deadline,
+            stopOnCancellation: stopOnCancellation,
+            onWaiterRegistered: onWaiterRegistered,
         )
-
-        lock.lock()
-        if let outcome = recordedOutcome(for: event, until: deadline, stopOnCancellation: stopOnCancellation) {
-            lock.unlock()
-            return outcome
-        }
-        waiters[waiterID] = registration
-        lock.unlock()
-        onWaiterRegistered?()
-
-        _ = wakeSignal.wait(timeout: deadline)
-        lock.lock()
-        defer {
-            waiters.removeValue(forKey: waiterID)
-            lock.unlock()
-        }
-        return recordedOutcome(for: event, until: deadline, stopOnCancellation: stopOnCancellation) ?? .timedOut
     }
 
     func waitForAll(
         _ events: Set<WorkerSynchronizationEvent>,
         until deadline: DispatchTime,
-    ) -> WorkerWaitOutcome {
-        let waiterID = UUID()
-        let wakeSignal = DispatchSemaphore(value: 0)
-
-        lock.lock()
-        if let outcome = recordedOutcome(for: events, until: deadline) {
-            lock.unlock()
-            return outcome
-        }
-        waiters[waiterID] = WorkerEventWaitRegistration(
-            events: events,
-            observesCancellation: false,
-            wakeSignal: wakeSignal,
-        )
-        lock.unlock()
-
-        defer { removeWaiter(waiterID) }
-        while true {
-            let waitResult = wakeSignal.wait(timeout: deadline)
-            lock.lock()
-            if let outcome = recordedOutcome(for: events, until: deadline) {
-                lock.unlock()
-                return outcome
-            }
-            let deadlineExpired = waitResult == .timedOut
-                || DispatchTime.now().uptimeNanoseconds >= deadline.uptimeNanoseconds
-            lock.unlock()
-            if deadlineExpired {
-                return .timedOut
-            }
-        }
+    ) async -> WorkerWaitOutcome {
+        await waitForEvents(events, until: deadline, stopOnCancellation: false, onWaiterRegistered: nil)
     }
 
     func precedes(
@@ -971,42 +968,77 @@ private final class WorkerEventRecorder: @unchecked Sendable {
         return firstRecord.sequence < secondRecord.sequence
     }
 
-    private func recordedOutcome(
-        for event: WorkerSynchronizationEvent,
+    private func waitForEvents(
+        _ events: Set<WorkerSynchronizationEvent>,
         until deadline: DispatchTime,
         stopOnCancellation: Bool,
-    ) -> WorkerWaitOutcome? {
-        if let record = records[event] {
-            return record.uptimeNanoseconds <= deadline.uptimeNanoseconds ? .completed : .completedAfterDeadline
+        onWaiterRegistered: (() -> Void)?,
+    ) async -> WorkerWaitOutcome {
+        let waiterID = UUID()
+        return await withCheckedContinuation { continuation in
+            let timeout = DispatchWorkItem { [weak self] in
+                self?.finishWaiter(waiterID, with: .timedOut)
+            }
+            lock.lock()
+            if let outcome = recordedOutcome(
+                for: events,
+                until: deadline,
+                stopOnCancellation: stopOnCancellation,
+            ) {
+                lock.unlock()
+                continuation.resume(returning: outcome)
+                return
+            }
+            waiters[waiterID] = WorkerEventWaitRegistration(
+                events: events,
+                observesCancellation: stopOnCancellation,
+                deadline: deadline,
+                continuation: continuation,
+                timeout: timeout,
+            )
+            lock.unlock()
+
+            onWaiterRegistered?()
+            deadlineQueue.asyncAfter(deadline: deadline, execute: timeout)
         }
-        if stopOnCancellation, records[.coordinationCancelled] != nil {
-            return .cancelled
+    }
+
+    private func finishWaiter(_ waiterID: UUID, with fallback: WorkerWaitOutcome) {
+        lock.lock()
+        guard let registration = waiters.removeValue(forKey: waiterID) else {
+            lock.unlock()
+            return
         }
-        return nil
+
+        let outcome = recordedOutcome(
+            for: registration.events,
+            until: registration.deadline,
+            stopOnCancellation: registration.observesCancellation,
+        ) ?? fallback
+        lock.unlock()
+        registration.timeout.cancel()
+        registration.continuation.resume(returning: outcome)
     }
 
     private func recordedOutcome(
         for events: Set<WorkerSynchronizationEvent>,
         until deadline: DispatchTime,
+        stopOnCancellation: Bool,
     ) -> WorkerWaitOutcome? {
-        guard events.allSatisfy({ records[$0] != nil }) else {
-            return nil
-        }
+        if events.allSatisfy({ records[$0] != nil }) {
+            let allFinishedWithinDeadline = events.allSatisfy { event in
+                guard let record = records[event] else {
+                    return false
+                }
 
-        let allFinishedWithinDeadline = events.allSatisfy { event in
-            guard let record = records[event] else {
-                return false
+                return record.uptimeNanoseconds <= deadline.uptimeNanoseconds
             }
-
-            return record.uptimeNanoseconds <= deadline.uptimeNanoseconds
+            return allFinishedWithinDeadline ? .completed : .completedAfterDeadline
         }
-        return allFinishedWithinDeadline ? .completed : .completedAfterDeadline
-    }
-
-    private func removeWaiter(_ waiterID: UUID) {
-        lock.lock()
-        defer { lock.unlock() }
-        waiters.removeValue(forKey: waiterID)
+        if stopOnCancellation, records[.coordinationCancelled] != nil {
+            return .cancelled
+        }
+        return nil
     }
 }
 
@@ -1028,7 +1060,7 @@ private protocol RevisionReservationGate: Sendable {
 }
 
 private protocol ReservationMutationObserver: Sendable {
-    func waitForReservationToObserveActiveMutation(until deadline: DispatchTime) -> Bool
+    func waitForReservationToObserveActiveMutation(until deadline: DispatchTime) async -> Bool
 }
 
 extension BrowserPersistenceRevisionGate: RevisionReservationGate {}
@@ -1040,14 +1072,14 @@ private final class MutationSerializedRevisionGate:
     @unchecked Sendable {
     private let mutationLock = NSLock()
     private let condition = NSCondition()
-    private let reservationObservedActiveMutation = DispatchSemaphore(value: 0)
+    private let events = WorkerEventRecorder()
     private var newestRevision: UInt64 = 0
     private var mutationActive = false
 
     func reserve(after revision: UInt64) -> UInt64 {
         condition.lock()
         if mutationActive {
-            reservationObservedActiveMutation.signal()
+            events.record(.reservationObservedActiveMutation)
             while mutationActive {
                 condition.wait()
             }
@@ -1081,8 +1113,8 @@ private final class MutationSerializedRevisionGate:
         return true
     }
 
-    func waitForReservationToObserveActiveMutation(until deadline: DispatchTime) -> Bool {
-        reservationObservedActiveMutation.wait(timeout: deadline) == .success
+    func waitForReservationToObserveActiveMutation(until deadline: DispatchTime) async -> Bool {
+        await events.wait(for: .reservationObservedActiveMutation, until: deadline) == .completed
     }
 }
 
@@ -1146,7 +1178,7 @@ private func observeRevisionReservation(using gate: any RevisionReservationGate)
             })
             events.record(.mutationWorkerCompleted)
         }
-        mutationEntryResult = events.wait(
+        mutationEntryResult = await events.wait(
             for: .mutationEntered,
             until: deadline.operation,
             stopOnCancellation: true,
@@ -1164,19 +1196,20 @@ private func observeRevisionReservation(using gate: any RevisionReservationGate)
                 events.record(.reservationCompleted)
             }
             reservationWasScheduled = true
-            reservationAttemptResult = events.wait(
+            reservationAttemptResult = await events.wait(
                 for: .reservationAttemptStarted,
                 until: deadline.operation,
                 stopOnCancellation: true,
             )
             if reservationAttemptResult == .completed {
                 if let mutationObserver = gate as? any ReservationMutationObserver {
-                    reservationObservedActiveMutation = mutationObserver.waitForReservationToObserveActiveMutation(
-                        until: deadline.operation,
-                    )
+                    reservationObservedActiveMutation = await mutationObserver
+                        .waitForReservationToObserveActiveMutation(
+                            until: deadline.operation,
+                        )
                 }
                 if reservationObservedActiveMutation != false {
-                    reservationCompletionResult = events.wait(
+                    reservationCompletionResult = await events.wait(
                         for: .reservationCompleted,
                         until: deadline.operation,
                         stopOnCancellation: true,
@@ -1190,7 +1223,7 @@ private func observeRevisionReservation(using gate: any RevisionReservationGate)
         if reservationWasScheduled {
             cleanupEvents.formUnion([.reservationCompleted, .reservationWorkerCompleted])
         }
-        workerCleanupResult = events.waitForAll(cleanupEvents, until: deadline.cleanupDeadline)
+        workerCleanupResult = await events.waitForAll(cleanupEvents, until: deadline.cleanupDeadline)
     } onCancel: {
         events.record(.coordinationCancelled)
         // Releasing the mutation also unblocks a reservation waiting on the gate lock.
