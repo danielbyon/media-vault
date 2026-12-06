@@ -153,31 +153,44 @@ struct BrowserOpenTabsSessionTests {
     }
 
     @Test("Cancellation wakes and unregisters an event waiter")
-    func cancellationWakesAndUnregistersEventWaiter() {
+    func cancellationWakesAndUnregistersEventWaiter() throws {
         let events = WorkerEventRecorder()
-        let deadline = DispatchTime.now() + .seconds(1)
-        let waiterRegistered = DispatchSemaphore(value: 0)
-        let waiterCompleted = DispatchSemaphore(value: 0)
+        let deadline = WorkerSynchronizationBudget()
         let outcome = LockIsolated<WorkerWaitOutcome?>(nil)
+        var cleanupStarted = false
+
+        func cancelAndVerifyWorkerCleanup() {
+            guard !cleanupStarted else {
+                return
+            }
+
+            cleanupStarted = true
+            events.record(.coordinationCancelled)
+            let cleanupResult = events.wait(for: .eventWaiterCompleted, until: deadline.cleanupDeadline)
+            #expect(cleanupResult == .completed)
+            #expect(outcome.value == .cancelled)
+            #expect(events.activeWaiterCount == 0)
+        }
+        defer { cancelAndVerifyWorkerCleanup() }
 
         DispatchQueue.global(qos: .default).async {
             outcome.setValue(
                 events.wait(
                     for: .reservationCompleted,
-                    until: deadline,
+                    until: deadline.operation,
                     stopOnCancellation: true,
-                    onWaiterRegistered: { waiterRegistered.signal() },
+                    onWaiterRegistered: { events.record(.eventWaiterRegistered) },
                 ),
             )
-            waiterCompleted.signal()
+            events.record(.eventWaiterCompleted)
         }
 
-        #expect(waiterRegistered.wait(timeout: deadline) == .success)
-        events.record(.coordinationCancelled)
-
-        #expect(waiterCompleted.wait(timeout: deadline) == .success)
-        #expect(outcome.value == .cancelled)
-        #expect(events.activeWaiterCount == 0)
+        let registrationResult = events.wait(for: .eventWaiterRegistered, until: deadline.operation)
+        try #require(
+            registrationResult == .completed,
+            "The worker must register its waiter before cancellation begins.",
+        )
+        cancelAndVerifyWorkerCleanup()
     }
 
     @Test("Revision reservations complete while a storage mutation is active")
@@ -205,6 +218,7 @@ struct BrowserOpenTabsSessionTests {
         #expect(observation.mutationEntered == .completed)
         #expect(observation.reservationAttemptStarted == .completed)
         #expect(observation.reservationCompletion == .timedOut)
+        #expect(observation.reservationObservedActiveMutation == true)
         #expect(!observation.reservationCompletedBeforeMutationRelease)
         #expect(observation.mutationWasReleased)
         #expect(observation.reservation?.revision == 2)
@@ -814,6 +828,8 @@ private enum WorkerSynchronizationEvent: Hashable, CaseIterable {
     case reservationAttemptStarted
     case reservationCompleted
     case reservationWorkerCompleted
+    case eventWaiterRegistered
+    case eventWaiterCompleted
     case cancellationWaitInstalled
     case coordinationCancelled
 }
@@ -1011,10 +1027,17 @@ private protocol RevisionReservationGate: Sendable {
     func perform(revision: UInt64, _ operation: () -> Void) -> Bool
 }
 
+private protocol ReservationMutationObserver: Sendable {
+    func waitForReservationToObserveActiveMutation(until deadline: DispatchTime) -> Bool
+}
+
 extension BrowserPersistenceRevisionGate: RevisionReservationGate {}
 
 /// Models a gate that holds reservations until its active mutation finishes.
-private final class MutationSerializedRevisionGate: RevisionReservationGate, @unchecked Sendable {
+private final class MutationSerializedRevisionGate:
+    RevisionReservationGate,
+    ReservationMutationObserver,
+    @unchecked Sendable {
     private let mutationLock = NSLock()
     private let condition = NSCondition()
     private let reservationObservedActiveMutation = DispatchSemaphore(value: 0)
@@ -1072,6 +1095,7 @@ private struct ReservationObservation {
     let mutationEntered: WorkerWaitOutcome?
     let reservationAttemptStarted: WorkerWaitOutcome?
     let reservationCompletion: WorkerWaitOutcome?
+    let reservationObservedActiveMutation: Bool?
     let reservationCompletedBeforeMutationRelease: Bool
     let workerCleanup: WorkerWaitOutcome?
     let mutationWasAccepted: Bool
@@ -1105,6 +1129,7 @@ private func observeRevisionReservation(using gate: any RevisionReservationGate)
     var mutationEntryResult: WorkerWaitOutcome?
     var reservationAttemptResult: WorkerWaitOutcome?
     var reservationCompletionResult: WorkerWaitOutcome?
+    var reservationObservedActiveMutation: Bool?
     var workerCleanupResult: WorkerWaitOutcome?
     var reservationWasScheduled = false
 
@@ -1145,11 +1170,18 @@ private func observeRevisionReservation(using gate: any RevisionReservationGate)
                 stopOnCancellation: true,
             )
             if reservationAttemptResult == .completed {
-                reservationCompletionResult = events.wait(
-                    for: .reservationCompleted,
-                    until: deadline.operation,
-                    stopOnCancellation: true,
-                )
+                if let mutationObserver = gate as? any ReservationMutationObserver {
+                    reservationObservedActiveMutation = mutationObserver.waitForReservationToObserveActiveMutation(
+                        until: deadline.operation,
+                    )
+                }
+                if reservationObservedActiveMutation != false {
+                    reservationCompletionResult = events.wait(
+                        for: .reservationCompleted,
+                        until: deadline.operation,
+                        stopOnCancellation: true,
+                    )
+                }
             }
         }
 
@@ -1169,6 +1201,7 @@ private func observeRevisionReservation(using gate: any RevisionReservationGate)
         mutationEntered: mutationEntryResult,
         reservationAttemptStarted: reservationAttemptResult,
         reservationCompletion: reservationCompletionResult,
+        reservationObservedActiveMutation: reservationObservedActiveMutation,
         reservationCompletedBeforeMutationRelease: events.precedes(.reservationCompleted, .mutationReleased),
         workerCleanup: workerCleanupResult,
         mutationWasAccepted: mutationWasAccepted.value,
