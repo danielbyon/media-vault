@@ -54,7 +54,8 @@ enum MediaViewerDismissalEvent {
 
 /// Keeps UIKit's paging and zoom state local to the visible presentation.
 final class MediaViewerPagerController: UIViewController, UICollectionViewDataSource, UICollectionViewDelegate,
-    UIGestureRecognizerDelegate {
+    UIGestureRecognizerDelegate
+{
     private let owner = UUID()
     private let imageLoader: MediaViewerImageLoader
     private let decodeImage: @Sendable (MediaViewerImageRequest, Data) async -> MediaViewerRendition?
@@ -165,7 +166,8 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
         if let model,
            let cell = currentCell,
            let currentRequest = cell.displayedRequest,
-           restoreViewportSnapshot(on: cell, for: currentRequest, model: model) {
+           restoreViewportSnapshot(on: cell, for: currentRequest, model: model)
+        {
             updatePaging()
         }
         requestImage()
@@ -220,7 +222,8 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
         }
         if let transition = dismissal,
            transition.interaction.isCancelled || !transition
-           .isCurrent() || (!model.isEditable && !transition.isFinishing) {
+               .isCurrent() || (!model.isEditable && !transition.isFinishing)
+        {
             cancelDismissal()
         }
         pager.isUserInteractionEnabled = model.isEditable
@@ -299,6 +302,7 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
             if let snapshot = viewportSnapshot {
                 guard snapshot.viewerID == next.viewer.id,
                       snapshot.session == next.viewer.entry.session,
+                      next.client.collections.currentSession() == snapshot.session,
                       snapshot.assetID == assetID,
                       next.resources[assetID] == nil
                 else {
@@ -313,7 +317,7 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
                   next.resources[assetID] == nil,
                   let cell = currentCell,
                   cell.assetID == assetID,
-                  let snapshot = makeViewportSnapshot(from: cell, model: previous)
+                  let snapshot = makeRefreshViewportSnapshot(from: cell, previous: previous, next: next)
             else {
                 viewportSnapshot = nil
                 return
@@ -336,30 +340,68 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
         }
     }
 
-    /// Captures the current page's authorized viewport geometry.
+    /// Captures geometry only when the displayed request is currently authorized.
     private func makeViewportSnapshot(
         from cell: MediaViewerPageCell,
         model: MediaViewerPager,
     ) -> ViewportSnapshot? {
-        guard !model.viewer.isConcealed,
-              cell.hasImage,
-              cell.assetID == model.viewer.currentID,
-              let resource = model.resources[model.viewer.currentID],
+        let assetID = model.viewer.currentID
+        guard let resource = model.resources[assetID],
               let displayed = cell.displayedRequest,
               displayed.assetID == model.viewer.currentID,
               displayed.token == model.viewer.token,
               displayed.resource == resource,
               displayed.resourceGeneration == model.client.currentResourceLoadGeneration,
-              model.permits(displayed),
+              model.permits(displayed)
+        else {
+            return nil
+        }
+
+        return makeViewportSnapshot(from: cell, viewer: model.viewer, resource: resource)
+    }
+
+    /// Preserves geometry from the displayed rendition across a same-session refresh.
+    private func makeRefreshViewportSnapshot(
+        from cell: MediaViewerPageCell,
+        previous: MediaViewerPager,
+        next: MediaViewerPager,
+    ) -> ViewportSnapshot? {
+        let assetID = previous.viewer.currentID
+        guard !previous.viewer.isConcealed, !next.viewer.isConcealed,
+              previous.viewer.id == next.viewer.id,
+              previous.viewer.entry.session == next.viewer.entry.session,
+              previous.viewer.currentID == next.viewer.currentID,
+              next.client.collections.currentSession() == next.viewer.entry.session,
+              let resource = previous.resources[assetID],
+              let displayed = cell.displayedRequest,
+              displayed.assetID == assetID,
+              displayed.token == previous.viewer.token,
+              displayed.resource == resource,
+              displayed.resourceGeneration == previous.client.currentResourceLoadGeneration
+        else {
+            return nil
+        }
+
+        return makeViewportSnapshot(from: cell, viewer: previous.viewer, resource: resource)
+    }
+
+    private func makeViewportSnapshot(
+        from cell: MediaViewerPageCell,
+        viewer: MediaViewerState,
+        resource: MediaResource,
+    ) -> ViewportSnapshot? {
+        guard !viewer.isConcealed,
+              cell.hasImage,
+              cell.assetID == viewer.currentID,
               let geometry = cell.captureViewportGeometry()
         else {
             return nil
         }
 
         return ViewportSnapshot(
-            viewerID: model.viewer.id,
-            session: model.viewer.entry.session,
-            assetID: model.viewer.currentID,
+            viewerID: viewer.id,
+            session: viewer.entry.session,
+            assetID: viewer.currentID,
             resource: resource,
             geometry: geometry,
         )
@@ -490,7 +532,8 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
            currentPageCell == nil || currentPageCell === page,
            let model,
            page.assetID == model.viewer.currentID,
-           let snapshot = makeViewportSnapshot(from: page, model: model) {
+           let snapshot = makeViewportSnapshot(from: page, model: model)
+        {
             viewportSnapshot = snapshot
         }
         displayedCells.remove(page)
@@ -631,7 +674,7 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
     ) -> MediaViewerImageRequest {
         let edge = max(cell.bounds.width, cell.bounds.height)
         let zoom = preview ? 1 : cell.zoomScale
-        let pixels = min(32_768, max(1, Int((edge * cell.traitCollection.displayScale * zoom).rounded(.up))))
+        let pixels = min(32768, max(1, Int((edge * cell.traitCollection.displayScale * zoom).rounded(.up))))
         return MediaViewerImageRequest(
             token: model.viewer.token,
             assetID: id,
@@ -696,7 +739,8 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
         if let rendition {
             cell.show(image: rendition.image, for: next)
             if model.viewer.currentID == next.assetID,
-               restoreViewportSnapshot(on: cell, for: next, model: model) {
+               restoreViewportSnapshot(on: cell, for: next, model: model)
+            {
                 updatePaging()
                 requestImage()
             }

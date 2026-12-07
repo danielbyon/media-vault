@@ -11,18 +11,18 @@ import CoreFoundation
 import CoreGraphics
 import Dependencies
 import Foundation
+@testable import MediaLibrary
 import ObjectiveC
 import Testing
 import UIKit
 import UIUtilities
 import VaultFeature
-@testable import MediaLibrary
 
 @Suite("Authenticated collection projection")
 @MainActor
 struct AuthenticatedCollectionTests {
-    @Test("Reauthentication requires a new recovered read and rejects edits from the previous presentation")
-    func currentSessionRead() async throws {
+    @Test
+    func `Reauthentication requires a new recovered read and rejects edits from the previous presentation`() async throws {
         let fixture = CollectionFixture()
         let first = Self.asset(1)
         let second = Self.asset(2)
@@ -120,8 +120,8 @@ struct AuthenticatedCollectionTests {
         await store.finish()
     }
 
-    @Test("Favorite and Unfavorite refresh the accepted viewer projection", .timeLimit(.minutes(1)))
-    func viewerFavoriteTogglesUseTheAcceptedCollectionPath() async throws {
+    @Test(.timeLimit(.minutes(1)))
+    func `Favorite and Unfavorite refresh the accepted viewer projection`() async throws {
         let fixture = CollectionFixture()
         let resource = Self.resource()
         let asset = Self.asset(1, resources: [resource])
@@ -138,10 +138,33 @@ struct AuthenticatedCollectionTests {
         let currentImageData = LockIsolated(originalBytes)
         var client = MediaLibraryClient.testValue
         client.resourceData = { _ in currentImageData.value }
+        client.collections.currentSession = { fixture.active.value }
         let renditionGate = ViewerRenditionGate()
         let deliveredDimensions = LockIsolated<[CGSize]>([])
         let imageDeliveries = AsyncStream<UInt64>.makeStream()
         var imageEvents = imageDeliveries.stream.makeAsyncIterator()
+
+        func isLiveImageRequestPermitted(_ request: MediaViewerImageRequest) -> Bool {
+            guard let liveViewer = store.state.shell.viewer,
+                  liveViewer.accepts(request.token),
+                  !store.state.shell.isViewerConcealed,
+                  request.resourceGeneration == client.currentResourceLoadGeneration,
+                  client.collections.currentSession() == request.token.session
+            else {
+                return false
+            }
+
+            let currentCollections = store.state.shell.collections
+            guard currentCollections.session == request.token.session,
+                  let snapshot = MediaCollectionsFeature.viewerLibrary(in: currentCollections.readState),
+                  !snapshot.recoveryWithheldResourceIDs.contains(request.resource.id),
+                  let liveAsset = snapshot.assets.first(where: { $0.id == request.assetID })
+            else {
+                return false
+            }
+
+            return liveAsset.resources.contains(request.resource)
+        }
 
         func pagerModel(
             _ viewer: MediaViewerState,
@@ -158,11 +181,7 @@ struct AuthenticatedCollectionTests {
                 isLoading: isLoading,
                 isReadFailed: isReadFailed,
                 isEditable: true,
-                permits: { request in
-                    viewer.accepts(request.token)
-                        && request.resourceGeneration == client.currentResourceLoadGeneration
-                        && resources[request.assetID] == request.resource
-                },
+                permits: isLiveImageRequestPermitted,
                 onAction: { _ in },
                 isInteractionCurrent: { true },
                 onDismissal: { _, _ in },
@@ -227,6 +246,8 @@ struct AuthenticatedCollectionTests {
         let scroll = try #require(cell.contentView.subviews.compactMap { $0 as? UIScrollView }.first)
         let imageView = try #require(scroll.subviews.compactMap { $0 as? UIImageView }.first)
         #expect(cell.hasImage)
+        let initialRequest = try #require(cell.displayedRequest)
+        #expect(isLiveImageRequestPermitted(initialRequest))
         scroll.setZoomScale(2.5, animated: false)
         scroll.setContentOffset(CGPoint(x: 180, y: 120), animated: false)
         func normalizedFocalPoint() -> CGPoint {
@@ -254,8 +275,10 @@ struct AuthenticatedCollectionTests {
         fixture.change(to: 1)
         await store.receive(.shell(.collections(.changed(session, 1))))
         let supersededFavoriteRead = try #require(await reads.next())
+        #expect(store.state.shell.collections.isLoading)
         let unavailableViewer = try #require(store.state.shell.viewer)
         #expect(unavailableViewer.token != opened.token)
+        #expect(!isLiveImageRequestPermitted(initialRequest))
         pager.apply(pagerModel(
             unavailableViewer,
             resources: [:],
@@ -418,13 +441,14 @@ struct AuthenticatedCollectionTests {
         let currentRendition = try #require(imageView.image?.cgImage)
         let currentPixel = try #require(Self.renderedPixel(of: currentRendition))
         #expect(currentPixel[0] < 24 && currentPixel[1] > 231 && currentPixel[2] > 231)
+
         await store.send(.lock)
         await store.finish()
         pager.clear()
     }
 
-    @Test("The shell refreshes on durable changes and publishes only the newest complete read")
-    func overlappingReads() async throws {
+    @Test
+    func `The shell refreshes on durable changes and publishes only the newest complete read`() async throws {
         let fixture = CollectionFixture()
         let oldAsset = Self.asset(1)
         let newAsset = Self.asset(2)
@@ -492,8 +516,8 @@ struct AuthenticatedCollectionTests {
         await store.finish()
     }
 
-    @Test("A completed read is compared with the writer before the revision notification arrives")
-    func revisionAdvancedDuringRead() async throws {
+    @Test
+    func `A completed read is compared with the writer before the revision notification arrives`() async throws {
         let fixture = CollectionFixture()
         let first = Self.asset(1)
         let second = Self.asset(2)
@@ -522,8 +546,8 @@ struct AuthenticatedCollectionTests {
         await store.finish()
     }
 
-    @Test("Accepted collection projections distinguish temporary gaps from canonical removals")
-    func viewerCanonicalRemoval() async throws {
+    @Test
+    func `Accepted collection projections distinguish temporary gaps from canonical removals`() async throws {
         let fixture = CollectionFixture()
         let first = Self.asset(1)
         let neighbor = Self.asset(2)

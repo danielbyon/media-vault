@@ -9,11 +9,11 @@ import CoreFoundation
 import CoreGraphics
 import Dependencies
 import Foundation
+@testable import MediaLibrary
 import Synchronization
 import Testing
 import UIKit
 import UIUtilities
-@testable import MediaLibrary
 
 @MainActor
 @Suite("Media viewer pager")
@@ -72,6 +72,8 @@ struct MediaViewerPagerTests {
         let deliveries = AsyncStream<UInt64>.makeStream()
         var delivered = deliveries.stream.makeAsyncIterator()
         var viewer = makeViewer()
+        let session = viewer.entry.session
+        client.collections.currentSession = { session }
         let resource = makeResource()
         controller.apply(model(
             viewer,
@@ -214,11 +216,14 @@ struct MediaViewerPagerTests {
     func `stale viewport geometry is rejected after genuine invalidation`(
         _ invalidation: ViewportInvalidation,
     ) async throws {
-        var viewer = makeViewer()
+        let initialViewer = makeViewer()
+        var viewer = initialViewer
         let resource = makeResource()
         var client = MediaLibraryClient.testValue
         let imageBytes = makeBytes(color: .magenta)
         client.resourceData = { _ in imageBytes }
+        let activeSession = LockIsolated<CollectionSession?>(initialViewer.entry.session)
+        client.collections.currentSession = { activeSession.value }
         let deliveries = AsyncStream<Void>.makeStream()
         var delivered = deliveries.stream.makeAsyncIterator()
         let controller = MediaViewerPagerController(imageLoader: MediaViewerImageLoader())
@@ -301,14 +306,30 @@ struct MediaViewerPagerTests {
             controller.apply(modelWithDelivery(viewer, resources: [current: resource], client: client, readID: 3))
         case .locked:
             controller.clear()
-            viewer = makeViewer(viewerID: UUID(8), sessionID: UUID(9))
-            controller.apply(modelWithDelivery(viewer, resources: [current: resource], client: client, readID: 2))
+            let lockedViewer = makeViewer(viewerID: UUID(8), sessionID: UUID(9))
+            viewer = lockedViewer
+            activeSession.setValue(lockedViewer.entry.session)
+            controller.apply(modelWithDelivery(lockedViewer, resources: [current: resource], client: client, readID: 2))
         case .viewerReplaced:
-            viewer = makeViewer(viewerID: UUID(8), sessionID: UUID(3))
-            controller.apply(modelWithDelivery(viewer, resources: [current: resource], client: client, readID: 2))
+            let replacementViewer = makeViewer(viewerID: UUID(8), sessionID: UUID(3))
+            viewer = replacementViewer
+            activeSession.setValue(replacementViewer.entry.session)
+            controller.apply(modelWithDelivery(
+                replacementViewer,
+                resources: [current: resource],
+                client: client,
+                readID: 2,
+            ))
         case .sessionReplaced:
-            viewer = makeViewer(viewerID: UUID(2), sessionID: UUID(9))
-            controller.apply(modelWithDelivery(viewer, resources: [current: resource], client: client, readID: 2))
+            let replacementSessionViewer = makeViewer(viewerID: UUID(2), sessionID: UUID(9))
+            viewer = replacementSessionViewer
+            activeSession.setValue(replacementSessionViewer.entry.session)
+            controller.apply(modelWithDelivery(
+                replacementSessionViewer,
+                resources: [current: resource],
+                client: client,
+                readID: 2,
+            ))
         }
 
         let item = try #require(viewer.pageIDs.firstIndex(of: authorizedAssetID))
@@ -342,6 +363,7 @@ struct MediaViewerPagerTests {
         var delivered = deliveries.stream.makeAsyncIterator()
         let controller = MediaViewerPagerController(imageLoader: MediaViewerImageLoader())
         let viewer = makeViewer()
+        client.collections.currentSession = { viewer.entry.session }
         let resource = makeResource()
         controller.apply(model(
             viewer,
@@ -554,14 +576,17 @@ struct MediaViewerPagerTests {
         let loader = MediaViewerImageLoader()
         let controller = MediaViewerPagerController(imageLoader: loader) { request, bytes in
             if delay == .decode, decodeCount.withLock({ $0 += 1
-                return $0 }) == 1 {
+                return $0 }) == 1
+            {
                 await gate.wait()
             }
             return request.decode(bytes)
         }
         var viewer = makeViewer()
+        let session = viewer.entry.session
         let resource = makeResource()
         var client = MediaLibraryClient.testValue
+        client.collections.currentSession = { session }
         client.resourceData = { _ in
             let number = readCount.withLock { $0 += 1
                 return $0
@@ -692,7 +717,12 @@ struct MediaViewerPagerTests {
             isLoading: isLoading,
             isReadFailed: isReadFailed,
             isEditable: isEditable,
-            permits: { viewer.accepts($0.token) && resources[$0.assetID] == $0.resource },
+            permits: {
+                viewer.accepts($0.token)
+                    && client.collections.currentSession() == viewer.entry.session
+                    && $0.resourceGeneration == client.currentResourceLoadGeneration
+                    && resources[$0.assetID] == $0.resource
+            },
             onAction: onAction,
             isInteractionCurrent: isInteractionCurrent,
             onDismissal: onDismissal,
@@ -712,6 +742,7 @@ struct MediaViewerPagerTests {
         let imageView: UIImageView
         let resource: MediaResource
         let client: MediaLibraryClient
+        let activeSession: LockIsolated<CollectionSession?>
         let deliveryContinuation: AsyncStream<UInt64>.Continuation
         let deliveryStream: AsyncStream<UInt64>
     }
@@ -725,14 +756,16 @@ struct MediaViewerPagerTests {
         onDeliveryReadID: @escaping (UInt64) -> Void = { _ in },
     ) async throws -> LoadedViewport {
         let imageBytes = fixtureBytes ?? makeBytes(color: .magenta, size: imageSize)
+        let viewer = makeViewer()
+        let activeSession = LockIsolated<CollectionSession?>(viewer.entry.session)
         var client = MediaLibraryClient.testValue
         client.resourceData = { _ in imageBytes }
+        client.collections.currentSession = { activeSession.value }
         let controller = MediaViewerPagerController(imageLoader: MediaViewerImageLoader())
         controller.loadViewIfNeeded()
         controller.view.frame = CGRect(origin: .zero, size: size)
         let deliveries = AsyncStream<UInt64>.makeStream()
         var delivered = deliveries.stream.makeAsyncIterator()
-        let viewer = makeViewer()
         let resource = makeResource()
         controller.apply(model(
             viewer,
@@ -773,6 +806,7 @@ struct MediaViewerPagerTests {
             imageView: imageView,
             resource: resource,
             client: client,
+            activeSession: activeSession,
             deliveryContinuation: deliveries.continuation,
             deliveryStream: deliveries.stream,
         )

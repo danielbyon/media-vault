@@ -8,10 +8,10 @@
 import CoreFoundation
 import CoreGraphics
 import Foundation
+@testable import MediaLibrary
 import Testing
 import UIKit
 import UIUtilities
-@testable import MediaLibrary
 
 extension MediaViewerPagerTests {
     @Test(.timeLimit(.minutes(1)))
@@ -66,9 +66,9 @@ extension MediaViewerPagerTests {
         let viewportSizes = [
             CGSize(width: 568, height: 320),
             CGSize(width: 320, height: 568),
-            CGSize(width: 834, height: 1_194),
-            CGSize(width: 1_024, height: 768),
-            CGSize(width: 834, height: 1_194),
+            CGSize(width: 834, height: 1194),
+            CGSize(width: 1024, height: 768),
+            CGSize(width: 834, height: 1194),
             CGSize(width: 568, height: 320),
             CGSize(width: 320, height: 568),
         ]
@@ -154,7 +154,7 @@ extension MediaViewerPagerTests {
     func `portrait rotation clamps a vertical focal point at the content edge`() async throws {
         let viewport = try await makeLoadedViewport(
             size: CGSize(width: 320, height: 568),
-            imageSize: CGSize(width: 640, height: 1_280),
+            imageSize: CGSize(width: 640, height: 1280),
         )
         let pageOrder = viewport.viewer.pageIDs
         viewport.scroll.setZoomScale(3.5, animated: false)
@@ -217,7 +217,7 @@ extension MediaViewerPagerTests {
         var delivered = deliveries.stream.makeAsyncIterator()
         let viewport = try await makeLoadedViewport(
             size: CGSize(width: 568, height: 320),
-            imageSize: CGSize(width: 640, height: 1_280),
+            imageSize: CGSize(width: 640, height: 1280),
             onDeliveryReadID: { deliveries.continuation.yield($0) },
         )
         #expect(await delivered.next() == 0)
@@ -295,7 +295,7 @@ extension MediaViewerPagerTests {
         let image = try #require(viewport.imageView.image)
         viewport.scroll.setZoomScale(viewport.scroll.minimumZoomScale * 4, animated: false)
         viewport.scroll.layoutIfNeeded()
-        viewport.scroll.setContentOffset(CGPoint(x: 1_000, y: 360), animated: false)
+        viewport.scroll.setContentOffset(CGPoint(x: 1000, y: 360), animated: false)
         viewport.scroll.layoutIfNeeded()
         let focalPoint = viewport.imageView.convert(
             CGPoint(x: viewport.scroll.bounds.midX, y: viewport.scroll.bounds.midY),
@@ -370,6 +370,77 @@ extension MediaViewerPagerTests {
             #expect(scroll.panGestureRecognizer.isEnabled)
             #expect(scroll.pinchGestureRecognizer?.isEnabled == true)
         }
+        viewport.controller.clear()
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `refresh drops viewport geometry when the live session changes after capture`() async throws {
+        let deliveries = AsyncStream<UInt64>.makeStream()
+        var delivered = deliveries.stream.makeAsyncIterator()
+        let viewport = try await makeLoadedViewport(
+            size: CGSize(width: 568, height: 320),
+            imageSize: CGSize(width: 640, height: 480),
+            onDeliveryReadID: { deliveries.continuation.yield($0) },
+        )
+        let assetID = viewport.viewer.currentID
+        let session = viewport.viewer.entry.session
+        viewport.scroll.setZoomScale(viewport.scroll.minimumZoomScale * 2.5, animated: false)
+        viewport.scroll.setContentOffset(CGPoint(x: 220, y: 140), animated: false)
+        #expect(abs(viewport.scroll.zoomScale / viewport.scroll.minimumZoomScale - 2.5) < 0.01)
+
+        var loadingViewer = viewport.viewer
+        let didInvalidatePresentation = loadingViewer.reconcile(committed: nil, eligible: [])
+        #expect(didInvalidatePresentation)
+
+        viewport.controller.apply(model(
+            loadingViewer,
+            resources: [:],
+            client: viewport.client,
+            readID: 1,
+            isLoading: true,
+        ))
+        #expect(!viewport.cell.hasImage)
+
+        let replacementSession = CollectionSession(id: UUID())
+        viewport.activeSession.setValue(replacementSession)
+        #expect(viewport.activeSession.value == replacementSession)
+        viewport.controller.apply(model(
+            loadingViewer,
+            resources: [:],
+            client: viewport.client,
+            readID: 1,
+            isLoading: true,
+        ))
+        #expect(!viewport.cell.hasImage)
+
+        viewport.activeSession.setValue(session)
+        var readyViewer = loadingViewer
+        let didRestoreEligibility = readyViewer.reconcile(
+            committed: nil,
+            eligible: Set(readyViewer.pageIDs),
+        )
+        #expect(didRestoreEligibility)
+        let readID: UInt64 = 2
+        viewport.controller.apply(model(
+            readyViewer,
+            resources: [assetID: viewport.resource],
+            client: viewport.client,
+            readID: readID,
+            onDeliveryReadID: { deliveries.continuation.yield($0) },
+        ))
+        viewport.collection.layoutIfNeeded()
+        viewport.controller.viewDidLayoutSubviews()
+        viewport.collection.layoutIfNeeded()
+        var receivedRendition = false
+        while let deliveredReadID = await delivered.next() {
+            if deliveredReadID == readID {
+                receivedRendition = true
+                break
+            }
+        }
+        #expect(receivedRendition)
+        #expect(viewport.cell.hasImage)
+        #expect(abs(viewport.scroll.zoomScale / viewport.scroll.minimumZoomScale - 1) < 0.01)
         viewport.controller.clear()
     }
 
