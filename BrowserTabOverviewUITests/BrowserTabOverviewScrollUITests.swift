@@ -284,15 +284,30 @@ final class BrowserTabOverviewScrollUITests: XCTestCase {
         XCTAssertTrue(favoriteItem.waitForExistence(timeout: 5), app.debugDescription)
         favoriteItem.tap()
         XCTAssertTrue(back.waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons["media-library.favorite-action"].label, "Remove from Favorites")
-        app.buttons["media-library.favorite-action"].tap()
+        let removeFavorite = app.buttons["media-library.favorite-action"]
+        XCTAssertEqual(removeFavorite.label, "Remove from Favorites")
+        let removeFavoriteEnabled = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "isEnabled == true"),
+            object: removeFavorite,
+        )
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [removeFavoriteEnabled], timeout: 5),
+            .completed,
+            app.debugDescription,
+        )
+        removeFavorite.tap()
         let favoriteCommand = "favorite:favorite-action-item.png:false"
         let expectedLog = previousCommands + "|" + favoriteCommand + "|" + favoriteCommand
         let removedFavorite = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "label == %@", expectedLog),
             object: commandLog,
         )
-        XCTAssertEqual(XCTWaiter.wait(for: [removedFavorite], timeout: 5), .completed)
+        let commandWaitResult = XCTWaiter.wait(for: [removedFavorite], timeout: 5)
+        XCTAssertEqual(
+            commandWaitResult,
+            .completed,
+            "Expected exact favorite command log: \(expectedLog)\nObserved: \(commandLog.label)\n\(app.debugDescription)",
+        )
         back.tap()
         app.navigationBars["Favorites"].buttons["Collections"].tap()
 
