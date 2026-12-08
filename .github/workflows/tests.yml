@@ -19,7 +19,10 @@ jobs:
   test:
     name: iOS tests
     runs-on: xcode-27
-    timeout-minutes: 60
+    # The prior successful iOS job took 56m59s (51m46s in make test). The
+    # longest observed job took 63m38s, including 57m36s before cancellation
+    # for an unspecified reason. An 80-minute budget leaves 16m22s over that.
+    timeout-minutes: 80
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
 
@@ -62,9 +65,8 @@ jobs:
       - name: Run tests
         run: make test VERIFIED_SIMULATOR_UDID="${{ steps.toolchain.outputs.simulator_udid }}" TEST_RESULTS_DIRECTORY="$GITHUB_WORKSPACE/.build/TestResults"
 
-      # Preserve both iPhone result bundles for diagnosis. The upload is
-      # advisory: a missing bundle is a warning and an upload failure must not
-      # change the test step outcome or the blocking gate.
+      # Keep completed bundles and temporary bundles still present after cancellation.
+      # Upload failures stay advisory and do not change the test gate.
       - name: Upload iPhone test evidence
         id: upload_iphone_evidence
         if: always()
@@ -72,7 +74,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: iphone-test-evidence
-          path: .build/TestResults
+          path: |
+            .build/TestResults
+            .build/xcodebuild-test.*/*.xcresult
           if-no-files-found: warn
 
   # Visual snapshot qualification runs in its own job so its duration and result

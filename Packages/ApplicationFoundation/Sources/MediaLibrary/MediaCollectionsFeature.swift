@@ -36,6 +36,25 @@ public struct MediaCollectionsFeature {
         case failed
     }
 
+    /// Returns only the Library content accepted for this read.
+    public static func viewerLibrary(in read: ReadState) -> MediaLibrarySnapshot? {
+        switch read {
+        case let .ready(projection):
+            projection.library
+        case let .libraryOnly(library, _, _):
+            library
+        case .waiting,
+             .loading,
+             .failed:
+            nil
+        }
+    }
+
+    /// A complete canonical read can establish removal even when organization is unavailable.
+    public static func viewerCommittedIDs(in read: ReadState) -> Set<UUID>? {
+        viewerLibrary(in: read)?.committedAssetIDs
+    }
+
     /// Read and edit progress shared by the Library and Collections tabs.
     @ObservableState
     public struct State: Equatable, Sendable {

@@ -490,9 +490,12 @@ struct RootFeatureTests {
         vault.sessionSettings.autoLockTimeout = .seconds30
         let store = makeRootStore(vault: vault, now: { currentTime.value })
 
-        await store.send(.applicationPhaseChanged(.inactive))
+        await store.send(.applicationPhaseChanged(.inactive)) {
+            $0.vault.shell.isViewerConcealed = true
+        }
         currentTime.withValue { $0 = backgroundStart.advanced(by: .seconds(90)) }
         await store.send(.applicationPhaseChanged(.background)) {
+            $0.vault.shell.isViewerConcealed = true
             $0.applicationReturnPending = true
             $0.autoLockBackgroundStartedAt = backgroundStart.advanced(by: .seconds(90))
             $0.autoLockTimeoutAtBackground = .seconds(30)
@@ -562,6 +565,7 @@ struct RootFeatureTests {
         let store = makeRootStore(vault: vault, now: { currentTime.value })
 
         await store.send(.applicationPhaseChanged(.background)) {
+            $0.vault.shell.isViewerConcealed = true
             $0.applicationReturnPending = true
             $0.autoLockBackgroundStartedAt = backgroundStart
             $0.autoLockTimeoutAtBackground = .seconds(30)
@@ -633,6 +637,7 @@ struct RootFeatureTests {
         let store = makeRootStore(vault: vault, now: { currentTime.value })
 
         await store.send(.applicationPhaseChanged(.background)) {
+            $0.vault.shell.isViewerConcealed = true
             $0.applicationReturnPending = true
             $0.autoLockBackgroundStartedAt = backgroundStart
             $0.autoLockTimeoutAtBackground = VaultAutoLockTimeout.minutes15.duration
@@ -720,12 +725,14 @@ struct RootFeatureTests {
                 let store = makeRootStore(vault: vault, now: { currentTime.value })
 
                 await store.send(.applicationPhaseChanged(.background)) {
+                    $0.vault.shell.isViewerConcealed = true
                     $0.applicationReturnPending = true
                     $0.autoLockBackgroundStartedAt = backgroundStart
                     $0.autoLockTimeoutAtBackground = duration
                 }
                 currentTime.withValue { $0 = backgroundStart.advanced(by: elapsed) }
                 await store.send(.applicationPhaseChanged(.active)) {
+                    $0.vault.shell.isViewerConcealed = false
                     $0.autoLockBackgroundStartedAt = nil
                     $0.autoLockTimeoutAtBackground = nil
                     $0.applicationReturnPending = false
@@ -823,6 +830,7 @@ struct RootFeatureTests {
         let store = makeRootStore(vault: vault, now: { currentTime.value })
 
         await store.send(.applicationPhaseChanged(.background)) {
+            $0.vault.shell.isViewerConcealed = true
             $0.applicationReturnPending = true
             $0.autoLockBackgroundStartedAt = backgroundStart
             $0.autoLockTimeoutAtBackground = .seconds(30)
@@ -859,6 +867,7 @@ struct RootFeatureTests {
         let store = makeRootStore(vault: vault, now: { currentTime.value })
 
         await store.send(.applicationPhaseChanged(.background)) {
+            $0.vault.shell.isViewerConcealed = true
             $0.applicationReturnPending = true
             $0.autoLockBackgroundStartedAt = backgroundStart
             $0.autoLockTimeoutAtBackground = .seconds(30)

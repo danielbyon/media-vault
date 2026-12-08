@@ -76,6 +76,9 @@ public struct MediaLibrarySnapshot: Equatable, Sendable {
     /// Resources used only by assets hidden while recovery is unresolved.
     let recoveryWithheldResourceIDs: Set<UUID>
 
+    /// Canonical asset IDs from a complete read, before applying recovery visibility.
+    let committedAssetIDs: Set<UUID>?
+
     /// Creates a snapshot returned by the media-library client.
     public init(
         assets: [MediaAsset],
@@ -94,11 +97,13 @@ public struct MediaLibrarySnapshot: Equatable, Sendable {
         pendingDuplicateDecisions: [MediaDuplicateDecisionRequest],
         recoveredIngestionIDs: Set<UUID>,
         recoveryWithheldResourceIDs: Set<UUID> = [],
+        committedAssetIDs: Set<UUID>? = nil,
     ) {
         self.assets = assets
         self.pendingDuplicateDecisions = pendingDuplicateDecisions
         self.recoveredIngestionIDs = recoveredIngestionIDs
         self.recoveryWithheldResourceIDs = recoveryWithheldResourceIDs
+        self.committedAssetIDs = committedAssetIDs
     }
 
     /// Compares the Library content exposed to callers.
@@ -106,6 +111,7 @@ public struct MediaLibrarySnapshot: Equatable, Sendable {
         lhs.assets == rhs.assets
             && lhs.pendingDuplicateDecisions == rhs.pendingDuplicateDecisions
             && lhs.recoveryWithheldResourceIDs == rhs.recoveryWithheldResourceIDs
+            && lhs.committedAssetIDs == rhs.committedAssetIDs
     }
 }
 

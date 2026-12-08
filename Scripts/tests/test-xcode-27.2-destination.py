@@ -47,6 +47,12 @@ elif tool == "xcrun":
         summary = bundle / "summary.json"
         print(summary.read_text() if summary.exists() else '{"totalTestCount": 3}')
         if os.environ.get("SCENARIO") == "summary-error": sys.exit(2)
+    elif args[:4] == ["xcresulttool", "get", "test-results", "test-details"]:
+        identifier = args[args.index("--test-id") + 1]
+        runs = 14 if "nativeConcealmentOccludesLoadedViewer" in identifier else 1
+        if os.environ.get("SCENARIO") == "missing-viewer-case": runs -= 1
+        print(json.dumps(dict(testIdentifier=identifier, testResult="Passed",
+                              testRuns=[{"result": "Passed"}] * runs)))
     elif args[:3] == ["xcresulttool", "export", "attachments"]:
         bundle = pathlib.Path(args[args.index("--path") + 1])
         output = pathlib.Path(args[args.index("--output-path") + 1])
@@ -286,8 +292,8 @@ class DestinationTests(unittest.TestCase):
                         self.destination(name=NAME, udid=UDID),
                         self.destination(name=ipad_name, udid=ipad_udid),
                     ]
-                    expected_schemes = ["App", "ApplicationFoundation-Package", "App"]
-                    expected_udids = [UDID, UDID, ipad_udid]
+                    expected_schemes = ["App", "ApplicationFoundation-Package", "App", "BrowserTabOverviewUITests"]
+                    expected_udids = [UDID, UDID, ipad_udid, UDID]
                 else:
                     self.devices = {"devices": {RUNTIME: [self.device(name=ipad_name)]}}
                     self.destinations = [self.destination(name=ipad_name)]
@@ -304,6 +310,33 @@ class DestinationTests(unittest.TestCase):
                                  expected_schemes)
                 self.assertEqual([args[args.index("-destination") + 1].rsplit("=", 1)[-1]
                                   for args in commands], expected_udids)
+                if target == "test":
+                    self.assertIn(
+                        "-only-testing:AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/"
+                        "nativeConcealmentRetiresViewerToken(_:)",
+                        commands[2],
+                    )
+                    self.assertIn(
+                        "-only-testing:AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/"
+                        "nativeConcealmentOccludesLoadedViewer(_:_:)",
+                        commands[2],
+                    )
+                    viewer_suite = "-only-testing:BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/"
+                    self.assertEqual(
+                        [arg for arg in commands[3] if arg.startswith("-only-testing:")],
+                        [
+                            viewer_suite + "testMediaViewerNativeGesturesAndChrome",
+                            viewer_suite + "testGridPreferenceAlertWaitsForViewerDismissal",
+                        ],
+                    )
+                    missing_viewer = subprocess.run(
+                        [MAKE, target, f"XCODE_WRAPPER={self.wrapper}",
+                         f"VERIFIED_SIMULATOR_UDID={UDID}", f"PATH={self.env['PATH']}"],
+                        cwd=checkout, env=dict(self.env, SCENARIO="missing-viewer-case"),
+                        text=True, capture_output=True,
+                    )
+                    self.assertNotEqual(missing_viewer.returncode, 0)
+                    self.assertIn("Expected 14 passing cases", missing_viewer.stderr)
 
 
     def native_run(self, scenario="", scale="3", **overrides):

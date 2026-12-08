@@ -7,6 +7,8 @@
 
 import BrowserFeature
 import ComposableArchitecture
+import Dependencies
+import Foundation
 import MediaLibrary
 import SwiftUI
 import UIKit
@@ -173,6 +175,12 @@ public struct VaultCredentialView: View {
 public struct VaultShellView: View {
     private let store: StoreOf<VaultShellFeature>
     private let sessionSettings: VaultSessionSettings
+    private let isPrivacyCovered: Bool
+    private let viewerClient: MediaLibraryClient?
+    @Dependency(\.mediaLibrary)
+    private var mediaLibrary
+    @State
+    private var discardedGridImages = false
     private let onLock: () -> Void
     private let onEmergencyLockGesture: @MainActor @Sendable (VaultEmergencyLockGesture, Bool) -> Void
     private let onSessionSettingsChanged: (VaultSessionSettings) -> Void
@@ -183,12 +191,16 @@ public struct VaultShellView: View {
     public init(
         store: StoreOf<VaultShellFeature>,
         sessionSettings: VaultSessionSettings,
+        isPrivacyCovered: Bool = false,
+        viewerClient: MediaLibraryClient? = nil,
         onLock: @escaping () -> Void,
         onEmergencyLockGesture: @escaping @MainActor @Sendable (VaultEmergencyLockGesture, Bool) -> Void,
         onSessionSettingsChanged: @escaping (VaultSessionSettings) -> Void,
     ) {
         self.store = store
         self.sessionSettings = sessionSettings
+        self.isPrivacyCovered = isPrivacyCovered
+        self.viewerClient = viewerClient
         self.onLock = onLock
         self.onEmergencyLockGesture = onEmergencyLockGesture
         self.onSessionSettingsChanged = onSessionSettingsChanged
@@ -196,6 +208,55 @@ public struct VaultShellView: View {
 
     /// Renders the three top-level destinations and navigation-presented settings.
     public var body: some View {
+        ZStack {
+            navigation
+                .environment(\.mediaGridViewer, gridViewerContext)
+                .disabled(store.viewer != nil)
+                .allowsHitTesting(store.viewer == nil)
+                .accessibilityHidden(store.viewer != nil)
+            if let viewer = store.viewer, !isPrivacyCovered, !viewer.isConcealed {
+                MediaViewerView(
+                    viewer: viewer,
+                    client: viewerClient ?? mediaLibrary,
+                    collections: store.scope(state: \.collections, action: \.collections),
+                    isCurrent: { store.viewer?.accepts($0) == true && !store.isViewerConcealed },
+                    isCurrentPanel: { token, generation in
+                        store.viewer?.accepts(token) == true && store.viewer?.panelGeneration == generation
+                    },
+                    onAction: { store.send(.viewer($0, $1)) },
+                    onLock: onLock,
+                )
+                .id(viewer.id)
+                .zIndex(1)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            if store.viewer != nil {
+                discardedGridImages = true
+            }
+        }
+        .onChange(of: store.viewer?.id) { _, _ in discardedGridImages = false }
+        .modifier(EmergencyLockGestureObserver(
+            gesture: sessionSettings.emergencyLockGesture,
+            isForeground: scenePhase == .active,
+            onRecognized: onEmergencyLockGesture,
+        ))
+    }
+
+    private var gridViewerContext: MediaGridViewerContext {
+        MediaGridViewerContext(
+            isPresented: store.viewer != nil,
+            isConcealed: isPrivacyCovered || store.isViewerConcealed || discardedGridImages,
+            returnEntry: store.isViewerConcealed || isPrivacyCovered ? nil : store.viewerReturnEntry,
+            open: { store.send(.viewerOpened($0)) },
+            didRestore: { store.send(.viewerGridRestored($0)) },
+            allowsUnderlyingPresentation: {
+                store.viewer == nil && !store.isViewerConcealed && !isPrivacyCovered
+            },
+        )
+    }
+
+    private var navigation: some View {
         NavigationStack {
             TabView(selection: selectedTab) {
                 Tab("Library", systemImage: "photo.on.rectangle.angled", value: .library) {
@@ -234,16 +295,11 @@ public struct VaultShellView: View {
                 for: .navigationBar,
             )
             .background { browserKeyboardShortcutHost }
-            .modifier(EmergencyLockGestureObserver(
-                gesture: sessionSettings.emergencyLockGesture,
-                isForeground: scenePhase == .active,
-                onRecognized: onEmergencyLockGesture,
-            ))
             .sheet(
                 isPresented: Binding(
-                    get: { store.settingsPresented },
+                    get: { store.viewer == nil && !store.isViewerConcealed && store.settingsPresented },
                     set: { isPresented in
-                        if !isPresented {
+                        if !isPresented, store.viewer == nil, !store.isViewerConcealed {
                             store.send(.settingsDismissed)
                         }
                     },

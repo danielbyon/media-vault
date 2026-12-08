@@ -123,6 +123,7 @@ public struct MediaLibraryClient: Sendable {
     /// Loads exact canonical bytes for rendering a committed resource.
     public var resourceData: @Sendable (MediaResource) async throws -> Data
 
+    private var viewerResourceData: (@Sendable (MediaResource, Int) throws -> Data)?
     private let resourceDataSynchronously: (@Sendable (MediaResource) throws -> Data)?
     private let resourceLoadFence: MediaLibraryResourceLoadFence
     private let importFileOutcomeForSession: (@Sendable (URL, UInt64) async throws -> MediaImportOutcome)?
@@ -263,6 +264,27 @@ public struct MediaLibraryClient: Sendable {
         }
 
         let data = try await resourceData(resource)
+        return resourceLoadFence.isCurrent(generation) ? data : nil
+    }
+
+    /// Limits the viewer's encoded read without changing other resource consumers.
+    func viewerData(for resource: MediaResource, generation: UInt64, maximumBytes: Int) async throws -> Data? {
+        guard resource.byteCount >= 0, resource.byteCount <= maximumBytes else {
+            throw MediaLibraryStoreError.unavailable
+        }
+        guard let viewerResourceData else {
+            let data = try await resourceDataIfCurrent(resource, generation: generation)
+            guard let data, data.count <= maximumBytes else {
+                return nil
+            }
+
+            return data
+        }
+        guard resourceLoadFence.claimRead(generation: generation) else {
+            return nil
+        }
+
+        let data = try viewerResourceData(resource, maximumBytes)
         return resourceLoadFence.isCurrent(generation) ? data : nil
     }
 }
@@ -412,6 +434,7 @@ extension MediaLibraryClient: DependencyKey {
         client.collections = importer.makeCollectionsClient(store: store, database: database, hooks: hooks)
         client.gridImagePipeline = gridImagePipeline
         client.gridImageCache = gridImageCache
+        client.viewerResourceData = { try resources.verifiedData(for: $0, maximumBytes: $1) }
         return client
     }
 

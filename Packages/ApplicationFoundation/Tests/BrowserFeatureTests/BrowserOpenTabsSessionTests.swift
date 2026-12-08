@@ -10,8 +10,8 @@
 import ConcurrencyExtras
 import Dispatch
 import Foundation
+import ObjectiveC
 import Testing
-import XCTest
 @testable import BrowserFeature
 
 @Suite("Browser open-tabs session projection and persistence")
@@ -121,228 +121,217 @@ struct BrowserOpenTabsSessionTests {
         #expect(restored.tabs[1].isStartPage)
     }
 
-    @Test("Revision reservations stay responsive during storage mutations")
-    func revisionReservationDoesNotWaitForMutation() async {
-        let waitTimeout: TimeInterval = 10
-        let cleanupTimeout: TimeInterval = 5
-        let gate = BrowserPersistenceRevisionGate()
-        let mutationWorkerScheduled = XCTestExpectation(description: "mutation worker scheduled")
-        let mutationWorkerEntered = XCTestExpectation(description: "mutation worker entered")
-        let mutationEntered = XCTestExpectation(description: "storage mutation entered")
-        let mutationReleased = XCTestExpectation(description: "storage mutation released")
-        let mutationWorkerCompleted = XCTestExpectation(description: "mutation worker completed")
-        let reservationWorkerScheduled = XCTestExpectation(description: "reservation worker scheduled")
-        let reservationWorkerEntered = XCTestExpectation(description: "reservation worker entered")
-        let reservationAttemptStarted = XCTestExpectation(description: "revision reservation attempt started")
-        let reservationCompleted = XCTestExpectation(description: "revision reservation completed")
-        let reservationWorkerCompleted = XCTestExpectation(description: "reservation worker completed")
-        let mutationQueue = DispatchQueue(label: "BrowserOpenTabsSessionTests.mutation", qos: .userInitiated)
-        let reservationQueue = DispatchQueue(label: "BrowserOpenTabsSessionTests.reservation", qos: .userInitiated)
-        let releaseMutation = DispatchSemaphore(value: 0)
-        let allowReservation = DispatchSemaphore(value: 0)
-        let mutationIsActive = LockIsolated(false)
-        let mutationWasAccepted = LockIsolated(false)
-        let mutationReleaseSucceeded = LockIsolated(false)
-        let reservation = LockIsolated<(revision: UInt64, occurredDuringMutation: Bool)?>(nil)
-        var mutationWasScheduled = false
-        var reservationWasScheduled = false
-        var mutationScheduledResult: XCTWaiter.Result?
-        var mutationWorkerEntryResult: XCTWaiter.Result?
-        var mutationEntryResult: XCTWaiter.Result?
-        var reservationScheduledResult: XCTWaiter.Result?
-        var reservationWorkerEntryResult: XCTWaiter.Result?
-        var reservationAttemptResult: XCTWaiter.Result?
-        var reservationCompletionResult: XCTWaiter.Result?
-        var mutationReleaseResult: XCTWaiter.Result?
-        var mutationCompletionResult: XCTWaiter.Result?
-        var reservationCompletionCleanupResult: XCTWaiter.Result?
-        await withTaskCancellationHandler {
-            // Blocking work stays on dedicated GCD workers, outside Swift's cooperative task executor.
-            mutationQueue.async {
-                mutationWorkerEntered.fulfill()
-                mutationWasAccepted.setValue(gate.perform(revision: 1) {
-                    mutationIsActive.setValue(true)
-                    mutationEntered.fulfill()
-                    mutationReleaseSucceeded.setValue(releaseMutation.wait(timeout: .now() + 30) == .success)
-                    mutationIsActive.setValue(false)
-                    mutationReleased.fulfill()
-                })
-                mutationWorkerCompleted.fulfill()
-            }
-            mutationWasScheduled = true
-            mutationWorkerScheduled.fulfill()
-            mutationScheduledResult = await XCTWaiter.fulfillment(of: [mutationWorkerScheduled], timeout: waitTimeout)
-            if mutationScheduledResult == .completed {
-                mutationWorkerEntryResult = await XCTWaiter.fulfillment(
-                    of: [mutationWorkerEntered],
-                    timeout: waitTimeout,
-                )
-            }
-            if mutationWorkerEntryResult == .completed {
-                mutationEntryResult = await XCTWaiter.fulfillment(of: [mutationEntered], timeout: waitTimeout)
-            }
-            if mutationEntryResult == .completed, !Task.isCancelled {
-                reservationQueue.async {
-                    defer { reservationWorkerCompleted.fulfill() }
-                    reservationWorkerEntered.fulfill()
-                    guard allowReservation.wait(timeout: .now() + 30) == .success else {
-                        return
-                    }
+    @Test("Completed worker events remain observable after their deadline")
+    func completedWorkerEventRemainsObservableAfterDeadline() async throws {
+        let events = WorkerEventRecorder()
+        events.record(.reservationCompleted)
+        let observerDeadline = DispatchTime.now() + .milliseconds(20)
+        try await Task.sleep(for: .milliseconds(50))
+        let delayedObserverResult = await events.wait(for: .reservationCompleted, until: observerDeadline)
 
-                    reservationAttemptStarted.fulfill()
-                    let revision = gate.reserve(after: 1)
-                    reservation.setValue((revision, mutationIsActive.value))
-                    reservationCompleted.fulfill()
-                }
-                reservationWasScheduled = true
-                reservationWorkerScheduled.fulfill()
-                reservationScheduledResult = await XCTWaiter.fulfillment(
-                    of: [reservationWorkerScheduled],
-                    timeout: waitTimeout,
-                )
-                if reservationScheduledResult == .completed {
-                    reservationWorkerEntryResult = await XCTWaiter.fulfillment(
-                        of: [reservationWorkerEntered],
-                        timeout: waitTimeout,
-                    )
-                }
-                if reservationWorkerEntryResult == .completed {
-                    allowReservation.signal()
-                    reservationAttemptResult = await XCTWaiter.fulfillment(
-                        of: [reservationAttemptStarted],
-                        timeout: waitTimeout,
-                    )
-                }
-                if reservationAttemptResult == .completed {
-                    reservationCompletionResult = await XCTWaiter.fulfillment(
-                        of: [reservationCompleted],
-                        timeout: waitTimeout,
-                    )
-                }
-            }
-            let cleanupResults = await waitForRevisionReservationWorkerCleanup(
-                mutationWasEntered: mutationEntryResult == .completed,
-                mutationWasScheduled: mutationWasScheduled,
-                reservationWasScheduled: reservationWasScheduled,
-                mutationRelease: releaseMutation,
-                allowReservation: allowReservation,
-                mutationReleased: mutationReleased,
-                mutationWorkerCompleted: mutationWorkerCompleted,
-                reservationWorkerCompleted: reservationWorkerCompleted,
-                timeout: cleanupTimeout,
-            )
-            mutationReleaseResult = cleanupResults.mutationRelease
-            mutationCompletionResult = cleanupResults.mutationCompletion
-            reservationCompletionCleanupResult = cleanupResults.reservationCompletion
-            if Task.isCancelled {
-                return
-            }
+        #expect(delayedObserverResult == .completed)
+    }
 
-            #expect(mutationScheduledResult == .completed)
-            #expect(mutationWorkerEntryResult == .completed)
-            #expect(mutationEntryResult == .completed)
-            #expect(reservationScheduledResult == .completed)
-            #expect(reservationWorkerEntryResult == .completed)
-            #expect(reservationAttemptResult == .completed)
-            #expect(reservationCompletionResult == .completed)
-            #expect(mutationReleaseResult == .completed)
-            #expect(mutationCompletionResult == .completed)
-            #expect(reservationCompletionCleanupResult == .completed)
-            #expect(mutationWasAccepted.value)
-            #expect(mutationReleaseSucceeded.value)
-            if reservationCompletionResult == .completed {
-                #expect(reservation.value?.occurredDuringMutation == true)
-                #expect(reservation.value?.revision == 2)
-            }
+    @Test("Timed-out event waits release their registrations")
+    func timedOutEventWaitsReleaseRegistrations() async {
+        let events = WorkerEventRecorder()
 
-        } onCancel: {
-            releaseRevisionReservationWorkers(mutation: releaseMutation, reservation: allowReservation)
+        for _ in 0 ..< 3 {
+            let deadline = DispatchTime.now() + .milliseconds(5)
+            let outcome = await events.wait(for: .reservationCompleted, until: deadline)
+            #expect(outcome == .timedOut)
+            #expect(events.activeWaiterCount == 0)
         }
+
+        let deadline = DispatchTime.now() + .milliseconds(5)
+        let outcome = await events.waitForAll(
+            [.mutationReleased, .reservationWorkerCompleted],
+            until: deadline,
+        )
+        #expect(outcome == .timedOut)
+        #expect(events.activeWaiterCount == 0)
+    }
+
+    @Test("Cancellation wakes and unregisters an event waiter")
+    func cancellationWakesAndUnregistersEventWaiter() async throws {
+        let events = WorkerEventRecorder()
+        let deadline = WorkerSynchronizationBudget()
+        let waiterTask = Task {
+            let outcome = await events.wait(
+                for: .reservationCompleted,
+                until: deadline.operation,
+                stopOnCancellation: true,
+                onWaiterRegistered: { events.record(.eventWaiterRegistered) },
+            )
+            events.record(.eventWaiterCompleted)
+            return outcome
+        }
+
+        func cancelAndVerifyWorkerCleanup() async {
+            events.record(.coordinationCancelled)
+            let cleanupResult = await events.wait(for: .eventWaiterCompleted, until: deadline.cleanupDeadline)
+            #expect(cleanupResult == .completed)
+            let waiterOutcome = await waiterTask.value
+            #expect(waiterOutcome == .cancelled)
+            #expect(events.activeWaiterCount == 0)
+        }
+
+        let registrationResult = await withTaskCancellationHandler {
+            await events.wait(for: .eventWaiterRegistered, until: deadline.operation)
+        } onCancel: {
+            events.record(.coordinationCancelled)
+        }
+        if registrationResult != .completed {
+            await cancelAndVerifyWorkerCleanup()
+        }
+        try #require(
+            registrationResult == .completed,
+            "The worker must register its waiter before cancellation begins.",
+        )
+        await cancelAndVerifyWorkerCleanup()
+    }
+
+    @Test("Revision reservations complete while a storage mutation is active")
+    func revisionReservationDoesNotWaitForMutation() async throws {
+        let observation = await observeRevisionReservation(using: BrowserPersistenceRevisionGate())
+        try #require(!observation.wasCancelled)
+
+        #expect(observation.mutationEntered == .completed)
+        #expect(observation.reservationAttemptStarted == .completed)
+        #expect(observation.reservationCompletion == .completed)
+        #expect(observation.reservationCompletedBeforeMutationRelease)
+        #expect(observation.mutationWasAccepted)
+        #expect(observation.mutationWasReleased)
+        #expect(observation.reservation?.revision == 2)
+        #expect(observation.reservation?.occurredDuringMutation == true)
+        #expect(observation.workerCleanup == .completed)
+        #expect(observation.satisfiesReservationContract)
+    }
+
+    @Test("Mutation-serialized reservations fail the concurrency contract")
+    func mutationSerializedGateFailsReservationContract() async throws {
+        let observation = await observeRevisionReservation(using: MutationSerializedRevisionGate())
+        try #require(!observation.wasCancelled)
+
+        #expect(observation.mutationEntered == .completed)
+        #expect(observation.reservationAttemptStarted == .completed)
+        #expect(observation.reservationCompletion == .timedOut)
+        #expect(observation.reservationObservedActiveMutation == true)
+        #expect(!observation.reservationCompletedBeforeMutationRelease)
+        #expect(observation.mutationWasReleased)
+        #expect(observation.reservation?.revision == 2)
+        #expect(observation.reservation?.occurredDuringMutation == false)
+        #expect(observation.workerCleanup == .completed)
+        #expect(!observation.satisfiesReservationContract)
     }
 
     @Test("Cancellation releases revision reservation and mutation workers")
     func cancellationReleasesRevisionReservationWorkers() async {
-        let waitTimeout: TimeInterval = 10
-        let cleanupTimeout: TimeInterval = 5
-        let gate = BrowserPersistenceRevisionGate()
-        let mutationEntered = XCTestExpectation(description: "cancellation-test mutation entered")
-        let reservationWorkerEntered = XCTestExpectation(description: "cancellation-test reservation worker entered")
-        let reservationAttemptStarted = XCTestExpectation(description: "cancellation-test reservation attempt started")
-        let mutationWorkerCompleted = XCTestExpectation(description: "cancellation-test mutation worker completed")
-        let reservationWorkerCompleted =
-            XCTestExpectation(description: "cancellation-test reservation worker completed")
+        let deadline = WorkerSynchronizationBudget()
+        let gate = MutationSerializedRevisionGate()
+        let events = WorkerEventRecorder()
         let mutationQueue = DispatchQueue(
-            label: "BrowserOpenTabsSessionTests.cancellation-mutation",
-            qos: .userInitiated,
+            label: "BrowserOpenTabsSessionTests.mutation-worker",
+            qos: .default,
         )
         let reservationQueue = DispatchQueue(
-            label: "BrowserOpenTabsSessionTests.cancellation-reservation",
-            qos: .userInitiated,
+            label: "BrowserOpenTabsSessionTests.reservation-worker",
+            qos: .default,
         )
         let releaseMutation = DispatchSemaphore(value: 0)
-        let allowReservation = DispatchSemaphore(value: 0)
         let cancellationHandlerRan = LockIsolated(false)
-        let cancellationWaitInstalled = XCTestExpectation(description: "cancellation handler wait installed")
         let cancellationWait = OneShotCheckedContinuation()
-        let mutationWorkerDidComplete = LockIsolated(false)
-        let reservationWorkerDidComplete = LockIsolated(false)
-        let cleanupWaitResult = LockIsolated<Int?>(nil)
+        let cleanupWaitResult = LockIsolated<WorkerWaitOutcome?>(nil)
 
         let coordinatingTask = Task {
             await withTaskCancellationHandler {
                 mutationQueue.async {
                     _ = gate.perform(revision: 1) {
-                        mutationEntered.fulfill()
+                        events.record(.mutationEntered)
                         reservationQueue.async {
-                            defer {
-                                reservationWorkerDidComplete.setValue(true)
-                                reservationWorkerCompleted.fulfill()
-                            }
-                            reservationWorkerEntered.fulfill()
-                            guard allowReservation.wait(timeout: .now() + 30) == .success else {
-                                return
-                            }
-
-                            reservationAttemptStarted.fulfill()
+                            defer { events.record(.reservationWorkerCompleted) }
+                            events.record(.reservationWorkerEntered)
+                            events.record(.reservationAttemptStarted)
                             _ = gate.reserve(after: 1)
+                            events.record(.reservationCompleted)
                         }
-                        releaseMutation.wait(timeout: .now() + 30)
+                        releaseMutation.wait()
+                        events.record(.mutationReleased)
                     }
-                    mutationWorkerDidComplete.setValue(true)
-                    mutationWorkerCompleted.fulfill()
+                    events.record(.mutationWorkerCompleted)
                 }
 
                 await withCheckedContinuation { continuation in
                     cancellationWait.install(continuation)
-                    cancellationWaitInstalled.fulfill()
+                    events.record(.cancellationWaitInstalled)
                 }
 
-                let result = await waitForExpectationsIgnoringCancellation(
-                    of: [reservationAttemptStarted, mutationWorkerCompleted, reservationWorkerCompleted],
-                    timeout: cleanupTimeout,
+                let result = await events.waitForAll(
+                    [
+                        .reservationAttemptStarted,
+                        .reservationCompleted,
+                        .mutationReleased,
+                        .mutationWorkerCompleted,
+                        .reservationWorkerCompleted,
+                    ],
+                    until: deadline.cleanupDeadline,
                 )
-                cleanupWaitResult.setValue(result.rawValue)
+                cleanupWaitResult.setValue(result)
             } onCancel: {
                 cancellationHandlerRan.setValue(true)
-                releaseRevisionReservationWorkers(mutation: releaseMutation, reservation: allowReservation)
+                events.record(.coordinationCancelled)
+                releaseMutation.signal()
                 cancellationWait.resume()
             }
         }
         defer { coordinatingTask.cancel() }
 
-        let cancellationWaitResult = await XCTWaiter.fulfillment(of: [cancellationWaitInstalled], timeout: waitTimeout)
-        let reservationEntryResult = await XCTWaiter.fulfillment(of: [reservationWorkerEntered], timeout: waitTimeout)
-        let mutationEntryResult = await XCTWaiter.fulfillment(of: [mutationEntered], timeout: waitTimeout)
-        coordinatingTask.cancel()
-        await coordinatingTask.value
+        let (
+            cancellationWaitResult,
+            reservationEntryResult,
+            mutationEntryResult,
+            reservationAttemptResult,
+            reservationObservedMutation,
+        ) = await withTaskCancellationHandler {
+            let cancellationWaitResult = await events.wait(
+                for: .cancellationWaitInstalled,
+                until: deadline.operation,
+            )
+            let reservationEntryResult = await events.wait(
+                for: .reservationWorkerEntered,
+                until: deadline.operation,
+            )
+            let mutationEntryResult = await events.wait(
+                for: .mutationEntered,
+                until: deadline.operation,
+            )
+            let reservationAttemptResult = await events.wait(
+                for: .reservationAttemptStarted,
+                until: deadline.operation,
+            )
+            let reservationObservedMutation = await gate.waitForReservationToObserveActiveMutation(
+                until: deadline.operation,
+            )
+            coordinatingTask.cancel()
+            await coordinatingTask.value
+            return (
+                cancellationWaitResult,
+                reservationEntryResult,
+                mutationEntryResult,
+                reservationAttemptResult,
+                reservationObservedMutation,
+            )
+        } onCancel: {
+            coordinatingTask.cancel()
+        }
 
         #expect(cancellationWaitResult == .completed)
         #expect(reservationEntryResult == .completed)
         #expect(mutationEntryResult == .completed)
+        #expect(reservationAttemptResult == .completed)
+        #expect(reservationObservedMutation)
         #expect(cancellationHandlerRan.value)
-        #expect(mutationWorkerDidComplete.value)
-        #expect(reservationWorkerDidComplete.value)
-        #expect(cleanupWaitResult.value == XCTWaiter.Result.completed.rawValue)
+        #expect(cleanupWaitResult.value == .completed)
     }
 
     @Test("Newer save and purge revisions reject older asynchronous work")
@@ -810,11 +799,6 @@ struct BrowserOpenTabsSessionTests {
     }
 }
 
-private func releaseRevisionReservationWorkers(mutation: DispatchSemaphore, reservation: DispatchSemaphore) {
-    mutation.signal()
-    reservation.signal()
-}
-
 private final class OneShotCheckedContinuation: @unchecked Sendable {
     private typealias State = (
         continuation: CheckedContinuation<Void, Never>?,
@@ -851,56 +835,411 @@ private final class OneShotCheckedContinuation: @unchecked Sendable {
     }
 }
 
-private func waitForRevisionReservationWorkerCleanup(
-    mutationWasEntered: Bool,
-    mutationWasScheduled: Bool,
-    reservationWasScheduled: Bool,
-    mutationRelease: DispatchSemaphore,
-    allowReservation: DispatchSemaphore,
-    mutationReleased: XCTestExpectation,
-    mutationWorkerCompleted: XCTestExpectation,
-    reservationWorkerCompleted: XCTestExpectation,
-    timeout: TimeInterval,
-) async -> (
-    mutationRelease: XCTWaiter.Result?,
-    mutationCompletion: XCTWaiter.Result?,
-    reservationCompletion: XCTWaiter.Result?,
-) {
-    releaseRevisionReservationWorkers(mutation: mutationRelease, reservation: allowReservation)
-
-    var mutationReleaseResult: XCTWaiter.Result?
-    var mutationCompletionResult: XCTWaiter.Result?
-    var reservationCompletionResult: XCTWaiter.Result?
-
-    if mutationWasEntered {
-        mutationReleaseResult = await waitForExpectationsIgnoringCancellation(
-            of: [mutationReleased],
-            timeout: timeout,
-        )
-    }
-    if mutationWasScheduled {
-        mutationCompletionResult = await waitForExpectationsIgnoringCancellation(
-            of: [mutationWorkerCompleted],
-            timeout: timeout,
-        )
-    }
-    if reservationWasScheduled {
-        reservationCompletionResult = await waitForExpectationsIgnoringCancellation(
-            of: [reservationWorkerCompleted],
-            timeout: timeout,
-        )
-    }
-
-    return (mutationReleaseResult, mutationCompletionResult, reservationCompletionResult)
+private enum WorkerSynchronizationEvent: Hashable, CaseIterable {
+    case mutationEntered
+    case mutationReleased
+    case mutationWorkerCompleted
+    case reservationWorkerEntered
+    case reservationAttemptStarted
+    case reservationObservedActiveMutation
+    case reservationCompleted
+    case reservationWorkerCompleted
+    case eventWaiterRegistered
+    case eventWaiterCompleted
+    case cancellationWaitInstalled
+    case coordinationCancelled
 }
 
-private func waitForExpectationsIgnoringCancellation(
-    of expectations: [XCTestExpectation],
-    timeout: TimeInterval,
-) async -> XCTWaiter.Result {
-    // Keep bounded worker cleanup alive if the coordinating test task is canceled.
-    let waiter = Task.detached {
-        await XCTWaiter.fulfillment(of: expectations, timeout: timeout)
+private struct WorkerEventRecord {
+    let sequence: UInt64
+    let uptimeNanoseconds: UInt64
+}
+
+private enum WorkerWaitOutcome: Equatable {
+    case completed
+    case completedAfterDeadline
+    case timedOut
+    case cancelled
+}
+
+/// Holds one suspended observer until its events arrive or its deadline expires.
+private struct WorkerEventWaitRegistration {
+    let events: Set<WorkerSynchronizationEvent>
+    let observesCancellation: Bool
+    let deadline: DispatchTime
+    let continuation: CheckedContinuation<WorkerWaitOutcome, Never>
+    let timeout: DispatchWorkItem
+
+    func includes(_ event: WorkerSynchronizationEvent) -> Bool {
+        events.contains(event) || (observesCancellation && event == .coordinationCancelled)
     }
-    return await waiter.value
+}
+
+/// Latches worker events and resumes suspended observers when their event conditions are met.
+private final class WorkerEventRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private let deadlineQueue = DispatchQueue(
+        label: "BrowserOpenTabsSessionTests.event-wait-deadlines",
+        qos: .default,
+    )
+    private var records: [WorkerSynchronizationEvent: WorkerEventRecord] = [:]
+    private var nextSequence: UInt64 = 0
+    private var waiters: [UUID: WorkerEventWaitRegistration] = [:]
+
+    var activeWaiterCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return waiters.count
+    }
+
+    func record(_ event: WorkerSynchronizationEvent) {
+        lock.lock()
+        guard records[event] == nil else {
+            lock.unlock()
+            return
+        }
+
+        nextSequence += 1
+        records[event] = WorkerEventRecord(
+            sequence: nextSequence,
+            uptimeNanoseconds: DispatchTime.now().uptimeNanoseconds,
+        )
+        let readyWaiters = waiters.compactMap { waiterID, registration -> (UUID, WorkerWaitOutcome)? in
+            guard registration.includes(event),
+                  let outcome = recordedOutcome(
+                      for: registration.events,
+                      until: registration.deadline,
+                      stopOnCancellation: registration.observesCancellation,
+                  )
+            else {
+                return nil
+            }
+
+            return (waiterID, outcome)
+        }
+        var completedWaiters: [(DispatchWorkItem, CheckedContinuation<WorkerWaitOutcome, Never>, WorkerWaitOutcome)] =
+            []
+        for (waiterID, outcome) in readyWaiters {
+            guard let registration = waiters.removeValue(forKey: waiterID) else {
+                continue
+            }
+
+            completedWaiters.append((registration.timeout, registration.continuation, outcome))
+        }
+        lock.unlock()
+
+        for completedWaiter in completedWaiters {
+            completedWaiter.0.cancel()
+            completedWaiter.1.resume(returning: completedWaiter.2)
+        }
+    }
+
+    func wait(
+        for event: WorkerSynchronizationEvent,
+        until deadline: DispatchTime,
+        stopOnCancellation: Bool = false,
+        onWaiterRegistered: (() -> Void)? = nil,
+    ) async -> WorkerWaitOutcome {
+        await waitForEvents(
+            [event],
+            until: deadline,
+            stopOnCancellation: stopOnCancellation,
+            onWaiterRegistered: onWaiterRegistered,
+        )
+    }
+
+    func waitForAll(
+        _ events: Set<WorkerSynchronizationEvent>,
+        until deadline: DispatchTime,
+    ) async -> WorkerWaitOutcome {
+        await waitForEvents(events, until: deadline, stopOnCancellation: false, onWaiterRegistered: nil)
+    }
+
+    func precedes(
+        _ first: WorkerSynchronizationEvent,
+        _ second: WorkerSynchronizationEvent,
+    ) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let firstRecord = records[first], let secondRecord = records[second] else {
+            return false
+        }
+
+        return firstRecord.sequence < secondRecord.sequence
+    }
+
+    private func waitForEvents(
+        _ events: Set<WorkerSynchronizationEvent>,
+        until deadline: DispatchTime,
+        stopOnCancellation: Bool,
+        onWaiterRegistered: (() -> Void)?,
+    ) async -> WorkerWaitOutcome {
+        let waiterID = UUID()
+        return await withCheckedContinuation { continuation in
+            let timeout = DispatchWorkItem { [weak self] in
+                self?.finishWaiter(waiterID, with: .timedOut)
+            }
+            lock.lock()
+            if let outcome = recordedOutcome(
+                for: events,
+                until: deadline,
+                stopOnCancellation: stopOnCancellation,
+            ) {
+                lock.unlock()
+                continuation.resume(returning: outcome)
+                return
+            }
+            waiters[waiterID] = WorkerEventWaitRegistration(
+                events: events,
+                observesCancellation: stopOnCancellation,
+                deadline: deadline,
+                continuation: continuation,
+                timeout: timeout,
+            )
+            lock.unlock()
+
+            onWaiterRegistered?()
+            deadlineQueue.asyncAfter(deadline: deadline, execute: timeout)
+        }
+    }
+
+    private func finishWaiter(_ waiterID: UUID, with fallback: WorkerWaitOutcome) {
+        lock.lock()
+        guard let registration = waiters.removeValue(forKey: waiterID) else {
+            lock.unlock()
+            return
+        }
+
+        let outcome = recordedOutcome(
+            for: registration.events,
+            until: registration.deadline,
+            stopOnCancellation: registration.observesCancellation,
+        ) ?? fallback
+        lock.unlock()
+        registration.timeout.cancel()
+        registration.continuation.resume(returning: outcome)
+    }
+
+    private func recordedOutcome(
+        for events: Set<WorkerSynchronizationEvent>,
+        until deadline: DispatchTime,
+        stopOnCancellation: Bool,
+    ) -> WorkerWaitOutcome? {
+        if events.allSatisfy({ records[$0] != nil }) {
+            let allFinishedWithinDeadline = events.allSatisfy { event in
+                guard let record = records[event] else {
+                    return false
+                }
+
+                return record.uptimeNanoseconds <= deadline.uptimeNanoseconds
+            }
+            return allFinishedWithinDeadline ? .completed : .completedAfterDeadline
+        }
+        if stopOnCancellation, records[.coordinationCancelled] != nil {
+            return .cancelled
+        }
+        return nil
+    }
+}
+
+/// Keeps operation detection bounded and starts a fresh bounded window when cleanup begins.
+private struct WorkerSynchronizationBudget {
+    let operation: DispatchTime
+    var cleanupDeadline: DispatchTime {
+        .now() + .seconds(5)
+    }
+
+    init() {
+        operation = .now() + .seconds(10)
+    }
+}
+
+private protocol RevisionReservationGate: Sendable {
+    func reserve(after revision: UInt64) -> UInt64
+    func perform(revision: UInt64, _ operation: () -> Void) -> Bool
+}
+
+private protocol ReservationMutationObserver: Sendable {
+    func waitForReservationToObserveActiveMutation(until deadline: DispatchTime) async -> Bool
+}
+
+extension BrowserPersistenceRevisionGate: RevisionReservationGate {}
+
+/// Models a gate that holds reservations until its active mutation finishes.
+private final class MutationSerializedRevisionGate:
+    RevisionReservationGate,
+    ReservationMutationObserver,
+    @unchecked Sendable {
+    private let mutationLock = NSLock()
+    private let condition = NSCondition()
+    private let events = WorkerEventRecorder()
+    private var newestRevision: UInt64 = 0
+    private var mutationActive = false
+
+    func reserve(after revision: UInt64) -> UInt64 {
+        condition.lock()
+        if mutationActive {
+            events.record(.reservationObservedActiveMutation)
+            while mutationActive {
+                condition.wait()
+            }
+        }
+        let nextRevision = max(newestRevision, revision) + 1
+        newestRevision = nextRevision
+        condition.unlock()
+        return nextRevision
+    }
+
+    func perform(revision: UInt64, _ operation: () -> Void) -> Bool {
+        mutationLock.lock()
+        condition.lock()
+        guard revision >= newestRevision else {
+            condition.unlock()
+            mutationLock.unlock()
+            return false
+        }
+
+        newestRevision = revision
+        mutationActive = true
+        condition.unlock()
+
+        operation()
+
+        condition.lock()
+        mutationActive = false
+        condition.broadcast()
+        condition.unlock()
+        mutationLock.unlock()
+        return true
+    }
+
+    func waitForReservationToObserveActiveMutation(until deadline: DispatchTime) async -> Bool {
+        await events.wait(for: .reservationObservedActiveMutation, until: deadline) == .completed
+    }
+}
+
+private struct ReservationCompletion {
+    let revision: UInt64
+    let occurredDuringMutation: Bool
+}
+
+private struct ReservationObservation {
+    let mutationEntered: WorkerWaitOutcome?
+    let reservationAttemptStarted: WorkerWaitOutcome?
+    let reservationCompletion: WorkerWaitOutcome?
+    let reservationObservedActiveMutation: Bool?
+    let reservationCompletedBeforeMutationRelease: Bool
+    let workerCleanup: WorkerWaitOutcome?
+    let mutationWasAccepted: Bool
+    let mutationWasReleased: Bool
+    let reservation: ReservationCompletion?
+    let wasCancelled: Bool
+
+    var satisfiesReservationContract: Bool {
+        mutationEntered == .completed
+            && reservationAttemptStarted == .completed
+            && reservationCompletion == .completed
+            && reservationCompletedBeforeMutationRelease
+            && workerCleanup == .completed
+            && mutationWasAccepted
+            && mutationWasReleased
+            && reservation?.revision == 2
+            && reservation?.occurredDuringMutation == true
+    }
+}
+
+private func observeRevisionReservation(using gate: any RevisionReservationGate) async -> ReservationObservation {
+    let deadline = WorkerSynchronizationBudget()
+    let events = WorkerEventRecorder()
+    let mutationQueue = DispatchQueue(label: "RevisionReservationTests.mutation", qos: .default)
+    let reservationQueue = DispatchQueue(label: "RevisionReservationTests.reservation", qos: .default)
+    let releaseMutation = DispatchSemaphore(value: 0)
+    let mutationIsActive = LockIsolated(false)
+    let mutationWasAccepted = LockIsolated(false)
+    let mutationReleaseSucceeded = LockIsolated(false)
+    let reservation = LockIsolated<ReservationCompletion?>(nil)
+    var mutationEntryResult: WorkerWaitOutcome?
+    var reservationAttemptResult: WorkerWaitOutcome?
+    var reservationCompletionResult: WorkerWaitOutcome?
+    var reservationObservedActiveMutation: Bool?
+    var workerCleanupResult: WorkerWaitOutcome?
+    var reservationWasScheduled = false
+
+    defer { releaseMutation.signal() }
+    await withTaskCancellationHandler {
+        mutationQueue.async {
+            mutationWasAccepted.setValue(gate.perform(revision: 1) {
+                mutationIsActive.setValue(true)
+                events.record(.mutationEntered)
+                releaseMutation.wait()
+                mutationReleaseSucceeded.setValue(true)
+                mutationIsActive.setValue(false)
+                events.record(.mutationReleased)
+            })
+            events.record(.mutationWorkerCompleted)
+        }
+        mutationEntryResult = await events.wait(
+            for: .mutationEntered,
+            until: deadline.operation,
+            stopOnCancellation: true,
+        )
+
+        if mutationEntryResult == .completed, !Task.isCancelled {
+            reservationQueue.async {
+                defer { events.record(.reservationWorkerCompleted) }
+                events.record(.reservationWorkerEntered)
+                events.record(.reservationAttemptStarted)
+                let revision = gate.reserve(after: 1)
+                reservation.setValue(
+                    ReservationCompletion(revision: revision, occurredDuringMutation: mutationIsActive.value),
+                )
+                events.record(.reservationCompleted)
+            }
+            reservationWasScheduled = true
+            reservationAttemptResult = await events.wait(
+                for: .reservationAttemptStarted,
+                until: deadline.operation,
+                stopOnCancellation: true,
+            )
+            if reservationAttemptResult == .completed {
+                if let mutationObserver = gate as? any ReservationMutationObserver {
+                    reservationObservedActiveMutation = await mutationObserver
+                        .waitForReservationToObserveActiveMutation(
+                            until: deadline.operation,
+                        )
+                }
+                if reservationObservedActiveMutation != false {
+                    reservationCompletionResult = await events.wait(
+                        for: .reservationCompleted,
+                        until: deadline.operation,
+                        stopOnCancellation: true,
+                    )
+                }
+            }
+        }
+
+        releaseMutation.signal()
+        var cleanupEvents: Set<WorkerSynchronizationEvent> = [.mutationReleased, .mutationWorkerCompleted]
+        if reservationWasScheduled {
+            cleanupEvents.formUnion([.reservationCompleted, .reservationWorkerCompleted])
+        }
+        workerCleanupResult = await events.waitForAll(cleanupEvents, until: deadline.cleanupDeadline)
+    } onCancel: {
+        events.record(.coordinationCancelled)
+        // Releasing the mutation also unblocks a reservation waiting on the gate lock.
+        releaseMutation.signal()
+    }
+
+    return ReservationObservation(
+        mutationEntered: mutationEntryResult,
+        reservationAttemptStarted: reservationAttemptResult,
+        reservationCompletion: reservationCompletionResult,
+        reservationObservedActiveMutation: reservationObservedActiveMutation,
+        reservationCompletedBeforeMutationRelease: events.precedes(.reservationCompleted, .mutationReleased),
+        workerCleanup: workerCleanupResult,
+        mutationWasAccepted: mutationWasAccepted.value,
+        mutationWasReleased: mutationReleaseSucceeded.value,
+        reservation: reservation.value,
+        wasCancelled: Task.isCancelled,
+    )
 }

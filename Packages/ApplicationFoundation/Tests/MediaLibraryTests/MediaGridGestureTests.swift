@@ -119,6 +119,66 @@ struct MediaGridGestureTests {
         #expect(abs(restoredScreenY - anchor.1) <= 1)
     }
 
+    @Test("Viewer entry uses applied order and return finds the nearest surviving grid item", .timeLimit(.minutes(1)))
+    func viewerReturnRestoresNearestSurvivingGridItem() async throws {
+        let frame = CGRect(x: 0, y: 0, width: 320, height: 500)
+        let layout = UICollectionViewFlowLayout()
+        let collection = UICollectionView(frame: frame, collectionViewLayout: layout)
+        let coordinator = MediaGridCollectionView.Coordinator(imagePipeline: .unavailable)
+        collection.register(MediaGridCell.self, forCellWithReuseIdentifier: MediaGridCell.reuseIdentifier)
+        coordinator.install(on: collection)
+
+        let assets = (0 ..< 22).map { index in
+            MediaAsset(
+                id: UUID(),
+                kind: .stillImage,
+                importedAt: Date(timeIntervalSince1970: Double(index)),
+                resources: [],
+            )
+        }
+        var captured: MediaGridScrollAnchor?
+        let restored = AsyncStream<Void>.makeStream()
+
+        func update(_ current: [MediaAsset], anchor: MediaGridScrollAnchor? = nil) {
+            coordinator.update(
+                sections: [.init(dayStart: nil, title: "", assets: current)],
+                density: .large,
+                focusedAssetID: nil,
+                selectedAssetIDs: [],
+                selectionEnabled: false,
+                isAssetEligible: { _, _ in false },
+                onAssetTapped: { _ in Issue.record("Viewer tap was forwarded to selection") },
+                onDensityChanged: { _ in },
+                in: collection,
+                viewerAccess: .init(
+                    open: { captured = $0 },
+                    returnAnchor: anchor,
+                    didRestore: { restored.continuation.yield() },
+                    images: .active,
+                ),
+            )
+            collection.layoutIfNeeded()
+        }
+
+        update(assets)
+        let index = IndexPath(item: 7, section: 0)
+        collection.scrollToItem(at: index, at: .centeredVertically, animated: false)
+        collection.layoutIfNeeded()
+        coordinator.collectionView(collection, didSelectItemAt: index)
+        let anchor = try #require(captured)
+        #expect(anchor.assetID == assets[7].id)
+        #expect(anchor.orderedIDs == assets.map(\.id))
+
+        collection.frame.size.width = 400
+        let reordered = Array(assets.filter { $0.id != anchor.assetID }.reversed())
+        update(reordered, anchor: anchor)
+        var acknowledgement = restored.stream.makeAsyncIterator()
+        _ = await acknowledgement.next()
+        let expectedIndex = try #require(reordered.firstIndex { $0.id == assets[6].id })
+        let survivor = try #require(layout.layoutAttributesForItem(at: IndexPath(item: expectedIndex, section: 0)))
+        #expect(abs(survivor.frame.minY - collection.contentOffset.y - anchor.screenY) <= 1)
+    }
+
     @Test("Pinch changes one density only when native gesture ends")
     func pinchDispatchesOneDensityTransition() {
         let collectionView = UICollectionView(frame: .zero, collectionViewLayout: UICollectionViewFlowLayout())
