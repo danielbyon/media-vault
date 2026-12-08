@@ -75,8 +75,9 @@ jobs:
         with:
           name: iphone-test-evidence
           path: |
-            .build/TestResults
+            .build/TestResults/xcodebuild-test.*/*.xcresult
             .build/xcodebuild-test.*/*.xcresult
+          include-hidden-files: true
           if-no-files-found: warn
 
   # Visual snapshot qualification runs in its own job so its duration and result

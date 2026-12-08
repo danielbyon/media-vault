@@ -152,43 +152,73 @@ struct BrowserOpenTabsSessionTests {
         #expect(events.activeWaiterCount == 0)
     }
 
+    @Test("Cancellation recorded after its deadline does not override timeout")
+    func cancellationRecordedAfterDeadlineDoesNotOverrideTimeout() async {
+        let events = WorkerEventRecorder()
+        events.record(.coordinationCancelled)
+        let expiredDeadline = DispatchTime(uptimeNanoseconds: 1)
+
+        let outcome = await events.wait(
+            for: .reservationCompleted,
+            until: expiredDeadline,
+            stopOnCancellation: true,
+        )
+
+        #expect(outcome == .timedOut)
+        #expect(events.activeWaiterCount == 0)
+    }
+
     @Test("Cancellation wakes and unregisters an event waiter")
     func cancellationWakesAndUnregistersEventWaiter() async throws {
         let events = WorkerEventRecorder()
-        let deadline = WorkerSynchronizationBudget()
-        let waiterTask = Task {
+        let synchronization = WorkerSynchronizationBudget()
+
+        func waitForCancellationAwareResult() async -> WorkerWaitOutcome {
             let outcome = await events.wait(
                 for: .reservationCompleted,
-                until: deadline.operation,
+                until: synchronization.workerSafety,
                 stopOnCancellation: true,
                 onWaiterRegistered: { events.record(.eventWaiterRegistered) },
             )
-            events.record(.eventWaiterCompleted)
+            events.record(.eventWaiterResolved)
             return outcome
         }
-
-        func cancelAndVerifyWorkerCleanup() async {
-            events.record(.coordinationCancelled)
-            let cleanupResult = await events.wait(for: .eventWaiterCompleted, until: deadline.cleanupDeadline)
-            #expect(cleanupResult == .completed)
-            let waiterOutcome = await waiterTask.value
-            #expect(waiterOutcome == .cancelled)
-            #expect(events.activeWaiterCount == 0)
-        }
+        async let waiterResult = waitForCancellationAwareResult()
 
         let registrationResult = await withTaskCancellationHandler {
-            await events.wait(for: .eventWaiterRegistered, until: deadline.operation)
+            await events.wait(
+                for: .eventWaiterRegistered,
+                until: synchronization.operation,
+                stopOnCancellation: true,
+            )
         } onCancel: {
             events.record(.coordinationCancelled)
         }
-        if registrationResult != .completed {
-            await cancelAndVerifyWorkerCleanup()
+
+        events.record(.coordinationCancelled)
+        let cleanupResolution = await events.wait(
+            for: .eventWaiterResolved,
+            until: synchronization.cleanupDeadline,
+        )
+        var waiterResolution = cleanupResolution
+        if cleanupResolution != .completed {
+            waiterResolution = await events.wait(
+                for: .eventWaiterResolved,
+                until: synchronization.workerTermination,
+            )
         }
+
+        // The event bounds result observation. Awaiting the child below joins it.
+        let joinedWaiterOutcome = await waiterResult
+        let remainingWaiters = events.activeWaiterCount
+
         try #require(
             registrationResult == .completed,
             "The worker must register its waiter before cancellation begins.",
         )
-        await cancelAndVerifyWorkerCleanup()
+        #expect(waiterResolution == .completed)
+        #expect(joinedWaiterOutcome == .cancelled)
+        #expect(remainingWaiters == 0)
     }
 
     @Test("Revision reservations complete while a storage mutation is active")
@@ -845,7 +875,7 @@ private enum WorkerSynchronizationEvent: Hashable, CaseIterable {
     case reservationCompleted
     case reservationWorkerCompleted
     case eventWaiterRegistered
-    case eventWaiterCompleted
+    case eventWaiterResolved
     case cancellationWaitInstalled
     case coordinationCancelled
 }
@@ -1035,8 +1065,8 @@ private final class WorkerEventRecorder: @unchecked Sendable {
             }
             return allFinishedWithinDeadline ? .completed : .completedAfterDeadline
         }
-        if stopOnCancellation, records[.coordinationCancelled] != nil {
-            return .cancelled
+        if stopOnCancellation, let cancellation = records[.coordinationCancelled] {
+            return cancellation.uptimeNanoseconds <= deadline.uptimeNanoseconds ? .cancelled : .timedOut
         }
         return nil
     }
@@ -1045,12 +1075,19 @@ private final class WorkerEventRecorder: @unchecked Sendable {
 /// Keeps operation detection bounded and starts a fresh bounded window when cleanup begins.
 private struct WorkerSynchronizationBudget {
     let operation: DispatchTime
+    let workerSafety: DispatchTime
+    let workerTermination: DispatchTime
+
     var cleanupDeadline: DispatchTime {
         .now() + .seconds(5)
     }
 
     init() {
-        operation = .now() + .seconds(10)
+        let operationDeadline = DispatchTime.now() + .seconds(10)
+        operation = operationDeadline
+        let workerSafetyDeadline = operationDeadline + .seconds(10)
+        workerSafety = workerSafetyDeadline
+        workerTermination = workerSafetyDeadline + .seconds(5)
     }
 }
 
