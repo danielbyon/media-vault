@@ -54,8 +54,7 @@ enum MediaViewerDismissalEvent {
 
 /// Keeps UIKit's paging and zoom state local to the visible presentation.
 final class MediaViewerPagerController: UIViewController, UICollectionViewDataSource, UICollectionViewDelegate,
-    UIGestureRecognizerDelegate
-{
+    UIGestureRecognizerDelegate {
     private let owner = UUID()
     private let imageLoader: MediaViewerImageLoader
     private let decodeImage: @Sendable (MediaViewerImageRequest, Data) async -> MediaViewerRendition?
@@ -166,8 +165,7 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
         if let model,
            let cell = currentCell,
            let currentRequest = cell.displayedRequest,
-           restoreViewportSnapshot(on: cell, for: currentRequest, model: model)
-        {
+           restoreViewportSnapshot(on: cell, for: currentRequest, model: model) {
             updatePaging()
         }
         requestImage()
@@ -222,8 +220,7 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
         }
         if let transition = dismissal,
            transition.interaction.isCancelled || !transition
-               .isCurrent() || (!model.isEditable && !transition.isFinishing)
-        {
+           .isCurrent() || (!model.isEditable && !transition.isFinishing) {
             cancelDismissal()
         }
         pager.isUserInteractionEnabled = model.isEditable
@@ -532,8 +529,7 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
            currentPageCell == nil || currentPageCell === page,
            let model,
            page.assetID == model.viewer.currentID,
-           let snapshot = makeViewportSnapshot(from: page, model: model)
-        {
+           let snapshot = makeViewportSnapshot(from: page, model: model) {
             viewportSnapshot = snapshot
         }
         displayedCells.remove(page)
@@ -674,7 +670,7 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
     ) -> MediaViewerImageRequest {
         let edge = max(cell.bounds.width, cell.bounds.height)
         let zoom = preview ? 1 : cell.zoomScale
-        let pixels = min(32768, max(1, Int((edge * cell.traitCollection.displayScale * zoom).rounded(.up))))
+        let pixels = min(32_768, max(1, Int((edge * cell.traitCollection.displayScale * zoom).rounded(.up))))
         return MediaViewerImageRequest(
             token: model.viewer.token,
             assetID: id,
@@ -739,8 +735,7 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
         if let rendition {
             cell.show(image: rendition.image, for: next)
             if model.viewer.currentID == next.assetID,
-               restoreViewportSnapshot(on: cell, for: next, model: model)
-            {
+               restoreViewportSnapshot(on: cell, for: next, model: model) {
                 updatePaging()
                 requestImage()
             }

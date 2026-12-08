@@ -5,13 +5,14 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 //
 
+import ConcurrencyExtras
 import CoreFoundation
 import CoreGraphics
 import Foundation
-@testable import MediaLibrary
 import Testing
 import UIKit
 import UIUtilities
+@testable import MediaLibrary
 
 extension MediaViewerPagerTests {
     @Test(.timeLimit(.minutes(1)))
@@ -66,9 +67,9 @@ extension MediaViewerPagerTests {
         let viewportSizes = [
             CGSize(width: 568, height: 320),
             CGSize(width: 320, height: 568),
-            CGSize(width: 834, height: 1194),
-            CGSize(width: 1024, height: 768),
-            CGSize(width: 834, height: 1194),
+            CGSize(width: 834, height: 1_194),
+            CGSize(width: 1_024, height: 768),
+            CGSize(width: 834, height: 1_194),
             CGSize(width: 568, height: 320),
             CGSize(width: 320, height: 568),
         ]
@@ -154,7 +155,7 @@ extension MediaViewerPagerTests {
     func `portrait rotation clamps a vertical focal point at the content edge`() async throws {
         let viewport = try await makeLoadedViewport(
             size: CGSize(width: 320, height: 568),
-            imageSize: CGSize(width: 640, height: 1280),
+            imageSize: CGSize(width: 640, height: 1_280),
         )
         let pageOrder = viewport.viewer.pageIDs
         viewport.scroll.setZoomScale(3.5, animated: false)
@@ -217,7 +218,7 @@ extension MediaViewerPagerTests {
         var delivered = deliveries.stream.makeAsyncIterator()
         let viewport = try await makeLoadedViewport(
             size: CGSize(width: 568, height: 320),
-            imageSize: CGSize(width: 640, height: 1280),
+            imageSize: CGSize(width: 640, height: 1_280),
             onDeliveryReadID: { deliveries.continuation.yield($0) },
         )
         #expect(await delivered.next() == 0)
@@ -295,7 +296,7 @@ extension MediaViewerPagerTests {
         let image = try #require(viewport.imageView.image)
         viewport.scroll.setZoomScale(viewport.scroll.minimumZoomScale * 4, animated: false)
         viewport.scroll.layoutIfNeeded()
-        viewport.scroll.setContentOffset(CGPoint(x: 1000, y: 360), animated: false)
+        viewport.scroll.setContentOffset(CGPoint(x: 1_000, y: 360), animated: false)
         viewport.scroll.layoutIfNeeded()
         let focalPoint = viewport.imageView.convert(
             CGPoint(x: viewport.scroll.bounds.midX, y: viewport.scroll.bounds.midY),

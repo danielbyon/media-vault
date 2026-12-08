@@ -5,15 +5,16 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 //
 
+import ConcurrencyExtras
 import CoreFoundation
 import CoreGraphics
 import Dependencies
 import Foundation
-@testable import MediaLibrary
 import Synchronization
 import Testing
 import UIKit
 import UIUtilities
+@testable import MediaLibrary
 
 @MainActor
 @Suite("Media viewer pager")
@@ -576,8 +577,7 @@ struct MediaViewerPagerTests {
         let loader = MediaViewerImageLoader()
         let controller = MediaViewerPagerController(imageLoader: loader) { request, bytes in
             if delay == .decode, decodeCount.withLock({ $0 += 1
-                return $0 }) == 1
-            {
+                return $0 }) == 1 {
                 await gate.wait()
             }
             return request.decode(bytes)

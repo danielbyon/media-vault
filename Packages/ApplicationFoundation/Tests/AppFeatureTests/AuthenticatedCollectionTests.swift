@@ -11,18 +11,19 @@ import CoreFoundation
 import CoreGraphics
 import Dependencies
 import Foundation
-@testable import MediaLibrary
 import ObjectiveC
 import Testing
 import UIKit
 import UIUtilities
 import VaultFeature
+@testable import MediaLibrary
 
 @Suite("Authenticated collection projection")
 @MainActor
 struct AuthenticatedCollectionTests {
     @Test
-    func `Reauthentication requires a new recovered read and rejects edits from the previous presentation`() async throws {
+    func `reauthentication requires a new recovered read and rejects edits from the previous presentation`(
+    ) async throws {
         let fixture = CollectionFixture()
         let first = Self.asset(1)
         let second = Self.asset(2)
@@ -121,7 +122,7 @@ struct AuthenticatedCollectionTests {
     }
 
     @Test(.timeLimit(.minutes(1)))
-    func `Favorite and Unfavorite refresh the accepted viewer projection`() async throws {
+    func `favorite and Unfavorite refresh the accepted viewer projection`() async throws {
         let fixture = CollectionFixture()
         let resource = Self.resource()
         let asset = Self.asset(1, resources: [resource])
@@ -448,7 +449,7 @@ struct AuthenticatedCollectionTests {
     }
 
     @Test
-    func `The shell refreshes on durable changes and publishes only the newest complete read`() async throws {
+    func `the shell refreshes on durable changes and publishes only the newest complete read`() async throws {
         let fixture = CollectionFixture()
         let oldAsset = Self.asset(1)
         let newAsset = Self.asset(2)
@@ -517,7 +518,7 @@ struct AuthenticatedCollectionTests {
     }
 
     @Test
-    func `A completed read is compared with the writer before the revision notification arrives`() async throws {
+    func `a completed read is compared with the writer before the revision notification arrives`() async throws {
         let fixture = CollectionFixture()
         let first = Self.asset(1)
         let second = Self.asset(2)
@@ -547,7 +548,7 @@ struct AuthenticatedCollectionTests {
     }
 
     @Test
-    func `Accepted collection projections distinguish temporary gaps from canonical removals`() async throws {
+    func `accepted collection projections distinguish temporary gaps from canonical removals`() async throws {
         let fixture = CollectionFixture()
         let first = Self.asset(1)
         let neighbor = Self.asset(2)
