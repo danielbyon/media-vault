@@ -172,19 +172,15 @@ struct BrowserOpenTabsSessionTests {
     func cancellationWakesAndUnregistersEventWaiter() async throws {
         let events = WorkerEventRecorder()
         let synchronization = WorkerSynchronizationBudget()
-        let waiterOutcome = LockIsolated<WorkerWaitOutcome?>(nil)
         let waiterTask = Task {
-            await events.wait(
+            let outcome = await events.wait(
                 for: .reservationCompleted,
                 until: synchronization.workerSafety,
                 stopOnCancellation: true,
                 onWaiterRegistered: { events.record(.eventWaiterRegistered) },
             )
-        }
-        _ = Task {
-            let outcome = await waiterTask.value
-            waiterOutcome.setValue(outcome)
             events.record(.eventWaiterTaskTerminated)
+            return outcome
         }
 
         func cancelAndVerifyWorkerCleanup() async {
@@ -193,15 +189,19 @@ struct BrowserOpenTabsSessionTests {
                 for: .eventWaiterTaskTerminated,
                 until: synchronization.cleanupDeadline,
             )
-            #expect(cleanupResult == .completed)
+
+            var terminationResult = cleanupResult
             if cleanupResult != .completed {
-                let terminationResult = await events.wait(
+                terminationResult = await events.wait(
                     for: .eventWaiterTaskTerminated,
                     until: synchronization.workerTermination,
                 )
-                #expect(terminationResult == .completed)
             }
-            #expect(waiterOutcome.value == .cancelled)
+            #expect(terminationResult == .completed)
+            if terminationResult == .completed {
+                let waiterOutcome = await waiterTask.value
+                #expect(waiterOutcome == .cancelled)
+            }
             #expect(events.activeWaiterCount == 0)
         }
 
