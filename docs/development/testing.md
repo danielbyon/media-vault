@@ -109,6 +109,11 @@ Run `make test`. The command uses `IPHONE_DESTINATION`, which defaults to
 `platform=iOS Simulator,name=iPhone 17,OS=27.2`.
 
 The App scheme includes the `AppTests` and `AppHostedTests` test bundles.
+The functional gate builds the Debug App test products once on the verified
+iPhone destination, then runs separate iPhone and iPad selections with
+`test-without-building`. Each selection revalidates its destination and writes
+its own result bundle. The package and viewer interaction selections keep
+their existing build and test commands.
 The iPhone App invocation skips the root-surface and hosted presentation
 snapshots, plus the hosted grid-preference protection test. Their selectors
 are:

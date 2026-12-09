@@ -381,8 +381,9 @@ class DestinationTests(unittest.TestCase):
                         self.destination(name=NAME, udid=UDID),
                         self.destination(name=ipad_name, udid=ipad_udid),
                     ]
-                    expected_schemes = ["App", "ApplicationFoundation-Package", "App", "BrowserTabOverviewUITests"]
-                    expected_udids = [UDID, UDID, ipad_udid, UDID]
+                    expected_schemes = ["App", "App", "ApplicationFoundation-Package", "App",
+                                        "BrowserTabOverviewUITests"]
+                    expected_udids = [UDID, UDID, UDID, ipad_udid, UDID]
                 else:
                     self.devices = {"devices": {RUNTIME: [self.device(name=ipad_name)]}}
                     self.destinations = [self.destination(name=ipad_name)]
@@ -400,19 +401,27 @@ class DestinationTests(unittest.TestCase):
                 self.assertEqual([args[args.index("-destination") + 1].rsplit("=", 1)[-1]
                                   for args in commands], expected_udids)
                 if target == "test":
+                    self.assertEqual([command[-1] for command in commands],
+                                     ["build-for-testing", "test-without-building", "test",
+                                      "test-without-building", "test"])
+                    app_builds = [args[args.index("-derivedDataPath") + 1]
+                                  for args in (commands[0], commands[1], commands[3])]
+                    self.assertEqual(len(set(app_builds)), 1)
+                    self.assertFalse(any(arg.startswith(("-skip-testing:", "-only-testing:"))
+                                         for arg in commands[0]))
                     self.assertIn(
                         "-only-testing:AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/"
                         "nativeConcealmentRetiresViewerToken(_:)",
-                        commands[2],
+                        commands[3],
                     )
                     self.assertIn(
                         "-only-testing:AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/"
                         "nativeConcealmentOccludesLoadedViewer(_:_:)",
-                        commands[2],
+                        commands[3],
                     )
                     viewer_suite = "-only-testing:BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/"
                     self.assertEqual(
-                        [arg for arg in commands[3] if arg.startswith("-only-testing:")],
+                        [arg for arg in commands[4] if arg.startswith("-only-testing:")],
                         [
                             viewer_suite + "testMediaViewerNativeGesturesAndChrome",
                             viewer_suite + "testGridPreferenceAlertWaitsForViewerDismissal",
