@@ -109,11 +109,28 @@ Run `make test`. The command uses `IPHONE_DESTINATION`, which defaults to
 `platform=iOS Simulator,name=iPhone 17,OS=27.2`.
 
 The App scheme includes the `AppTests` and `AppHostedTests` test bundles.
-The iPhone App invocation skips the root-surface snapshot suite and hosted
-presentation snapshot. Their selectors are:
+The functional gate builds the Debug App test products once on the verified
+iPhone destination, then runs separate iPhone and iPad selections with
+`test-without-building`. Each selection revalidates its destination and writes
+its own result bundle. The package and viewer interaction selections keep
+their existing build and test commands.
+The iPhone App invocation skips the root-surface and hosted presentation
+snapshots, plus the hosted grid-preference protection test. Their selectors
+are:
 
 - `-skip-testing:AppTests/RootSurfaceSnapshotTests`
 - `-skip-testing:'AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/rootPresentationSnapshotsCoverPrimaryShellStates()'`
+- `-skip-testing:'AppHostedTests/AppHostedUITests/MediaGridPreferencesProtectionTests/atomicPublicationPreservesVaultProtection()'`
+
+The package atomic-publication test must pass. It checks successful initial
+and replacement writes, the published file attributes and backup exclusion,
+changed archive bytes, and reload. The hosted test is still directly selectable
+for device qualification. On a physical device it requires `.complete` after
+both writes and attaches the observed attributes. Reassess the
+[recorded device evidence](https://github.com/danielbyon/media-vault/pull/129)
+if publication or replacement changes, the protection or backup policy changes,
+or the supported device configuration changes in a way that affects those
+guarantees.
 
 The ApplicationFoundation package scheme runs every test target except these
 five snapshot suites:
@@ -129,8 +146,18 @@ passing ApplicationFoundation tests. These are baseline counts, not results
 for the current candidate. `make test` also runs the sentinel-occlusion test
 on `IPAD_DESTINATION`, which defaults to the canonical iPad Pro 11-inch (M5).
 Set `VERIFIED_IPAD_SIMULATOR_UDID` to select a verified device explicitly.
-Check every generated `xcresult` for a positive test count; a selector that
-matches no tests can still exit successfully.
+The iPad result must contain both sentinel and viewer-token retirement layouts
+and all 14 viewer-pixel surface and layout combinations. The viewer UI result
+must contain both selected methods. Each required test and argument must pass.
+A positive bundle count alone cannot detect a partially matched selection.
+
+The large-original thumbnail regression decodes one synthetic 8064×6048 JPEG
+through the file repository and checks the decoded 4096×3072 output. It also
+checks rejection of corrupt image bytes whose length and digest match the
+stored metadata. Earlier process-memory measurements remain in
+[the historical qualification record](https://github.com/danielbyon/media-vault/pull/129).
+That measurement had no enforced threshold. Physical iPhone viewer retention
+is tracked in [Issue #133](https://github.com/danielbyon/media-vault/issues/133).
 
 `make all` runs `lint`, `build`, and `test`, including the iPad sentinel test.
 It does not run snapshot suites. Snapshot evidence comes from
@@ -203,10 +230,13 @@ The ApplicationFoundation scheme runs these five package snapshot suites:
 4. `BrowserFeatureTests/BrowserViewSnapshotTests`
 5. `PresentationSupportTests/ScenePrivacyCoverCalculatorSnapshotTests`
 
-The baseline had 5 App snapshot tests and 32 ApplicationFoundation snapshot
-tests. The candidate runs 5 App snapshot tests and 34 package snapshot tests.
-Check `totalTestCount` in each result bundle; a command that discovers zero
-tests does not qualify snapshots.
+The historical privacy migration went from 32 to 34 package snapshot tests
+and kept 5 App snapshot tests.
+Both result bundles must contain passing results for their required
+selections. The App result checks the three root image methods, the root
+structural method and the hosted presentation method by identity. The package
+result checks each selected suite and the required adaptive grid, still-image
+viewer and privacy-cover calculator methods.
 
 Baseline HEAD contains 37 snapshot methods and 65 reference files: 61 PNG
 files and 4 text files. The canonical 2x baseline contains 39 methods and 55 reference
@@ -329,7 +359,8 @@ evidence. There are no retries or test skips. The second selection and evidence
 validation are attempted even if the first selection fails.
 
 1. `AppTests/RootSurfaceSnapshotTests` must report exactly four passed tests.
-   Its three image methods each emit one environment receipt:
+   The structural method is checked by identity. Its three image methods each
+   emit one environment receipt:
    `compactPhoneSnapshot()`, `largePhoneSnapshot()`, and
    `regularWidthIPadSnapshot()`. The fourth test covers text.
 2. `AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/rootPresentationSnapshotsCoverPrimaryShellStates()`

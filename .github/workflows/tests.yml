@@ -148,7 +148,7 @@ jobs:
           case "$snapshot_outcome" in
             success)
               qualification_status="automated snapshot success; final owner visual approval pending"
-              status_note="2x iPad snapshot command succeeded, and both schemes recorded a positive test count. The committed 2x references match the automated baseline; this is not final owner visual approval."
+              status_note="2x iPad snapshot command succeeded, and both schemes passed required selection checks. The committed 2x references match the automated baseline; this is not final owner visual approval."
               ;;
             failure)
               qualification_status="failed"
