@@ -14,7 +14,9 @@ import CoreGraphics
 import Dependencies
 import Entitlement
 import Foundation
+import ObjectiveC
 import Observation
+import QuartzCore
 import SwiftUI
 import UIKit
 import VaultFeature
@@ -239,6 +241,14 @@ private struct LibraryOrganizationUITestHostView: View {
                     onEmergencyLockGesture: { _, _ in },
                     onSessionSettingsChanged: { _ in },
                 )
+                .overlay(alignment: .topLeading) {
+                    if ProcessInfo.processInfo.arguments.contains("--observe-viewer-dismissal"),
+                       shellStore.viewer != nil {
+                        ViewerDismissalEvidenceOverlay(store: shellStore)
+                            .frame(width: 1, height: 1)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .task(id: shellStore.viewer?.id) {
                     guard queueAlertDuringViewer, shellStore.viewer != nil else {
                         return
@@ -352,6 +362,335 @@ private struct LibraryOrganizationUITestHostView: View {
 }
 
 /// Records the exact organization command submitted by a visible UI control.
+/// Publishes the native viewer's dismissal evidence only in the opted-in UI test host.
+private struct ViewerDismissalEvidenceOverlay: UIViewRepresentable {
+    let store: StoreOf<VaultShellFeature>
+
+    func makeUIView(context _: Context) -> ViewerDismissalObservationView {
+        ViewerDismissalObservationView { store.viewer }
+    }
+
+    func updateUIView(_: ViewerDismissalObservationView, context _: Context) {}
+
+    static func dismantleUIView(_ view: ViewerDismissalObservationView, coordinator _: ()) {
+        view.stop()
+    }
+}
+
+@MainActor
+private final class ViewerDismissalObservationView: UIView {
+    private struct Geometry: Equatable {
+        let pager: CGRect
+        let image: CGRect
+
+        var description: String {
+            "pager \(NSCoder.string(for: pager)), image \(NSCoder.string(for: image))"
+        }
+    }
+
+    private struct Identity: Equatable {
+        let token: MediaViewerToken
+        let asset: UUID
+        let pager: ObjectIdentifier
+        let cell: ObjectIdentifier
+        let image: ObjectIdentifier
+    }
+
+    private enum Phase: String {
+        case waiting
+        case zoomed
+        case fit
+        case recognized
+        case displaced
+        case reset
+        case invalid
+    }
+
+    @MainActor
+    private final class DisplayTarget: NSObject {
+        weak var observer: ViewerDismissalObservationView?
+
+        @objc
+        func sample(_ link: CADisplayLink) {
+            observer?.sample(timestamp: link.timestamp)
+        }
+    }
+
+    private let viewer: () -> MediaViewerState?
+    private var displayLink: CADisplayLink?
+    private weak var pan: UIPanGestureRecognizer?
+    private var identity: Identity?
+    private var epoch = UUID()
+    private var phase = Phase.waiting
+    private var previousStableSample: Geometry?
+    private var baseline: Geometry?
+    private var displacement: Geometry?
+    private var displacementTime: CFTimeInterval?
+    private var interactionEnded = false
+
+    init(viewer: @escaping () -> MediaViewerState?) {
+        self.viewer = viewer
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        isAccessibilityElement = true
+        accessibilityIdentifier = "viewer-dismissal-evidence"
+        accessibilityTraits = .staticText
+        accessibilityLabel = Phase.waiting.rawValue
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("The dismissal probe is constructed by the UI test host")
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        stop()
+        guard window != nil else {
+            return
+        }
+
+        let target = DisplayTarget()
+        target.observer = self
+        let link = CADisplayLink(target: target, selector: #selector(DisplayTarget.sample(_:)))
+        // Common modes include the run loop mode used while UIKit tracks a gesture.
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+
+    func stop() {
+        displayLink?.invalidate()
+        displayLink = nil
+        invalidateObservation()
+    }
+
+    private func invalidateObservation() {
+        pan?.removeTarget(self, action: #selector(panChanged(_:)))
+        pan = nil
+        identity = nil
+        resetEpoch()
+        publish(.invalid)
+    }
+
+    private func resetEpoch() {
+        epoch = UUID()
+        previousStableSample = nil
+        baseline = nil
+        displacement = nil
+        displacementTime = nil
+        interactionEnded = false
+    }
+
+    private func publish(_ phase: Phase, detail: String = "") {
+        self.phase = phase
+        let label = "\(phase.rawValue)|\(epoch.uuidString)|\(detail)"
+        if accessibilityLabel != label {
+            accessibilityLabel = label
+        }
+    }
+
+    private func sample(timestamp: CFTimeInterval) {
+        guard let window, let selection = viewer(),
+              let target = resolveViewer(in: window, asset: selection.currentID)
+        else {
+            if identity != nil {
+                invalidateObservation()
+            }
+            return
+        }
+
+        let (pager, cell, scroll, image, gesture) = target
+        let current = Identity(
+            token: selection.token,
+            asset: selection.currentID,
+            pager: ObjectIdentifier(pager),
+            cell: ObjectIdentifier(cell),
+            image: ObjectIdentifier(image),
+        )
+        if identity != current || pan !== gesture {
+            invalidateObservation()
+            identity = current
+            pan = gesture
+            gesture.addTarget(self, action: #selector(panChanged(_:)))
+            publish(.waiting)
+        }
+        guard let pagerRect = presentationRect(of: pager, in: window),
+              let imageRect = presentationRect(of: image, in: window)
+        else {
+            if baseline != nil {
+                invalidateObservation()
+            }
+            previousStableSample = nil
+            return
+        }
+
+        let geometry = Geometry(pager: pagerRect, image: imageRect)
+        let panIsActive = gesture.state == .began || gesture.state == .changed
+        let idle = !panIsActive && !pager.isTracking && !pager.isDragging && !pager.isDecelerating
+            && !scroll.isTracking && !scroll.isDragging && !scroll.isDecelerating
+            && !scroll.isZooming && !scroll.isZoomAnimating && !scroll.isZoomBouncing
+        let settled = idle && geometry == previousStableSample
+        previousStableSample = idle ? geometry : nil
+
+        switch phase {
+        case .waiting,
+             .zoomed,
+             .fit,
+             .reset:
+            observeFit(geometry, cell: cell, idle: idle, settled: settled, timestamp: timestamp)
+        case .recognized,
+             .displaced:
+            observeDismissal(
+                geometry,
+                atFit: cell.isAtFit,
+                settled: settled,
+                panIsActive: panIsActive,
+                timestamp: timestamp,
+            )
+        case .invalid:
+            break
+        }
+    }
+
+    private func observeFit(
+        _ geometry: Geometry,
+        cell: MediaViewerPageCell,
+        idle: Bool,
+        settled: Bool,
+        timestamp: CFTimeInterval,
+    ) {
+        if let baseline {
+            guard !cell.isAtFit || geometry != baseline else {
+                return
+            }
+
+            resetEpoch()
+            publish(.waiting)
+        }
+        if settled, cell.isAtFit {
+            baseline = geometry
+            publish(.fit, detail: "\(geometry.description), display time \(timestamp)")
+        } else if idle, !cell.isAtFit, phase != .zoomed {
+            resetEpoch()
+            publish(.zoomed, detail: "zoom scale \(cell.zoomScale), display time \(timestamp)")
+        }
+    }
+
+    private func observeDismissal(
+        _ geometry: Geometry,
+        atFit: Bool,
+        settled: Bool,
+        panIsActive: Bool,
+        timestamp: CFTimeInterval,
+    ) {
+        guard let baseline else {
+            return
+        }
+
+        if displacement == nil, geometry.pager.minY > baseline.pager.minY,
+           geometry.image.minY > baseline.image.minY {
+            displacement = geometry
+            displacementTime = timestamp
+            publish(.displaced, detail: "\(geometry.description), display time \(timestamp)")
+        }
+
+        // UIKit may reset its recognizer before the next display sample.
+        interactionEnded = interactionEnded || !panIsActive
+        if interactionEnded, settled, atFit, geometry == baseline,
+           let displacement, let displacementTime {
+            publish(.reset, detail: """
+            displaced \(displacement.description), display time \(displacementTime),             reset \(geometry.description), display time \(timestamp)
+            """)
+        }
+    }
+
+    @objc
+    private func panChanged(_ gesture: UIPanGestureRecognizer) {
+        guard gesture === pan else {
+            return
+        }
+
+        switch gesture.state {
+        case .began:
+            if phase == .fit, let identity, let selection = viewer(),
+               identity.token == selection.token, identity.asset == selection.currentID {
+                interactionEnded = false
+                previousStableSample = nil
+                publish(.recognized)
+            } else {
+                invalidateObservation()
+            }
+        case .ended,
+             .cancelled,
+             .failed:
+            interactionEnded = true
+        default:
+            break
+        }
+    }
+
+    private func resolveViewer(
+        in window: UIWindow,
+        asset: UUID,
+    ) -> (UICollectionView, MediaViewerPageCell, UIScrollView, UIImageView, UIPanGestureRecognizer)? {
+        let pagers = descendants(of: window).compactMap { view -> UICollectionView? in
+            guard let controller = view.next as? MediaViewerPagerController,
+                  controller.viewIfLoaded === view else {
+                return nil
+            }
+
+            return view as? UICollectionView
+        }
+        guard pagers.count == 1, let pager = pagers.first else {
+            return nil
+        }
+
+        let cells = pager.visibleCells.compactMap { $0 as? MediaViewerPageCell }.filter { $0.assetID == asset }
+        guard cells.count == 1, let cell = cells.first, cell.hasImage else {
+            return nil
+        }
+
+        let images = descendants(of: cell.contentView)
+            .compactMap { $0 as? UIImageView }
+            .filter { $0.accessibilityIdentifier == "media-viewer.image" }
+        guard images.count == 1, let image = images.first, let scroll = image.superview as? UIScrollView
+        else {
+            return nil
+        }
+
+        let pans = (pager.gestureRecognizers ?? [])
+            .compactMap { $0 as? UIPanGestureRecognizer }
+            .filter { $0 !== pager.panGestureRecognizer && $0.delegate === pager.next }
+        guard pans.count == 1, let dismissPan = pans.first else {
+            return nil
+        }
+
+        return (pager, cell, scroll, image, dismissPan)
+    }
+
+    private func descendants(of view: UIView) -> [UIView] {
+        view.subviews.flatMap { [$0] + descendants(of: $0) }
+    }
+
+    private func presentationRect(of view: UIView, in window: UIWindow) -> CGRect? {
+        guard view.window === window, let layer = view.layer.presentation() else {
+            return nil
+        }
+
+        // Use the window from the same presentation tree to include every animated ancestor.
+        var ancestor = layer.superlayer
+        while let candidate = ancestor {
+            if candidate.model() === window.layer {
+                let rect = layer.convert(layer.bounds, to: candidate)
+                let components = [rect.minX, rect.minY, rect.width, rect.height]
+                return !rect.isEmpty && components.allSatisfy(\.isFinite) ? rect : nil
+            }
+            ancestor = candidate.superlayer
+        }
+        return nil
+    }
+}
+
 @Observable
 @MainActor
 private final class LibraryOrganizationCommandLog {

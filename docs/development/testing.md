@@ -151,6 +151,16 @@ and all 14 viewer-pixel surface and layout combinations. The viewer UI result
 must contain both selected methods. Each required test and argument must pass.
 A positive bundle count alone cannot detect a partially matched selection.
 
+The viewer gesture test waits for the selected image to zoom, return to fit,
+and hold the same presentation geometry across two consecutive display
+samples before reading the Back button's reference rectangle. The opted-in
+test host observes the existing UIKit dismissal pan and samples the pager
+and image in window coordinates. The short drag must begin dismissal, move
+both surfaces down, and end with both surfaces settled at their original
+geometry. The same five-second waiter also requires an exact match for the
+Back rectangle. XCTest keeps the fit, displacement, and reset measurements
+in the result bundle.
+
 The large-original thumbnail regression decodes one synthetic 8064×6048 JPEG
 through the file repository and checks the decoded 4096×3072 output. It also
 checks rejection of corrupt image bytes whose length and digest match the
