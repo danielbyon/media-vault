@@ -210,9 +210,67 @@ final class BrowserTabOverviewScrollUITests: XCTestCase {
         assertCommandRecorded("remove:Road Trip:album-action-item.png", in: commandLog)
     }
 
-    func testMediaViewerNativeGesturesAndChrome() {
+    private func waitForViewerEvidence(
+        _ phase: ViewerDismissalEvidence.Phase,
+        in element: XCUIElement,
+        epoch: String? = nil,
+        after earlierEpoch: String? = nil,
+    ) -> ViewerDismissalEvidence? {
+        var observed: ViewerDismissalEvidence?
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate { candidate, _ in
+            guard let label = (candidate as? XCUIElement)?.label,
+                  let status = ViewerDismissalEvidence(label),
+                  status.phase == phase,
+                  epoch == nil || status.epoch == epoch,
+                  status.epoch != earlierEpoch
+            else {
+                return false
+            }
+
+            observed = status
+            return true
+        }, object: element)
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 5), .completed, "Viewer \(phase): \(element.label)")
+        return observed
+    }
+
+    private func recordViewerEvidence(_ name: String, _ evidence: String) {
+        let attachment = XCTAttachment(string: evidence)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func assertDismissalEvidenceRejectsIncompleteInteractions() {
+        let frame = CGRect(x: 12, y: 60, width: 44, height: 44)
+        let cases: [(String, CGRect, ViewerDismissalEvidence.Rejection)] = [
+            ("fit|current", frame, .missingRecognition),
+            ("recognized|current", frame, .missingDisplacement),
+            ("displaced|current", frame, .missingReset),
+            ("reset|current", frame.offsetBy(dx: 0, dy: 1), .backFrameMismatch),
+            ("reset|previous", frame, .invalidEpoch),
+            ("invalid", frame, .invalidEpoch),
+            ("reset||current", frame, .invalidEpoch),
+            ("reset|current", frame, .none),
+        ]
+        for (label, observed, expected) in cases {
+            XCTAssertEqual(
+                ViewerDismissalEvidence.rejection(
+                    expectedEpoch: "current",
+                    label: label,
+                    startingFrame: frame,
+                    observedFrame: observed,
+                ),
+                expected,
+                label,
+            )
+        }
+    }
+
+    func testMediaViewerNativeGesturesAndChrome() throws {
+        assertDismissalEvidenceRejectsIncompleteInteractions()
         let app = XCUIApplication()
-        app.launchArguments = ["--library-organization", "--media-viewer"]
+        app.launchArguments = ["--library-organization", "--media-viewer", "--observe-viewer-dismissal"]
         app.launch()
 
         let first = app.cells["library-action-item.png"]
@@ -250,21 +308,49 @@ final class BrowserTabOverviewScrollUITests: XCTestCase {
         image.swipeLeft()
         XCTAssertEqual(image.value as? String, secondPosition)
         image.pinch(withScale: 0.3, velocity: -1)
+        let evidence = app.staticTexts["viewer-dismissal-evidence"]
+        let fitted = try XCTUnwrap(waitForViewerEvidence(.fit, in: evidence))
+
         image.doubleTap()
+        let zoomed = try XCTUnwrap(waitForViewerEvidence(.zoomed, in: evidence, after: fitted.epoch))
+
+        recordViewerEvidence("Zoomed", zoomed.label)
         image.swipeDown()
         XCTAssertTrue(back.exists)
         XCTAssertEqual(image.value as? String, secondPosition)
         image.doubleTap()
 
+        let settled = try XCTUnwrap(waitForViewerEvidence(.fit, in: evidence, epoch: zoomed.epoch))
+
         let startingFrame = back.frame
+        XCTAssert(!startingFrame.isEmpty, "Viewer fit changed during Back reference capture")
+        XCTAssert(evidence.label == settled.label, "Viewer fit changed during Back reference capture")
+
+        recordViewerEvidence("Settled fit", "\(settled.label), Back: \(startingFrame)")
         let shortStart = image.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.48))
         let shortEnd = image.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.54))
         shortStart.press(forDuration: 0.08, thenDragTo: shortEnd)
+        var rejection = ViewerDismissalEvidence.Rejection.missingRecognition
+        var finalLabel = ""
+        var finalFrame: CGRect?
         let dismissalReset = XCTNSPredicateExpectation(
-            predicate: NSPredicate { candidate, _ in (candidate as? XCUIElement)?.frame == startingFrame },
+            predicate: NSPredicate { candidate, _ in
+                finalFrame = (candidate as? XCUIElement)?.frame
+                finalLabel = evidence.label
+                rejection = ViewerDismissalEvidence.rejection(
+                    expectedEpoch: settled.epoch,
+                    label: finalLabel,
+                    startingFrame: startingFrame,
+                    observedFrame: finalFrame,
+                )
+                return rejection == .none
+            },
             object: back,
         )
-        XCTAssertEqual(XCTWaiter.wait(for: [dismissalReset], timeout: 5), .completed)
+        let result = XCTWaiter.wait(for: [dismissalReset], timeout: 5)
+        recordViewerEvidence("Dismissal and reset", "\(finalLabel), Back: \(String(describing: finalFrame))")
+        XCTAssertEqual(result, .completed, "Short dismissal drag: \(rejection.rawValue)")
+        XCTAssert(result == .completed)
 
         app.buttons["media-viewer.more"].tap()
         app.buttons["Info"].tap()
@@ -937,5 +1023,62 @@ private struct ShowTabsPlacementStatusFields {
 
     func value(for key: String) -> String? {
         values[key]
+    }
+}
+
+private struct ViewerDismissalEvidence {
+    enum Phase: String {
+        case fit
+        case zoomed
+        case recognized
+        case displaced
+        case reset
+    }
+
+    enum Rejection: String {
+        case none
+        case invalidEpoch = "viewer observation became invalid or changed epoch"
+        case missingRecognition = "dismissal pan was not recognized"
+        case missingDisplacement = "no downward presentation displacement was observed"
+        case missingReset = "displaced viewer did not settle at its reference geometry"
+        case backFrameMismatch = "Back rectangle did not exactly match its reference"
+    }
+
+    let phase: Phase
+    let epoch: String
+    let label: String
+
+    init?(_ label: String) {
+        let fields = label.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false)
+        guard fields.count >= 2, !fields[1].isEmpty, let parsedPhase = Phase(rawValue: String(fields[0])) else {
+            return nil
+        }
+
+        phase = parsedPhase
+        epoch = String(fields[1])
+        self.label = label
+    }
+
+    static func rejection(
+        expectedEpoch: String,
+        label: String,
+        startingFrame: CGRect,
+        observedFrame: CGRect?,
+    ) -> Rejection {
+        guard let status = Self(label), status.epoch == expectedEpoch else {
+            return .invalidEpoch
+        }
+
+        switch status.phase {
+        case .fit,
+             .zoomed:
+            return .missingRecognition
+        case .recognized:
+            return .missingDisplacement
+        case .displaced:
+            return .missingReset
+        case .reset:
+            return observedFrame == startingFrame ? .none : .backFrameMismatch
+        }
     }
 }
