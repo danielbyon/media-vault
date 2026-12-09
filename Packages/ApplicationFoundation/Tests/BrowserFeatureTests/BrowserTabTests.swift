@@ -564,6 +564,10 @@ struct BrowserTabTests {
         #expect(adapter.requestTransitionTarget(second, transitionToken: transitionToken) == .requested)
         #expect(adapter.scrollPositionBindingValue == second)
 
+        adapter.invalidateTransitionRequest(for: transitionToken + 1)
+        #expect(adapter.transitionDrivenPosition == second)
+        #expect(adapter.scrollBindingRevision == staleBindingRevision)
+
         adapter.invalidateTransitionRequest(for: transitionToken)
 
         #expect(adapter.transitionDrivenPosition == nil)
