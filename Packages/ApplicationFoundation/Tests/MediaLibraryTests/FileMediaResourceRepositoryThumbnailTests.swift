@@ -1,5 +1,5 @@
 //
-//  FileMediaResourceRepositoryMemoryTests.swift
+//  FileMediaResourceRepositoryThumbnailTests.swift
 //  MediaVault
 //
 //  SPDX-License-Identifier: GPL-3.0-or-later
@@ -11,12 +11,11 @@ import CoreImage
 import CryptoKit
 import Foundation
 import ImageIO
-import ObjectiveC
 import XCTest
 @testable import MediaLibrary
 
-final class FileMediaResourceRepositoryMemoryTests: XCTestCase {
-    func testLargeOriginalThumbnailMemory() throws {
+final class FileMediaResourceRepositoryThumbnailTests: XCTestCase {
+    func testLargeOriginalThumbnailRespectsPixelLimit() throws {
         let width = 8_064
         let height = 6_048
         let rootURL = FileManager.default
@@ -56,18 +55,39 @@ final class FileMediaResourceRepositoryMemoryTests: XCTestCase {
         )
         let repository = try FileMediaResourceRepository(rootURL: rootURL)
 
-        measure(metrics: [XCTMemoryMetric()]) {
-            autoreleasepool {
-                do {
-                    let thumbnail = try repository.thumbnailData(for: resource, maximumPixelSize: 4_096)
-                    let source = try XCTUnwrap(CGImageSourceCreateWithData(thumbnail as CFData, nil))
-                    let properties =
-                        try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
-                    XCTAssertEqual(properties[kCGImagePropertyPixelWidth] as? Int, 4_096)
-                    XCTAssertEqual(properties[kCGImagePropertyPixelHeight] as? Int, 3_072)
-                } catch {
-                    XCTFail("Large original thumbnail generation failed: \(error)")
-                }
+        let thumbnail = try repository.thumbnailData(for: resource, maximumPixelSize: 4_096)
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(thumbnail as CFData, nil))
+        let decoded = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        XCTAssertEqual(decoded.width, 4_096)
+        XCTAssertEqual(decoded.height, 3_072)
+    }
+
+    func testThumbnailRejectsCorruptImageWithValidResourceIntegrity() throws {
+        let rootURL = FileManager.default
+            .temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: rootURL, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+
+        let id = UUID()
+        let relativePath = id.uuidString.lowercased()
+        let invalidImage = Data("invalid JPEG".utf8)
+        try invalidImage.write(to: rootURL.appendingPathComponent(relativePath))
+        let resource = MediaResource(
+            id: id,
+            role: .original,
+            relativePath: relativePath,
+            sourceFilename: "corrupt.jpg",
+            sourceUTI: "public.jpeg",
+            byteCount: Int64(invalidImage.count),
+            sha256: SHA256.hash(data: invalidImage).map { String(format: "%02x", $0) }.joined(),
+        )
+        let repository = try FileMediaResourceRepository(rootURL: rootURL)
+
+        XCTAssertEqual(try repository.data(for: resource), invalidImage)
+        XCTAssertThrowsError(try repository.thumbnailData(for: resource, maximumPixelSize: 4_096)) { error in
+            guard case MediaLibraryStoreError.corrupt = error else {
+                return XCTFail("Expected corrupt image, got \(error)")
             }
         }
     }

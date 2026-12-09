@@ -23,6 +23,18 @@ APP_SNAPSHOT_SUITE := AppTests/RootSurfaceSnapshotTests
 APP_HOSTED_ROOT_PRESENTATION_SNAPSHOT_TEST := AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/rootPresentationSnapshotsCoverPrimaryShellStates
 APP_HOSTED_PRIVACY_OCCLUSION_TEST := AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/rootPrivacyCoverSynchronouslyOccludesPrivateSentinel(_:)
 APP_HOSTED_VIEWER_PIXELS_TEST := AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/nativeConcealmentOccludesLoadedViewer(_:_:)
+ROOT_SNAPSHOT_METHODS := compactPhoneSnapshot largePhoneSnapshot regularWidthIPadSnapshot rootStateSnapshot
+PACKAGE_REQUIRED_SNAPSHOT_TESTS := \
+	MediaLibraryTests/MediaLibrarySnapshotTests/adaptiveLibraryGridSnapshots \
+	MediaLibraryTests/MediaLibrarySnapshotTests/committedStillRegularWidthIPad \
+	MediaLibraryTests/MediaLibrarySnapshotTests/favoritesCompactPhone \
+	MediaLibraryTests/MediaLibrarySnapshotTests/stillImageViewer \
+	MediaLibraryTests/MediaLibrarySnapshotTests/stillImageViewerZoom \
+	MediaLibraryTests/MediaLibrarySnapshotTests/populatedStillImageViewer \
+	PresentationSupportTests/ScenePrivacyCoverCalculatorSnapshotTests/compactPhoneSnapshot \
+	PresentationSupportTests/ScenePrivacyCoverCalculatorSnapshotTests/regularIPadSnapshot
+HOSTED_PROTECTION_TEST := AppHostedTests/AppHostedUITests/MediaGridPreferencesProtectionTests/atomicPublicationPreservesVaultProtection
+PACKAGE_PROTECTION_TEST := MediaLibraryTests/MediaGridPreferencesStoreTests/atomicPublicationPreservesVaultProtection
 APP_HOSTED_VIEWER_PRIVACY_TESTS := \
 	AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/nativeConcealmentRetiresViewerToken(_:) \
 	$(APP_HOSTED_VIEWER_PIXELS_TEST)
@@ -51,6 +63,12 @@ SOURCE_PACKAGES_DIRECTORY := $(CURDIR)/.build/SourcePackages
 # preserving it as quoted text supports checkout paths containing spaces. The
 # cleanup helper rejects invocation outside its owning checkout before
 # inspecting any artifact.
+
+# Read structured results only after xcresulttool succeeds. Keep wrapper
+# messages out of the JSON by redirecting inside the verified environment.
+define validate_test_selection
+$(XCODE_WRAPPER) bash -c 'exec xcrun xcresulttool get test-results tests --path "$$1" --compact > "$$1.selection.json"' _ "$(1)" && python3 ./Scripts/validate-test-selection.py $(2) < "$(1).selection.json"
+endef
 
 .PHONY: all build clean clean-test destination-test format lint lint-analyze test test-snapshots test-native-snapshots tools verify-test-destination verify-snapshot-destination
 
@@ -122,23 +140,17 @@ test:
 		fi; \
 		printf '%s: %s tests\n' "$$label" "$$count"; \
 	}; \
-	assert_selected_test() { \
-		local bundle="$$1" identifier="$$2" expected="$$3" details; \
-		details=$$($(XCODE_WRAPPER) xcrun xcresulttool get test-results test-details --path "$$bundle" --test-id "$$identifier" --compact | tail -n 1); \
-		printf '%s\n' "$$details" | python3 -c 'import json, sys; result = json.load(sys.stdin); runs = result["testRuns"]; sys.exit(0 if result["testIdentifier"] == sys.argv[1] and result["testResult"] == "Passed" and len(runs) == int(sys.argv[2]) and all(run["result"] == "Passed" for run in runs) else 1)' "$$identifier" "$$expected" \
-			|| { printf 'Expected %s passing cases for %s\n' "$$expected" "$$identifier" >&2; return 1; }; \
-		printf '%s: %s passing cases\n' "$$identifier" "$$expected"; \
-	}; \
-	$(XCODE_WRAPPER) $(DESTINATION_VERIFIER) '$(IPHONE_DESTINATION)' "$$simulator_udid" -- xcodebuild $(XCODEBUILD_OPTIONS) -workspace App.xcworkspace -scheme App -configuration Debug -clonedSourcePackagesDirPath "$(SOURCE_PACKAGES_DIRECTORY)" -derivedDataPath "$$test_root/App" -resultBundlePath "$$test_root/App.xcresult" -skip-testing:$(APP_SNAPSHOT_SUITE) -skip-testing:'$(APP_HOSTED_ROOT_PRESENTATION_SNAPSHOT_TEST)()' test; \
+	$(XCODE_WRAPPER) $(DESTINATION_VERIFIER) '$(IPHONE_DESTINATION)' "$$simulator_udid" -- xcodebuild $(XCODEBUILD_OPTIONS) -workspace App.xcworkspace -scheme App -configuration Debug -clonedSourcePackagesDirPath "$(SOURCE_PACKAGES_DIRECTORY)" -derivedDataPath "$$test_root/App" -resultBundlePath "$$test_root/App.xcresult" -skip-testing:$(APP_SNAPSHOT_SUITE) -skip-testing:'$(APP_HOSTED_ROOT_PRESENTATION_SNAPSHOT_TEST)()' -skip-testing:'$(HOSTED_PROTECTION_TEST)()' test; \
 	assert_tests_ran App "$$test_root/App.xcresult"; \
 	$(XCODE_WRAPPER) $(DESTINATION_VERIFIER) '$(IPHONE_DESTINATION)' "$$simulator_udid" -- xcodebuild $(XCODEBUILD_OPTIONS) -workspace $(PACKAGE_WORKSPACE) -scheme $(PACKAGE_SCHEME) -configuration Debug -clonedSourcePackagesDirPath "$(SOURCE_PACKAGES_DIRECTORY)" -derivedDataPath "$$test_root/ApplicationFoundation" -resultBundlePath "$$test_root/ApplicationFoundation.xcresult" $(foreach suite,$(PACKAGE_SNAPSHOT_SUITES),-skip-testing:$(suite)) test; \
 	assert_tests_ran ApplicationFoundation "$$test_root/ApplicationFoundation.xcresult"; \
+	{ $(call validate_test_selection,$$test_root/ApplicationFoundation.xcresult,--test '$(PACKAGE_PROTECTION_TEST)()'); } || exit $$?; \
 	$(XCODE_WRAPPER) $(DESTINATION_VERIFIER) '$(IPAD_DESTINATION)' "$$ipad_simulator_udid" -- xcodebuild $(XCODEBUILD_OPTIONS) -workspace App.xcworkspace -scheme App -configuration Debug -clonedSourcePackagesDirPath "$(SOURCE_PACKAGES_DIRECTORY)" -derivedDataPath "$$test_root/App-iPadPrivacy" -resultBundlePath "$$test_root/App-iPadPrivacy.xcresult" -parallel-testing-enabled NO -only-testing:'$(APP_HOSTED_PRIVACY_OCCLUSION_TEST)' $(foreach test,$(APP_HOSTED_VIEWER_PRIVACY_TESTS),-only-testing:'$(test)') test; \
 	assert_tests_ran App-iPad-privacy "$$test_root/App-iPadPrivacy.xcresult"; \
-	assert_selected_test "$$test_root/App-iPadPrivacy.xcresult" '$(patsubst AppHostedTests/%,%,$(APP_HOSTED_VIEWER_PIXELS_TEST))' 14; \
+	{ $(call validate_test_selection,$$test_root/App-iPadPrivacy.xcresult,--ipad-privacy); } || exit $$?; \
 	$(XCODE_WRAPPER) $(DESTINATION_VERIFIER) '$(IPHONE_DESTINATION)' "$$simulator_udid" -- xcodebuild $(XCODEBUILD_OPTIONS) -workspace App.xcworkspace -scheme BrowserTabOverviewUITests -configuration Debug -clonedSourcePackagesDirPath "$(SOURCE_PACKAGES_DIRECTORY)" -derivedDataPath "$$test_root/App" -resultBundlePath "$$test_root/ViewerInteraction.xcresult" -parallel-testing-enabled NO $(foreach test,$(VIEWER_UI_TESTS),-only-testing:$(test)) test; \
 	assert_tests_ran Viewer-interaction "$$test_root/ViewerInteraction.xcresult"; \
-	$(foreach test,$(VIEWER_UI_TESTS),assert_selected_test "$$test_root/ViewerInteraction.xcresult" '$(patsubst BrowserTabOverviewUITests/%,%,$(test))()' 1;)
+	$(call validate_test_selection,$$test_root/ViewerInteraction.xcresult,$(foreach test,$(VIEWER_UI_TESTS),--test '$(test)()'))
 
 # Exercise the native presentation snapshot suites on the canonical 2x iPad.
 # UIKit lifecycle protection remains covered by behavioral tests in `make test`.
@@ -213,12 +225,18 @@ test-snapshots:
 	assert_tests_ran App "$$test_root/App.xcresult" || app_count_status=$$?; \
 	remember_failure App-xcodebuild "$$app_xcode_status"; \
 	remember_failure App-test-count "$$app_count_status"; \
+	app_selection_status=0; \
+	{ $(call validate_test_selection,$$test_root/App.xcresult,$(foreach method,$(ROOT_SNAPSHOT_METHODS),--test 'AppTests/RootSurfaceSnapshotTests/$(method)()') --test '$(APP_HOSTED_ROOT_PRESENTATION_SNAPSHOT_TEST)()'); } || app_selection_status=$$?; \
+	remember_failure App-test-selection "$$app_selection_status"; \
 	package_xcode_status=0; \
 	TEST_RUNNER_SNAPSHOT_TESTING_RECORD=never $(XCODE_WRAPPER) $(DESTINATION_VERIFIER) '$(SNAPSHOT_DESTINATION)' "$$simulator_udid" -- xcodebuild $(XCODEBUILD_OPTIONS) -workspace $(PACKAGE_WORKSPACE) -scheme $(PACKAGE_SCHEME) -configuration Debug -clonedSourcePackagesDirPath "$(SOURCE_PACKAGES_DIRECTORY)" -derivedDataPath "$$test_root/ApplicationFoundation" -resultBundlePath "$$test_root/ApplicationFoundation.xcresult" $(foreach suite,$(PACKAGE_SNAPSHOT_SUITES),-only-testing:$(suite)) test || package_xcode_status=$$?; \
 	package_count_status=0; \
 	assert_tests_ran ApplicationFoundation "$$test_root/ApplicationFoundation.xcresult" || package_count_status=$$?; \
 	remember_failure ApplicationFoundation-xcodebuild "$$package_xcode_status"; \
 	remember_failure ApplicationFoundation-test-count "$$package_count_status"; \
+	package_selection_status=0; \
+	{ $(call validate_test_selection,$$test_root/ApplicationFoundation.xcresult,$(foreach suite,$(PACKAGE_SNAPSHOT_SUITES),--suite '$(suite)') $(foreach test,$(PACKAGE_REQUIRED_SNAPSHOT_TESTS),--test '$(test)()')); } || package_selection_status=$$?; \
+	remember_failure ApplicationFoundation-test-selection "$$package_selection_status"; \
 	if [[ -n "$$failure_summary" ]]; then \
 		printf 'test-snapshots failures: %s\n' "$$failure_summary" >&2; \
 	fi; \
@@ -327,6 +345,9 @@ test-native-snapshots:
 		python3 -c "$$NATIVE_SNAPSHOT_VALIDATE" "$$evidence/$$target-summary.json" "$$attachments" \
 			"$(NATIVE_SNAPSHOT_EXPECTED_SCALE)" "$$target" > "$$evidence/$$target-validation.log" 2>&1 || status=1; \
 		cat "$$evidence/$$target-validation.log"; \
+		if [[ "$$target" == AppTests ]]; then \
+			{ $(call validate_test_selection,$$bundle,--test 'AppTests/RootSurfaceSnapshotTests/rootStateSnapshot()'); } || status=1; \
+		fi; \
 	done; \
 	exit "$$status"
 
