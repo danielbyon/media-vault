@@ -6,6 +6,7 @@
 //
 
 import Clocks
+import Combine
 import ComposableArchitecture
 import CoreFoundation
 import CoreGraphics
@@ -96,8 +97,9 @@ extension AppHostedUITests {
         func sceneDeactivationCommitsLatestOverviewPosition() async {
             let first = BrowserTabID(UUID(9_020))
             let second = BrowserTabID(UUID(9_021))
+            let third = BrowserTabID(UUID(9_022))
             var initialState = BrowserFeature.State.readyForTesting(
-                tabs: [.startPage(id: first), .startPage(id: second)],
+                tabs: [.startPage(id: first), .startPage(id: second), .startPage(id: third)],
                 selectedTabID: first,
                 presentation: .tabOverview,
             )
@@ -139,6 +141,25 @@ extension AppHostedUITests {
             await clock.advance(by: .seconds(1))
             #expect(!fallbackWasCalled)
             #expect(store.state.tabOverviewScrollPosition == second)
+
+            adapter.prepareForOverviewTransition()
+            adapter.updateScrollPhase(.idle)
+            adapter.updateFullyVisibleTargetIDs([second])
+            let token = 1
+            #expect(adapter.requestTransitionTarget(first, transitionToken: token) == .requested)
+            #expect(adapter.updateLivePosition(first))
+            adapter.invalidateTransitionRequest(for: token)
+            #expect(adapter.transitionDrivenPosition == nil)
+            BrowserView.commitTabOverviewScrollPositionForInactiveScene(.inactive, store: store, adapter: adapter)
+            #expect(store.tabOverviewScrollPosition == second)
+            #expect(adapter.persistedPosition == second)
+
+            adapter.updateScrollPhase(.tracking)
+            #expect(adapter.updateLivePosition(third))
+            adapter.updateScrollPhase(.interacting)
+            BrowserView.commitTabOverviewScrollPositionForInactiveScene(.inactive, store: store, adapter: adapter)
+            #expect(store.tabOverviewScrollPosition == third)
+            #expect(adapter.persistedPosition == third)
         }
 
         @Test("Browsing dismissal scope contains the page surface and Browser chrome")
@@ -1134,14 +1155,28 @@ extension AppHostedUITests {
                 initialState.tabOverviewScrollPosition = anchor
                 let store = makeBrowserViewStore(initialState: initialState)
                 let scrollPosition = BrowserTabOverviewScrollPosition(persistedPosition: anchor)
-                var executions: [BrowserTabTransitionExecution] = []
-                var animators: [UIViewPropertyAnimator] = []
+                let visibility = BrowserTabOverviewScrollVisibility()
+                let observations = OverviewTransitionObservations(selected: selectedTabID)
+                let role = BrowserTabTransitionSurfaceRole.card(selectedTabID)
+                weak var registry: BrowserTabTransitionSurfaceRegistry?
                 let coordinator = BrowserTabTransitionUIKitCoordinator(
                     diagnostics: .init(
-                        onExecution: { executions.append($0) },
-                        onAnimatorCreated: { animators.append($0) },
+                        onExecution: { observations.executed($0) },
+                        onAnimatorCreated: { animator in
+                            observations.animatorCreated(
+                                animator,
+                                target: scrollPosition.transitionDrivenPosition,
+                                registryReady: registry?.isReady(for: role) == true,
+                            )
+                        },
+                        onEvent: { event in
+                            if case let .destinationRevealed(tabID) = event {
+                                observations.destinationRevealed(tabID, target: scrollPosition.transitionDrivenPosition)
+                            }
+                        },
                     ),
                 )
+                registry = coordinator.surfaceRegistry
                 var transitionState = BrowserTabTransitionViewState()
                 let bindings = BrowserTabTransitionPresentationBindings(
                     state: Binding(
@@ -1154,28 +1189,31 @@ extension AppHostedUITests {
                         store: store,
                         transitionCoordinator: coordinator,
                         scrollPosition: scrollPosition,
+                        scrollVisibility: visibility,
                     )
                     .environment(\.horizontalSizeClass, layout.sizeClass),
                 )
-                let window = mount(
-                    hostingController,
-                    size: CGSize(width: layout.width, height: layout.height),
-                )
+                let window = mount(hostingController, size: CGSize(width: layout.width, height: layout.height))
                 defer {
                     window.isHidden = true
                     window.rootViewController = nil
                 }
-                let rootView = try #require(hostingController.view)
+                defer {
+                    print(
+                        "Overview transition \(layout.sizeClass), selected \(layout.selected), anchor \(layout.anchor): "
+                            + observations.report,
+                    )
+                }
 
-                scrollPosition.prepareForOverviewTransition()
+                let rootView = try #require(hostingController.view)
+                BrowserView.prepareTabOverviewScrollForTransition(adapter: scrollPosition, visibility: visibility)
+                let revision = visibility.revision
                 let transitionToken = coordinator.nextTransitionToken()
-                var aborted = false
-                var presentationAfterRequest: BrowserPresentation?
-                var presentationAtAbort: BrowserPresentation?
-                var destinationRequests: [BrowserTabTransitionDestinationPreparation] = []
-                var destinationCardMountedAtAbort = false
-                var destinationCardReadyAtAbort = false
-                var destinationGeometryAtAbort = "Unavailable"
+                let ownershipObservation = scrollPosition.objectWillChange.sink {
+                    observations.willChange(target: scrollPosition.transitionDrivenPosition)
+                }
+                defer { ownershipObservation.cancel() }
+
                 BrowserTabTransitionPresentationCoordinator.begin(
                     coordinator: coordinator,
                     selectedTabID: selectedTabID,
@@ -1184,121 +1222,289 @@ extension AppHostedUITests {
                     tabID: selectedTabID,
                     reduceMotion: false,
                     transitionToken: transitionToken,
-                    onDestinationPreparation: {
-                        let request = scrollPosition.prepareTransitionTarget(
+                    onDestinationPreparation: { [weak coordinator] in
+                        let viewport = OverviewViewportSample.capture(
+                            in: rootView,
+                            registry: coordinator?.surfaceRegistry,
+                            tabIDs: tabIDs,
+                        )
+                        let before = scrollPosition.transitionDrivenPosition
+                        let sample = OverviewPreparationSample(
+                            viewport: viewport,
+                            revision: visibility.revision,
+                            visibleIDs: visibility.fullyVisibleTargetIDs,
+                            anchorVisible: scrollPosition.isPersistedTargetFullyVisible,
+                            phase: scrollPosition.scrollPhase,
+                        )
+                        let result = scrollPosition.prepareTransitionTarget(
                             selectedTabID,
                             transitionToken: transitionToken,
                         )
-                        destinationRequests.append(request)
-                        return request
+                        observations.prepared(
+                            result,
+                            sample: sample,
+                            expectedRevision: revision,
+                            before: before,
+                            after: scrollPosition.transitionDrivenPosition,
+                            isUsable: scrollPosition.isDestinationUsable(selectedTabID),
+                            matchesSession: coordinator?.session?.token == transitionToken
+                                && coordinator?.direction == .toOverview && coordinator?.tabID == selectedTabID,
+                        )
+                        return result
                     },
-                    onTransitionInvalidated: { token, direction in
-                        guard direction == .toOverview else {
-                            return
-                        }
-
+                    onTransitionInvalidated: { [weak coordinator] token, direction in
+                        observations.releasing(
+                            matchesSession: token == transitionToken && direction == .toOverview
+                                && coordinator?.tabID == selectedTabID,
+                            target: scrollPosition.transitionDrivenPosition,
+                        )
                         scrollPosition.invalidateTransitionRequest(for: token)
+                        observations.didRelease(target: scrollPosition.transitionDrivenPosition)
                     },
                     onPresentationChange: {
                         store.send(.showTabOverviewTapped)
-                        presentationAfterRequest = store.presentation
                         rootView.layoutIfNeeded()
                     },
                     onPresentationUnavailable: {
-                        aborted = true
-                        presentationAtAbort = store.presentation
-                        let role = BrowserTabTransitionSurfaceRole.card(selectedTabID)
-                        let destinationCard = coordinator.surfaceRegistry.view(for: role)
-                        destinationCardMountedAtAbort = destinationCard != nil
-                        destinationCardReadyAtAbort = coordinator.surfaceRegistry.isReady(for: role)
-                        let scrollDescriptions = allViews(in: rootView)
-                            .compactMap { $0 as? UIScrollView }
-                            .map { scrollView in
-                                let frame = scrollView.convert(scrollView.bounds, to: rootView)
-                                return [
-                                    "frame=\(frame)",
-                                    "offset=\(scrollView.contentOffset)",
-                                    "contentSize=\(scrollView.contentSize)",
-                                    "enabled=\(scrollView.isScrollEnabled)",
-                                ].joined(separator: ", ")
-                            }
-                        if let destinationCard {
-                            let cardFrame = destinationCard.convert(destinationCard.bounds, to: rootView)
-                            destinationGeometryAtAbort = [
-                                "card=\(cardFrame)",
-                                "superview=\(String(describing: destinationCard.superview))",
-                                "scrolls=\(scrollDescriptions)",
-                                "target=\(String(describing: scrollPosition.livePosition))",
-                                "phase=\(scrollPosition.scrollPhase)",
-                            ].joined(separator: "; ")
-                        }
+                        observations.reject("presentation unavailable")
                         store.send(.tabCardSelected(selectedTabID))
                     },
                 )
 
                 for _ in 0 ..< BrowserTabTransitionPresentationCoordinator.overviewDestinationWaitDisplayTurnBudget
-                    where coordinator.isActive && !executions.contains(.geometry) {
+                    where coordinator.isActive && observations.animator == nil {
                     rootView.layoutIfNeeded()
                     await waitForDisplayTurn()
                 }
-                #expect(presentationAfterRequest == .tabOverview)
-                #expect(destinationRequests.contains(.awaitingReadiness))
-                #expect(destinationRequests.contains(.alreadyUsable))
-                if aborted {
-                    #expect(presentationAtAbort == .tabOverview)
-                    #expect(destinationCardMountedAtAbort)
-                    #expect(destinationCardReadyAtAbort, "\(destinationGeometryAtAbort)")
+                if let animator = observations.animator, coordinator.session?.token == transitionToken,
+                   coordinator.session?.animator === animator, animator.state == .active {
+                    animator.stopAnimation(false)
+                    animator.finishAnimation(at: .end)
                 }
-                #expect(!aborted)
-                #expect(executions.contains(.geometry))
-                #expect(scrollPosition.transitionDrivenPosition == selectedTabID)
-                #expect(scrollPosition.isDestinationUsable(selectedTabID))
-                #expect(store.state.tabOverviewScrollPosition == anchor)
-                guard !aborted else {
-                    window.isHidden = true
-                    window.rootViewController = nil
-                    continue
-                }
-
-                let scrollView = try #require(
-                    await waitForTabOverviewScrollView(in: hostingController),
-                )
-                let selectedCard = try #require(
-                    coordinator.surfaceRegistry.view(for: .card(selectedTabID)),
-                )
-                let selectedCardFrame = selectedCard.convert(selectedCard.bounds, to: rootView)
-                let visibleFrame = scrollView.convert(scrollView.bounds, to: rootView)
-                #expect(visibleFrame.insetBy(dx: -1, dy: -1).contains(selectedCardFrame))
-                #expect(scrollView.isScrollEnabled)
-                #expect(scrollView.isUserInteractionEnabled)
-
-                let animator = try #require(animators.first)
-                animator.stopAnimation(false)
-                animator.finishAnimation(at: .end)
                 for _ in 0 ..< 20 where coordinator.isActive {
                     await waitForDisplayTurn()
                 }
 
-                #expect(!coordinator.isActive)
+                let failure = observations.failure(coordinatorIsActive: coordinator.isActive)
+                if let failure {
+                    Issue.record(Comment(rawValue: "\(layout.sizeClass): \(failure). \(observations.report)"))
+                    continue
+                }
+                observations.recordCompletion()
+                #expect(store.presentation == .tabOverview)
                 #expect(transitionState.latchedGeometry == nil)
-                #expect(scrollPosition.commit() == nil)
-                BrowserView.commitTabOverviewScrollPositionForInactiveScene(
-                    .inactive,
-                    store: store,
-                    adapter: scrollPosition,
-                )
-                #expect(store.state.tabOverviewScrollPosition == anchor)
+                #expect(scrollPosition.transitionDrivenPosition == nil)
+                #expect(scrollPosition.isDestinationUsable(selectedTabID))
+                #expect(store.tabOverviewScrollPosition == anchor)
+                #expect(coordinator.surfaceRegistry.isReady(for: role))
 
-                let userTarget = tabIDs[(layout.selected + 1) % tabIDs.count]
-                scrollPosition.updateScrollPhase(.tracking)
-                #expect(scrollPosition.updateLivePosition(userTarget))
-                scrollPosition.updateScrollPhase(.interacting)
-                BrowserView.commitTabOverviewScrollPositionForInactiveScene(
-                    .inactive,
-                    store: store,
-                    adapter: scrollPosition,
+                let terminalViewport = OverviewViewportSample.capture(
+                    in: rootView,
+                    registry: coordinator.surfaceRegistry,
+                    tabIDs: tabIDs,
                 )
-                #expect(store.state.tabOverviewScrollPosition == userTarget)
+                let scrollView = try #require(terminalViewport?.scrollView)
+                #expect(visibility.revision == revision)
+                #expect(observations.hasContainedDestination(in: terminalViewport))
+                #expect(scrollView.isScrollEnabled)
+                #expect(scrollView.isUserInteractionEnabled)
+                #expect(scrollPosition.commit() == nil)
+            }
+        }
+
+        @Test("Mounted destination evidence accepts measured repositioning and rejects incomplete witnesses")
+        func overviewDestinationWitnessControls() {
+            let selected = BrowserTabID()
+            let initialCard = BrowserTabID()
+            let otherCard = BrowserTabID()
+            let viewport = UIScrollView()
+            let compactBounds = CGRect(x: 0, y: 0, width: 350, height: 681.3333333333333)
+            let compactReady = compactBounds.offsetBy(dx: 0, dy: 1_455)
+            let compactPreview = CGRect(x: 10, y: 1_465, width: 146, height: 272)
+            let regularReady = CGRect(x: 0, y: 0, width: 1_154, height: 641.3333333333333)
+            let regularBounds = regularReady.offsetBy(dx: 0, dy: 715.6666666666666)
+            let regularPreview = CGRect(x: 10, y: 10, width: 255, height: 146.66666666666666)
+
+            func sample(
+                _ bounds: CGRect,
+                preview: CGRect? = nil,
+                scroll: UIScrollView? = nil,
+                offset: CGFloat? = nil,
+                revision: Int = 1,
+                phase: ScrollPhase = .idle,
+                selectedVisible: Bool = true,
+                regular: Bool = false,
+            ) -> OverviewPreparationSample {
+                let previews = preview.map { [selected: $0] } ?? [initialCard: bounds.insetBy(dx: 10, dy: 10)]
+                return OverviewPreparationSample(
+                    viewport: OverviewViewportSample(
+                        scrollView: scroll ?? viewport,
+                        bounds: bounds,
+                        windowFrame: bounds.offsetBy(dx: 12, dy: 18),
+                        contentSize: CGSize(width: regular ? 1_154 : 350, height: regular ? 1_414 : 4_348),
+                        insets: .zero,
+                        offset: CGPoint(x: 0, y: offset ?? bounds.minY),
+                        scale: preview == nil ? 3 : 2,
+                        attachedIDs: Set(previews.keys),
+                        previews: previews,
+                    ),
+                    revision: revision,
+                    visibleIDs: preview == nil
+                        ? [initialCard]
+                        : (selectedVisible ? [selected, otherCard] : [otherCard]),
+                    anchorVisible: preview == nil,
+                    phase: phase,
+                )
+            }
+
+            let start = sample(compactBounds)
+            let cases: [(String, OverviewPreparationSample, String?)] = [
+                ("downward, translated window and disjoint cards", sample(compactReady, preview: compactPreview), nil),
+                (
+                    "zero displacement",
+                    sample(compactReady, preview: compactPreview, offset: 0),
+                    "no measurable vertical displacement",
+                ),
+                (
+                    "subpixel displacement",
+                    sample(compactReady, preview: compactPreview, offset: 0.1),
+                    "no measurable vertical displacement",
+                ),
+                (
+                    "opposite direction",
+                    sample(compactReady, preview: compactPreview, offset: -1_455),
+                    "displacement not directed toward selected preview",
+                ),
+                (
+                    "replacement",
+                    sample(compactReady, preview: compactPreview, scroll: UIScrollView()),
+                    "mounted viewport replaced",
+                ),
+                (
+                    "stale revision",
+                    sample(compactReady, preview: compactPreview, revision: 2),
+                    "stale visibility revision",
+                ),
+                (
+                    "empty geometry",
+                    sample(compactReady, preview: .zero),
+                    "invalid or empty viewport or preview geometry",
+                ),
+                (
+                    "noncontained",
+                    sample(compactReady, preview: compactPreview.offsetBy(dx: -12, dy: 0)),
+                    "selected preview not contained",
+                ),
+                (
+                    "one-point edge allowance",
+                    sample(compactReady, preview: compactPreview.offsetBy(dx: -11, dy: 0)),
+                    nil,
+                ),
+                (
+                    "non-idle",
+                    sample(compactReady, preview: compactPreview, phase: .animating),
+                    "destination scroll phase not idle",
+                ),
+                (
+                    "whole card not visible",
+                    sample(compactReady, preview: compactPreview, selectedVisible: false),
+                    "selected whole card not fully visible",
+                ),
+            ]
+            for (name, ready, expected) in cases {
+                let verdict = ready.repositioningFailure(from: start, selected: selected, expectedRevision: 1)
+                #expect(verdict == expected, Comment(rawValue: name))
+                print("Destination control \(name): \(verdict ?? "accepted")")
+            }
+
+            let up = sample(regularReady, preview: regularPreview, regular: true)
+            let upStart = sample(regularBounds, regular: true)
+            let upVerdict = up.repositioningFailure(from: upStart, selected: selected, expectedRevision: 1)
+            #expect(upVerdict == nil)
+            print("Destination control upward: \(upVerdict ?? "accepted")")
+            #expect(up.repositioningFailure(
+                from: sample(regularBounds, revision: 0, regular: true),
+                selected: selected,
+                expectedRevision: 1,
+            ) == "stale visibility revision")
+        }
+
+        @Test("Mounted destination evidence rejects missing registry readiness and interrupted ownership")
+        func overviewDestinationLifecycleControls() {
+            let selected = BrowserTabID()
+            let other = BrowserTabID()
+            let viewport = UIScrollView()
+            let start = CGRect(x: 0, y: 0, width: 200, height: 200)
+            let preview = CGRect(x: 10, y: 310, width: 180, height: 100)
+            func sample(offset: CGFloat, visible: Set<BrowserTabID>, previewFrames: [BrowserTabID: CGRect])
+                -> OverviewPreparationSample {
+                OverviewPreparationSample(
+                    viewport: OverviewViewportSample(
+                        scrollView: viewport,
+                        bounds: start.offsetBy(dx: 0, dy: offset),
+                        windowFrame: start,
+                        contentSize: CGSize(width: 200, height: 600),
+                        insets: .zero,
+                        offset: CGPoint(x: 0, y: offset),
+                        scale: 3,
+                        attachedIDs: Set(previewFrames.keys),
+                        previews: previewFrames,
+                    ),
+                    revision: 1,
+                    visibleIDs: visible,
+                    anchorVisible: offset == 0,
+                    phase: .idle,
+                )
+            }
+
+            let cases = [
+                (
+                    "unready registry",
+                    false,
+                    false,
+                    false,
+                    "selected preview not ready in registry at animator creation",
+                ),
+                ("lost ownership", true, true, false, "selected target ownership lost before release"),
+                ("reacquired ownership", true, true, true, "selected target ownership lost before release"),
+            ]
+            for (name, registryReady, losesOwnership, reacquires, expected) in cases {
+                let observations = OverviewTransitionObservations(selected: selected)
+                observations.prepared(
+                    .awaitingReadiness,
+                    sample: sample(offset: 0, visible: [other], previewFrames: [other: start]),
+                    expectedRevision: 1,
+                    before: nil,
+                    after: selected,
+                    isUsable: false,
+                    matchesSession: true,
+                )
+                observations.prepared(
+                    .alreadyUsable,
+                    sample: sample(
+                        offset: 300,
+                        visible: [selected],
+                        previewFrames: [selected: preview],
+                    ),
+                    expectedRevision: 1,
+                    before: selected,
+                    after: selected,
+                    isUsable: true,
+                    matchesSession: true,
+                )
+                observations.executed(.geometry)
+                let animator = UIViewPropertyAnimator(duration: 1, curve: .linear)
+                if losesOwnership {
+                    observations.willChange(target: nil)
+                }
+                let finalTarget = losesOwnership && !reacquires ? nil : selected
+                observations.animatorCreated(animator, target: finalTarget, registryReady: registryReady)
+                observations.destinationRevealed(selected, target: finalTarget)
+                observations.releasing(matchesSession: true, target: finalTarget)
+                observations.didRelease(target: nil)
+                let verdict = observations.failure(coordinatorIsActive: false)
+                #expect(verdict == expected, Comment(rawValue: observations.report))
+                print("Destination lifecycle control \(name): \(String(describing: verdict))")
             }
         }
 
@@ -1928,5 +2134,381 @@ private final class DisplayLinkTarget: NSObject {
     func tick(_ displayLink: CADisplayLink) {
         displayLink.invalidate()
         onTick()
+    }
+}
+
+@MainActor
+private struct OverviewViewportSample {
+    let scrollView: UIScrollView
+    let bounds: CGRect
+    let windowFrame: CGRect
+    let contentSize: CGSize
+    let insets: UIEdgeInsets
+    let offset: CGPoint
+    let scale: CGFloat
+    let attachedIDs: Set<BrowserTabID>
+    let previews: [BrowserTabID: CGRect]
+
+    static func capture(
+        in rootView: UIView,
+        registry: BrowserTabTransitionSurfaceRegistry?,
+        tabIDs: [BrowserTabID],
+    ) -> Self? {
+        guard let surfaceRegistry = registry, let window = rootView.window else {
+            return nil
+        }
+
+        let registered = tabIDs.compactMap { id in
+            surfaceRegistry.view(for: .card(id)).map { (id, $0) }
+        }
+        let attached = registered.filter { $0.1.window != nil }
+        let scrollViews = Set(attached.compactMap { enclosingScrollView(of: $0.1) })
+        guard scrollViews.count == 1, let overviewScroll = scrollViews.first,
+              overviewScroll.window === window, overviewScroll.isDescendant(of: rootView),
+              isMeasured(overviewScroll.bounds)
+        else {
+            return nil
+        }
+
+        let previewFrames = Dictionary(uniqueKeysWithValues: attached.compactMap { id, view in
+            guard view.isDescendant(of: overviewScroll), isMeasured(view.bounds) else {
+                return nil as (BrowserTabID, CGRect)?
+            }
+
+            let frame = view.convert(view.bounds, to: overviewScroll)
+            return isMeasured(frame) ? (id, frame) : nil
+        })
+        return Self(
+            scrollView: overviewScroll,
+            bounds: overviewScroll.bounds,
+            windowFrame: overviewScroll.convert(overviewScroll.bounds, to: window),
+            contentSize: overviewScroll.contentSize,
+            insets: overviewScroll.adjustedContentInset,
+            offset: overviewScroll.contentOffset,
+            scale: window.screen.scale,
+            attachedIDs: Set(attached.map(\.0)),
+            previews: previewFrames,
+        )
+    }
+
+    private static func enclosingScrollView(of view: UIView) -> UIScrollView? {
+        var ancestor = view.superview
+        while let current = ancestor {
+            if let enclosingScroll = current as? UIScrollView {
+                return enclosingScroll
+            }
+            ancestor = current.superview
+        }
+        return nil
+    }
+
+    static func isMeasured(_ rect: CGRect) -> Bool {
+        !rect.isEmpty && [rect.minX, rect.minY, rect.width, rect.height].allSatisfy(\.isFinite)
+    }
+
+    func matchesLayout(of other: Self) -> Bool {
+        bounds.size == other.bounds.size && contentSize == other.contentSize && insets == other.insets
+    }
+
+    func containsPreview(_ frame: CGRect) -> Bool {
+        bounds.insetBy(dx: -1, dy: -1).contains(frame)
+    }
+
+    func verticalMovementInPixels(from start: Self) -> CGFloat {
+        (offset.y - start.offset.y) * start.scale
+    }
+}
+
+@MainActor
+private struct OverviewPreparationSample {
+    let viewport: OverviewViewportSample?
+    let revision: Int
+    let visibleIDs: Set<BrowserTabID>
+    let anchorVisible: Bool
+    let phase: ScrollPhase
+
+    func describe(selected: BrowserTabID) -> String {
+        let visibility = "revision \(revision), visible tabs \(visibleIDs.count), selected visible "
+            + "\(visibleIDs.contains(selected)), anchor visible \(anchorVisible), phase \(phase)"
+        guard let viewport else {
+            return visibility + ", viewport unresolved"
+        }
+
+        return visibility + ", viewport \(ObjectIdentifier(viewport.scrollView)), bounds \(viewport.bounds), "
+            + "offset \(viewport.offset), content \(viewport.contentSize), insets \(viewport.insets), "
+            + "window frame \(viewport.windowFrame), scale \(viewport.scale), "
+            + "preview attached \(viewport.attachedIDs.contains(selected)), "
+            + "preview \(String(describing: viewport.previews[selected]))"
+    }
+
+    func repositioningFailure(from initial: Self, selected: BrowserTabID, expectedRevision: Int) -> String? {
+        guard initial.revision == expectedRevision, revision == expectedRevision else {
+            return "stale visibility revision"
+        }
+        guard !initial.visibleIDs.subtracting([selected]).isEmpty else {
+            return "missing other fully visible cards before acquisition"
+        }
+        guard !initial.visibleIDs.contains(selected) else {
+            return "selected whole card already visible before acquisition"
+        }
+        guard visibleIDs.contains(selected) else {
+            return "selected whole card not fully visible"
+        }
+        guard phase == .idle else {
+            return "destination scroll phase not idle"
+        }
+        guard let start = initial.viewport, let destination = viewport else {
+            return "missing mounted viewport"
+        }
+
+        return destinationGeometryFailure(from: start, to: destination, selected: selected)
+    }
+
+    private func destinationGeometryFailure(
+        from start: OverviewViewportSample,
+        to destination: OverviewViewportSample,
+        selected: BrowserTabID,
+    ) -> String? {
+        guard destination.scrollView === start.scrollView else {
+            return "mounted viewport replaced"
+        }
+        guard destination.matchesLayout(of: start) else {
+            return "viewport dimensions, content dimensions or adjusted insets changed"
+        }
+        guard let finalFrame = destination.previews[selected],
+              OverviewViewportSample.isMeasured(finalFrame),
+              OverviewViewportSample.isMeasured(start.bounds),
+              OverviewViewportSample.isMeasured(destination.bounds),
+              start.scale.isFinite, start.scale > 0,
+              [start.offset.x, start.offset.y, destination.offset.x, destination.offset.y].allSatisfy(\.isFinite)
+        else {
+            return "invalid or empty viewport or preview geometry"
+        }
+        guard destination.containsPreview(finalFrame) else {
+            return "selected preview not contained"
+        }
+        guard hasOffscreenOrigin(start, selected: selected, finalFrame: finalFrame) else {
+            return "selected preview's initial clipping or absence is ambiguous"
+        }
+
+        let movement = destination.verticalMovementInPixels(from: start)
+        guard abs(movement) >= 1 else {
+            return "no measurable vertical displacement"
+        }
+        guard destination.offset.x == start.offset.x,
+              (movement > 0 && finalFrame.maxY > start.bounds.maxY)
+              || (movement < 0 && finalFrame.minY < start.bounds.minY)
+        else {
+            return "displacement not directed toward selected preview"
+        }
+
+        return nil
+    }
+
+    private func hasOffscreenOrigin(
+        _ start: OverviewViewportSample,
+        selected: BrowserTabID,
+        finalFrame: CGRect,
+    ) -> Bool {
+        if let startingFrame = start.previews[selected] {
+            return OverviewViewportSample.isMeasured(startingFrame)
+                && !start.bounds.contains(startingFrame) && startingFrame == finalFrame
+        }
+        return !start.attachedIDs.contains(selected) && !start.bounds.intersects(finalFrame)
+    }
+}
+
+@MainActor
+private final class OverviewTransitionObservations {
+    let selected: BrowserTabID
+    private var executions: [BrowserTabTransitionExecution] = []
+    private(set) var animator: UIViewPropertyAnimator?
+    private var acquisitionSample: OverviewPreparationSample?
+    private var acceptedViewport: OverviewViewportSample?
+    private var repositioningIssue: String?
+    private var alreadyUsableWithoutRequest = false
+    private var acquired = false
+    private var usable = false
+    private var createdAnimator = false
+    private var animatorEnded = false
+    private var revealed = false
+    private var releasing = false
+    private var released = false
+    private var issue: String?
+    private var events: [String] = []
+
+    init(selected: BrowserTabID) {
+        self.selected = selected
+    }
+
+    var report: String {
+        ([issue].compactMap(\.self) + events + ["executions: \(executions)"]).joined(separator: " → ")
+    }
+
+    func executed(_ execution: BrowserTabTransitionExecution) {
+        executions.append(execution)
+        events.append("coordinator execution \(execution)")
+    }
+
+    func reject(_ reason: String) {
+        if issue == nil {
+            issue = reason
+        }
+    }
+
+    func prepared(
+        _ preparation: BrowserTabTransitionDestinationPreparation,
+        sample: OverviewPreparationSample,
+        expectedRevision: Int,
+        before: BrowserTabID?,
+        after: BrowserTabID?,
+        isUsable: Bool,
+        matchesSession: Bool,
+    ) {
+        events.append("preparation entry: \(sample.describe(selected: selected)), target \(String(describing: before))")
+        events.append("preparation returned \(preparation), target \(String(describing: after))")
+        if !matchesSession {
+            reject("preparation belongs to an unexpected session")
+        }
+        willChange(target: before)
+        if after == selected, !acquired {
+            if before != nil {
+                reject("ownership preceded recorded acquisition")
+            }
+            acquired = true
+            acquisitionSample = sample
+            events.append("acquired selected target")
+        }
+        willChange(target: after)
+        guard preparation == .alreadyUsable, isUsable else {
+            return
+        }
+
+        if !acquired {
+            alreadyUsableWithoutRequest = true
+        }
+        usable = true
+        events.append("production reports destination usable")
+        observeRepositioning(to: sample, expectedRevision: expectedRevision)
+    }
+
+    private func observeRepositioning(to ready: OverviewPreparationSample, expectedRevision: Int) {
+        guard let initial = acquisitionSample else {
+            return
+        }
+
+        repositioningIssue = ready.repositioningFailure(
+            from: initial,
+            selected: selected,
+            expectedRevision: expectedRevision,
+        )
+        acceptedViewport = repositioningIssue == nil ? ready.viewport : nil
+        events
+            .append(
+                "repositioning: \(repositioningIssue ?? "accepted (revision, viewport, layout, readiness, containment and displacement)")",
+            )
+    }
+
+    func hasContainedDestination(in terminal: OverviewViewportSample?) -> Bool {
+        guard let acceptedViewport, let terminal, terminal.scrollView === acceptedViewport.scrollView,
+              terminal.matchesLayout(of: acceptedViewport), let frame = terminal.previews[selected]
+        else {
+            return false
+        }
+
+        return terminal.containsPreview(frame)
+    }
+
+    func willChange(target: BrowserTabID?) {
+        if acquired, !releasing, target != selected {
+            reject("selected target ownership lost before release")
+        }
+    }
+
+    func animatorCreated(
+        _ currentAnimator: UIViewPropertyAnimator,
+        target: BrowserTabID?,
+        registryReady: Bool,
+    ) {
+        willChange(target: target)
+        if !registryReady {
+            reject("selected preview not ready in registry at animator creation")
+        }
+        if !usable || revealed || releasing {
+            reject("animator created outside the usable destination interval")
+        }
+        createdAnimator = true
+        animator = currentAnimator
+        animatorEnded = false
+        events
+            .append("geometry animator created, registry ready \(registryReady), target \(String(describing: target))")
+        currentAnimator.addCompletion { [weak self, weak currentAnimator] position in
+            guard let self, let currentAnimator, animator === currentAnimator else {
+                return
+            }
+
+            animatorEnded = position == .end
+            events.append("current animator completion \(position)")
+        }
+    }
+
+    func recordCompletion() {
+        events.append("session inactive with ownership released")
+    }
+
+    func destinationRevealed(_ tabID: BrowserTabID, target: BrowserTabID?) {
+        willChange(target: target)
+        if !createdAnimator || tabID != selected || revealed || releasing {
+            reject("unexpected destination reveal")
+        }
+        revealed = true
+        events.append("selected destination revealed")
+    }
+
+    func releasing(matchesSession: Bool, target: BrowserTabID?) {
+        willChange(target: target)
+        if !matchesSession || !revealed || releasing {
+            reject("unexpected session release")
+        }
+        releasing = true
+        events.append("session invalidation")
+    }
+
+    func didRelease(target: BrowserTabID?) {
+        if target != nil {
+            reject("ownership remained after invalidation")
+        }
+        released = true
+    }
+
+    func failure(coordinatorIsActive: Bool) -> String? {
+        if alreadyUsableWithoutRequest {
+            return "destination already usable without acquisition"
+        }
+        if !acquired {
+            return "missing transition request acquisition"
+        }
+        if !usable {
+            return "missing usable destination after acquisition"
+        }
+        if acceptedViewport == nil {
+            return repositioningIssue ?? "missing native repositioning evidence"
+        }
+        if !createdAnimator || !executions.contains(.geometry) {
+            return "missing geometry animator"
+        }
+        if executions.contains(.missingDestination) {
+            return "missing-destination execution"
+        }
+        if let issue {
+            return issue
+        }
+        if !revealed {
+            return "missing destination reveal"
+        }
+        if !released || !animatorEnded || coordinatorIsActive {
+            return "missing normal session completion"
+        }
+        return nil
     }
 }
