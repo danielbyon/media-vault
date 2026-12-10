@@ -23,3 +23,4 @@ The approved assurance contract, D1 amendment, and policy `2026.12.07` / `cf0537
 ## Gate
 
 This package does not satisfy Q8. Q8 remains pending until the owner separately authorizes tracker publication and the resulting issue bodies, dependency edges, labels, and holds are read back from GitHub against the exact expected state. Merge authorization is separate. Keep all reconciliation holds through partial publication and any rejected merge-readiness decision. Q12 owner visual approval remains a release obligation, outside the documentation-consolidation integration gates.
+The prior- and intended-state digests can be reproduced from [prior-state-digest-input.json](publication-evidence/prior-state-digest-input.json) and [intended-state-digest-input.json](publication-evidence/intended-state-digest-input.json); each input file’s SHA-256 is the corresponding digest reported in the tracker package.

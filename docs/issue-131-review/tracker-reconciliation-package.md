@@ -158,9 +158,10 @@ The read-only duplicate search is recorded in `publication-evidence/duplicate-de
 
 | Digest | SHA-256 | Definition |
 | --- | --- | --- |
-| Prior affected-issue state | `2bda42c051735f0949d41cbc5dfec3858332499a5b1d00238fea5b6e51982245` | Canonical projection of each affected issue’s number, title, state, prior labels, and pre-hold body digest. |
+| Prior affected-issue state | `2bda42c051735f0949d41cbc5dfec3858332499a5b1d00238fea5b6e51982245` | SHA-256 of [prior-state-digest-input.json](publication-evidence/prior-state-digest-input.json), the 18 pre-hold rows with label metadata copied in source order. |
 | Full live prepublication inventory | `909e8394d2c0c277e1154527e6c15e74773a159a3215444a5a475ff8360c4c33` | Digest of the 88-issue title, state, label, and body-digest projection captured before publication. |
-| Intended publication state | `dcc3cb897b208c2bdc549311efa0941d8db24daf6dc5d147306fae6152f75105` | Canonical projection of all 88 existing issue states, complete intended bodies for affected issues, verified hold-comment identity and digest, stable follow-up identities and body digests, and graph endpoints. |
+| Intended publication state | `de1cf5f72293d7c5d25e7afcefa6ce74d00b51fdf3008fc08bdf7f326d13b792` | SHA-256 of the exact bytes in [intended-state-digest-input.json](publication-evidence/intended-state-digest-input.json), the canonical expected-state projection used by Q8. |
+| Superseded intended-state digest | `dcc3cb897b208c2bdc549311efa0941d8db24daf6dc5d147306fae6152f75105` | Preserved for audit; its original projection did not identify a reproducible preimage. |
 | Proposed dependency edges | `c8dd33198a99eae3377b72d4424680cc147ed26312441469c083643c6ff1d0bb` | Canonically sorted 159 blocker-to-target edges in the previously verified acyclic graph. |
 | Pre-hold snapshot file | `1d37d04c0bdfa199bcaa80ca5133612c5c6f4b75618a634eb1c70e583ca29357` | Exact source snapshot used for the prior-state projection. |
 | Reconciliation-hold comment | `b5d131d2a448a969cf89bd7a3b1b37f252cfbc23eba974849a4415170a3c36d9` | SHA-256 of the exact hold text required on existing and new issues. |

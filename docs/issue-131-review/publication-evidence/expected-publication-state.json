@@ -13,7 +13,8 @@
   "source_hold_readback_all_holds_present": true,
   "source_hold_readback_all_bodies_unchanged_since_pre_hold": true,
   "prior_state_digest_sha256": "2bda42c051735f0949d41cbc5dfec3858332499a5b1d00238fea5b6e51982245",
-  "intended_state_digest_with_stable_followup_identities_sha256": "dcc3cb897b208c2bdc549311efa0941d8db24daf6dc5d147306fae6152f75105",
+  "intended_state_digest_with_stable_followup_identities_sha256": "de1cf5f72293d7c5d25e7afcefa6ce74d00b51fdf3008fc08bdf7f326d13b792",
+  "superseded_intended_state_digest_sha256": "dcc3cb897b208c2bdc549311efa0941d8db24daf6dc5d147306fae6152f75105",
   "dependency_graph": {
     "direction": "blocker -> target",
     "edge_count": 159,
@@ -994,8 +995,9 @@
   ],
   "digest_rules": {
     "body": "SHA-256 of exact UTF-8 body bytes, including any final newline shown in the payload.",
-    "state": "SHA-256 of UTF-8 canonical JSON projection containing every existing issue body digest, title, state, and label set; exact intended bodies and verified reconciliation holds for affected issues; stable follow-up identities and body digests; and the complete dependency graph. Keys are sorted, separators are comma/colon without spaces, and ensure_ascii=False.",
-    "q8": "Compare actual tracker projection for every existing and new issue plus the complete resolved dependency edge set against this exact payload. Publication readiness remains false for any difference or missing read-back."
+    "state": "SHA-256 of the raw UTF-8 bytes of publication-evidence/intended-state-digest-input.json, including its final LF. That file is the exact intended-state projection: the five listed top-level fields are copied verbatim from this document, object keys are sorted, arrays retain their source order, JSON uses indent=2 and ensure_ascii=False, and no additional fields or wrappers are included.",
+    "q8": "Compare actual tracker projection for every existing and new issue plus the complete resolved dependency edge set against this exact payload. Publication readiness remains false for any difference or missing read-back.",
+    "prior_state": "SHA-256 of the raw UTF-8 bytes of publication-evidence/prior-state-digest-input.json, with no trailing LF. It is a compact JSON array of the 18 affected pre-hold issue rows, sorted by issue_number; each row has exactly issue_number, title, state, labels, and body_sha256. Each labels value is copied as the complete label-metadata objects from the pre-hold snapshot in source order; each object retains its color, description, and name fields. Object keys are sorted; separators are comma/colon without spaces; ensure_ascii=False."
   },
   "required_reconciliation_hold_comment": {
     "body": "## Reconciliation hold — Issue #131\n\nThis issue is held from implementation while the owner-approved Media Library Experience specification and affected tracker records are reconciled under #131. Its existing requirements and evidence remain in force; this hold does not revise them. Keep the issue open and out of implementation-ready status until the reviewed reconciliation is authorized, applied, and verified against tracker state.",
@@ -1688,5 +1690,28 @@
     "sha256": "909e8394d2c0c277e1154527e6c15e74773a159a3215444a5a475ff8360c4c33",
     "issue_count": 88,
     "unchanged_issue_count": 70
+  },
+  "intended_state_digest_input": {
+    "file": "publication-evidence/intended-state-digest-input.json",
+    "sha256": "de1cf5f72293d7c5d25e7afcefa6ce74d00b51fdf3008fc08bdf7f326d13b792",
+    "projection_keys": [
+      "dependency_graph",
+      "existing_issues",
+      "follow_up_issues",
+      "required_reconciliation_hold_comment",
+      "unchanged_existing_issues"
+    ]
+  },
+  "prior_state_digest_input": {
+    "file": "publication-evidence/prior-state-digest-input.json",
+    "sha256": "2bda42c051735f0949d41cbc5dfec3858332499a5b1d00238fea5b6e51982245",
+    "issue_count": 18,
+    "projection_fields": [
+      "issue_number",
+      "title",
+      "state",
+      "labels",
+      "body_sha256"
+    ]
   }
 }

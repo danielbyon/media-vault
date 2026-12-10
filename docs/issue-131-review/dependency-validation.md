@@ -26,8 +26,8 @@ This is a deterministic proposed-graph validation only. It does not publish depe
 
 ## Current payload edge-set reconciliation
 
-The current tracker package has SHA-256 `107ef7f632daa7c192124e9b5bc0b20228085f44e2d60ba9c86162b9a78108ff`. Its intended-state digest is `dcc3cb897b208c2bdc549311efa0941d8db24daf6dc5d147306fae6152f75105`; the live prepublication inventory is `909e8394d2c0c277e1154527e6c15e74773a159a3215444a5a475ff8360c4c33`.
+The current tracker package has SHA-256 `da463337b76b63aa28f458b9d580f85b5ec74b9f8070e1735b7e89d559cb034e`. Its intended-state digest is `de1cf5f72293d7c5d25e7afcefa6ce74d00b51fdf3008fc08bdf7f326d13b792`, the SHA-256 of the exact bytes in [intended-state-digest-input.json](publication-evidence/intended-state-digest-input.json). The live prepublication inventory is `909e8394d2c0c277e1154527e6c15e74773a159a3215444a5a475ff8360c4c33`.
 
 A canonical set comparison found all 159 edges in the current expected state exactly match the 159 edges in the previously validated proposal. Their shared edge-set digest is `c8dd33198a99eae3377b72d4424680cc147ed26312441469c083643c6ff1d0bb`. The existing result records that graph as acyclic, so the prior graph result remains applicable to this payload. This comparison did not rerun the graph algorithm.
 
-The prior-state digest remains `2bda42c051735f0949d41cbc5dfec3858332499a5b1d00238fea5b6e51982245`. Q8 is pending separately authorized tracker publication and exact live read-back.
+The prior-state digest is `2bda42c051735f0949d41cbc5dfec3858332499a5b1d00238fea5b6e51982245`, reproduced from [prior-state-digest-input.json](publication-evidence/prior-state-digest-input.json). The earlier intended-state digest `dcc3cb897b208c2bdc549311efa0941d8db24daf6dc5d147306fae6152f75105` is retained as superseded history because its exact preimage was not materialized. Q8 is pending separately authorized tracker publication and exact live read-back.
