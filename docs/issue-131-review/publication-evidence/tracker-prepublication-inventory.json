@@ -1,0 +1,796 @@
+{
+  "schema": "issue-131-live-prepublication-inventory/v1",
+  "repository": "danielbyon/media-vault",
+  "captured_at": "2026-12-10 12:05:21 UTC",
+  "account": "Daniel Byon",
+  "query": "repo:danielbyon/media-vault (all states)",
+  "issue_count": 88,
+  "affected_issue_count": 18,
+  "unchanged_issue_count": 70,
+  "affected_bodies_match_pre_hold": true,
+  "projection": [
+    {
+      "issue_number": 1,
+      "title": "Implement iOS/iPadOS private media vault MVP",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "body_sha256": "fa052ed9898590ae9f1e5f36509e8c9daa36c1498f498457337d071b0496a71e"
+    },
+    {
+      "issue_number": 2,
+      "title": "Application Foundation and Release Identity",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "977986c8272a101cd3a9a57ddbe6eac1819ba5e729a10e37ed444f1c1495c396"
+    },
+    {
+      "issue_number": 3,
+      "title": "Calculator Core and Persistence",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "faf58806f6d1a346e6fc90001b66326f534e5a434c2b7ed18c1f2e7fc785566b"
+    },
+    {
+      "issue_number": 4,
+      "title": "Scientific Calculator and Adaptive Interaction",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "44907f21ca6f5a851307e77fef7750c46565bbab4f29f1e5b69d5739a2d3dc1f"
+    },
+    {
+      "issue_number": 5,
+      "title": "Vault Setup, Credential Unlock, and Hidden Entry",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "084778fcb232b6aabc060e9e6b95858c3e2385437ae622abc32d8874dddc6e5a"
+    },
+    {
+      "issue_number": 6,
+      "title": "Biometric Convenience Unlock",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "5f16db08e2168fc750d5f560022b45e43fc18006adde7298bb16ab3183883865"
+    },
+    {
+      "issue_number": 7,
+      "title": "Secret Throttling and Credential Changes",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "8b46657c3ec65a922b9b7bac37d5b3935f65d6fd4910257e35b01a1f8a56ce7e"
+    },
+    {
+      "issue_number": 8,
+      "title": "Forgotten Credential and Vault Reset",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "f6e6d5dacadc99f5ebb3528f5b5515db8b846249f95ffce36c6dec2db1be746c"
+    },
+    {
+      "issue_number": 9,
+      "title": "Session Privacy, Auto-Lock, and Emergency Lock",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "ca3d405fa9ad2f84e22b89a7f02e835a5fdc4e7cc803172c1db6b339a8cc970d"
+    },
+    {
+      "issue_number": 10,
+      "title": "Files-to-Library Still-Image Tracer",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "484b3ed38a8bbf3f12527b95284410ba6ba5ed6ab7ed71b699a0d911298416ca"
+    },
+    {
+      "issue_number": 11,
+      "title": "Pro Purchase, Restore, and Entitlement State",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "c783a97ba95f62d50f375d426930888e203830342ddd07919ece47feed451d1f"
+    },
+    {
+      "issue_number": 12,
+      "title": "Free Logical-Asset Quota Enforcement",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "0a4e287d3197a4c5bd2a3c20c371be6fa532bfc87e65cf4fe7604c94e86418a8"
+    },
+    {
+      "issue_number": 13,
+      "title": "Durable Ingestion Journal and Commit Recovery",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "a89cb63433222c4c595b7378decc851fac78ca0c3ecec4db5d4fe80fc748ac95"
+    },
+    {
+      "issue_number": 14,
+      "title": "Exact Duplicate Detection and Override",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "bfd1ca610be002724f703028d7d87a67e70a09bd539fe08815131e53bcb2ac3a"
+    },
+    {
+      "issue_number": 15,
+      "title": "Import Quota Reservations",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "dd740d3698eee4bd8dce930e68d16ea4533ac08500f2a36dfb1051748a25b22b"
+    },
+    {
+      "issue_number": 16,
+      "title": "Import Failure, Cancellation, and Storage Exhaustion",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "02e6400ae293d1daaf6102530297938be822b43158eecc54518c03ea4b9d803e"
+    },
+    {
+      "issue_number": 17,
+      "title": "Background Receipt and Authenticated Reconciliation",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "c9f9d3ea62fa6a401d97f83c1f101fcc9d5479f2ff6ff81b6092f3fcd686ef7e"
+    },
+    {
+      "issue_number": 18,
+      "title": "Albums, Membership, and Favorites",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "67a26b997e971677bea2e005d1be7d2ac6f3e23769dcb211ec56012cd49ddc8f"
+    },
+    {
+      "issue_number": 19,
+      "title": "Folder Hierarchy and Folder Deletion",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "body_sha256": "97c2bbaeb50244ba52dddb5806f6beae203f30caae76d2cefbcdf8102b36e809"
+    },
+    {
+      "issue_number": 20,
+      "title": "Album Ordering and Cover Management",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "body_sha256": "eba5dd697f62259a807a9754ec3a7e8f4df9d3b4062dbc1074ebbb6715a66906"
+    },
+    {
+      "issue_number": 21,
+      "title": "Library Grid Layout, Density, Sections, and Sort",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "0d481c9eb4575518033e2ba8999a0e8777352e25e43da47f64e51ad0e5d6cf8c"
+    },
+    {
+      "issue_number": 22,
+      "title": "Grid Selection and Context Interaction",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "body_sha256": "338ad6e27243651235affa31ab7696c9bdad1d086045e40cb600add2bf8835d3"
+    },
+    {
+      "issue_number": 23,
+      "title": "Still Image Viewer",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "5e6bcfff992d945ff3fa49ed3fd4042a40a0d5d879d8fc22e1649c3a4cf99ee1"
+    },
+    {
+      "issue_number": 24,
+      "title": "PhotoKit Authorization and Standard Photo/Video Import",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "63ed95d069d54cb1dcb85687e422ad0aff1ce0616874b26373e633ed7afee9f3"
+    },
+    {
+      "issue_number": 25,
+      "title": "Compound PhotoKit Resource Import",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "48e81f96164bd8fc8e50125f784185b9edca870ed5340b6fda09829127f82588"
+    },
+    {
+      "issue_number": 26,
+      "title": "Post-Import Photos Source Deletion",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "482bfd5ac1da25da3c0a7c27e2a275d0854dbacf809ec2344e6a408a105e6af7"
+    },
+    {
+      "issue_number": 27,
+      "title": "Video Viewer and Playback",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "body_sha256": "223082c8e22be03a9ad7bc3b1cfe75a3700573e72cd3b1eddb9c63c3e71fbeb6"
+    },
+    {
+      "issue_number": 28,
+      "title": "Live Photo Viewing",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "body_sha256": "8ab5216dceeb3edb6f00d04617c8b2ed4448cad2b535c9be9f0296482fc73d3f"
+    },
+    {
+      "issue_number": 29,
+      "title": "RAW and RAW+JPEG Viewing",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "body_sha256": "0e234869323d03c71b9b29c15352e945120e628c2b67983718cafa4058bd6b00"
+    },
+    {
+      "issue_number": 30,
+      "title": "Animated Image Viewing",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "body_sha256": "4e06ea913cfca9fe2bc68479c1d8bec77851aa9010df36ccf768f95903e320ce"
+    },
+    {
+      "issue_number": 31,
+      "title": "Transactional Database Migration Recovery",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "3488e460ff2e5486939cdd0ac11ddf0fe5ab8ec8a38ad1085d6db20365e5f343"
+    },
+    {
+      "issue_number": 32,
+      "title": "Missing and Corrupt Media Resource Handling",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "body_sha256": "a3b0457ab410b97d901a17c705890436df7cdeb7807238033780adabfaa03372"
+    },
+    {
+      "issue_number": 33,
+      "title": "Share and Save Visible Media",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "body_sha256": "c330254644a3b5edfe85050ded07b1c76961ce2d460e9409788d5d180543b975"
+    },
+    {
+      "issue_number": 34,
+      "title": "Export Original and Metadata Controls",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "body_sha256": "5359aec648a5a45f17de6ad7a07de895dc57d3c4e822056b7b467ffc780bafb8"
+    },
+    {
+      "issue_number": 35,
+      "title": "Permanent Vault Deletion and Resource Cleanup",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "body_sha256": "83fcb7c5e514390fc2807d2ae0205f754a7e3eaef56f93827c054ea6a9a2b1c0"
+    },
+    {
+      "issue_number": 36,
+      "title": "Write-Only Share Extension Ingestion",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "86a5f23c278b15c0971a9b0a742112e23e81fa64c8003ece41e3cc5cb54ad3d2"
+    },
+    {
+      "issue_number": 37,
+      "title": "Browser Navigation, Tabs, Chrome, and Start Page",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "87c1217674debfcacf4885fdaf2edbe2c8db18f5b78cd2d017a6b71ba05c9437"
+    },
+    {
+      "issue_number": 38,
+      "title": "Persistent-Private and Ephemeral Browser Profiles",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "2cfa6569610bcbbcef16e38a0d291927e88b76362628bd2d6e437c1b7d20df7d"
+    },
+    {
+      "issue_number": 39,
+      "title": "Browser History, Bookmarks, Retention, and Data Clearing",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "675feebf29894a8ebcf54ae42d051377df97472ecf28444a63de15462b06d062"
+    },
+    {
+      "issue_number": 40,
+      "title": "Browser Lock, Resume, and Restart Lifecycle",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "90de0aeb8a0532f96f71144778dc7a3822b3d59ecb586711d9c53b3e034bc974"
+    },
+    {
+      "issue_number": 41,
+      "title": "Browser Navigation Safety and Site Permissions",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "5042051ab4914314a4abd1e91daec9ee9afe473a6b326e8b9ba9ea5e9074b5f0"
+    },
+    {
+      "issue_number": 42,
+      "title": "Browser Download Handling",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "1ff5ce1e5479ded0b31b905c48675a94209ea4f36357490786e37ce7201fde51"
+    },
+    {
+      "issue_number": 43,
+      "title": "Save Browser Media to Vault",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "5a2b6c5bcea42f2078ad7653c5a5b489115f61e8ca42733aa8b50fe9a56bea09"
+    },
+    {
+      "issue_number": 44,
+      "title": "Metadata Search and Structured Filters",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "body_sha256": "ff28ce08b9875f97bdda5ffe7719494883277f6ead22e73e0dc3a64f20414f47"
+    },
+    {
+      "issue_number": 45,
+      "title": "Search Intelligence Lifecycle and Disposable Index Store",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "ab6c3a2518aff3b3740227a1977b9bbd2435107515a5350412dba2128b302a50"
+    },
+    {
+      "issue_number": 46,
+      "title": "OCR Indexing and Search",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "e0c9f96be934715e373a3dc0f9ed74ded21b879eaa00575f9ba59c875a01c45c"
+    },
+    {
+      "issue_number": 47,
+      "title": "Image Semantic Indexing and Search",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "4e4eb9c2628ecba9586f986272d8aaf0072dd9ff1a16cd12158394d743ba115b"
+    },
+    {
+      "issue_number": 48,
+      "title": "Sampled-Video Semantic Indexing and Search",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "95a1f788183032ec02b92e601230870a329ed958f40b9cb9b250ebe32d5513b2"
+    },
+    {
+      "issue_number": 49,
+      "title": "Slideshow Sequence and Playback",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "body_sha256": "d04b13f2159eef75119a958b33cf15ad62ff0f83e4c2631cf7e3f11097761cb5"
+    },
+    {
+      "issue_number": 50,
+      "title": "Slideshow Transitions and Reduce Motion",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "body_sha256": "4c4f8a10544f9bdf87375e7d0c050a6d133d0317577e9a3be66a4dd2ceb49641"
+    },
+    {
+      "issue_number": 51,
+      "title": "Ken Burns Saliency and Deterministic Fallback",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "body_sha256": "4d8f94476eaf2c6ec529f0aa6be4bb2a28d724601af9ac682c48275b02dac5a1"
+    },
+    {
+      "issue_number": 52,
+      "title": "Backup Participation and Canonical Backup Contents",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "297727ee43933ee970041a7ddf9310eded1dbc99220160bc78e74af5b77132f6"
+    },
+    {
+      "issue_number": 53,
+      "title": "Vault Restore and Credential Reauthentication",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "05e4a7114700e6759c89da669ed86fe2f2f08452fd63ec49e53c278c46a62598"
+    },
+    {
+      "issue_number": 54,
+      "title": "Alternate App Icons",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "429e344fb2d66dc7c94310865c5c510e1343114294519f789b3c59b4db3eb775"
+    },
+    {
+      "issue_number": 55,
+      "title": "Storage Accounting and Generated-Data Management",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "0dad3ca60a76dc5d68ecbc0c19c35f56fa852411fe3d694cb83e20ff60502576"
+    },
+    {
+      "issue_number": 56,
+      "title": "Private Logging and Diagnostics Export",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "7086a48bdf9bc01350f741a67c57ab2aaee7ee5f0d1fe7e85f0a6ff84d57fa1c"
+    },
+    {
+      "issue_number": 57,
+      "title": "iPad Layout, Pointer, and Keyboard Completion",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "8a0099ea5276bea6b66f529b746c46ed5b6b7afdb2b633c006be034209a372c2"
+    },
+    {
+      "issue_number": 58,
+      "title": "iPad Drag-In and Drag-Out",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "body_sha256": "8b89fe12fcce59065098ace22bebb4d07d39948e2392d84958a510e98aa711e2"
+    },
+    {
+      "issue_number": 59,
+      "title": "Pre-launch Accessibility and System-Preference Completion Audit",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "cd86cd25a37fc506d4e2f6366bcd2382b36a71ddc30586e0313adcd286195050"
+    },
+    {
+      "issue_number": 60,
+      "title": "Privacy and System-Exposure Audit",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "c1aa218c9e5bfb659aaad7982c911c278debccbbf03c60ff1702c7d003acf2bf"
+    },
+    {
+      "issue_number": 61,
+      "title": "Release Identity and Production Logging Audit",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "4476ad43c751d23f12a9c5feff82d6e2bc7c7bff6c439108c62d9283c8cd2785"
+    },
+    {
+      "issue_number": 62,
+      "title": "High-Value XCUITest Integration Suite",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "bcac38edf451d29638acae24e5de45d19e18f8c8e4f97b968de48085c00a3f5c"
+    },
+    {
+      "issue_number": 69,
+      "title": "Add “Ask Every Time” to Browser open-link preference",
+      "state": "closed",
+      "labels": [],
+      "body_sha256": "9e2c485d2a17d8a0642fe28ae55de6791ed21055b327960be84cd30b35a07b56"
+    },
+    {
+      "issue_number": 70,
+      "title": "Polish Browser shell navigation and menu",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "fa70e02b041eb988f0720ddb8b1bc23f343b09528ee13e776b58d3b53ad80b57"
+    },
+    {
+      "issue_number": 71,
+      "title": "Use system-managed full-width Browser chrome",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "9258ac16d5c7edc7f4f451b78cdab42b9ad6261e85a8acabfc9bfa1cc4ced356"
+    },
+    {
+      "issue_number": 72,
+      "title": "Standardize keyboard dismissal interactions across the app",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "7fe2c2c7fe0b29c8144f97d5fc82094349ba5426eeb4b0378e22bb1548d6bc22"
+    },
+    {
+      "issue_number": 73,
+      "title": "Standardize Browser empty states and Library presentation",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "0bf7c0c7c2e7fb2fee5bbd3f253ce1dab4490432d51f449d5ddf58f4afff5cd9"
+    },
+    {
+      "issue_number": 74,
+      "title": "Improve Browser tab overview layout and swipe feedback",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "4481c4fef3783a32f71eec2c68ceab027793b392331dc04e1fcb64b7d2d62431"
+    },
+    {
+      "issue_number": 80,
+      "title": "Stabilize Browser tab card geometry and snapshot-backed tab transitions",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "59ee1dcbb8937e84dc04a5fea70b5da3da3cb6993c39b4abddfe6a2de3f66f69"
+    },
+    {
+      "issue_number": 82,
+      "title": "Preserve Tab Overview scroll position when opening and returning from tabs",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "0a260dc9159095c2693ee251a4f4ff3419c0a347dbbb11f03d800ec860c10b4b"
+    },
+    {
+      "issue_number": 83,
+      "title": "Fix Tab Overview transitions for tabs outside the visible scroll viewport",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "9da7e419aa5eb7728dd812b48c9e88fe90cb846a1a64db5d22b366488ba9ed71"
+    },
+    {
+      "issue_number": 84,
+      "title": "Ensure Browser pull-to-refresh control always dismisses after reload",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "e7efc009016de662f37703de1cf62ea5bc9d265d273ef15a9603c18e8e7bca8a"
+    },
+    {
+      "issue_number": 85,
+      "title": "Prevent interactive keyboard dismissal from triggering Browser pull-to-refresh",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "7357f03794d3cad39bd28d1722158bc5caed61c64dce18d2f2e17cf9740acfc0"
+    },
+    {
+      "issue_number": 86,
+      "title": "Do not open a tab after a cancelled swipe-to-close gesture",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "4db238f53e4bb3334da49d25fe86f8b3ad5e1fd592ccce7890b6b4a6ee071760"
+    },
+    {
+      "issue_number": 89,
+      "title": "Pluggable Decoy Architecture and Hidden-Entry Contract",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "aa49009c87af9f83ea473df91b923b75640e79e91d30347f45826bb5fc4184c4"
+    },
+    {
+      "issue_number": 90,
+      "title": "Establish the shared decoy support contract",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "4ee330d08b75835ca0629f0c2132a9379dad67563929a7be0fe5c773201c93ff"
+    },
+    {
+      "issue_number": 91,
+      "title": "Adapt the calculator to the decoy hidden-entry contract",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "1faf52ddbb0fa122b5dffee2c7d9c2f735b2f62a784142ce4120b2c3a168cc5a"
+    },
+    {
+      "issue_number": 92,
+      "title": "Compose registered decoys through the application host",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "546fd705a6caa8410f4fe5c88ec320dab5896aec444223c21f88095d65f52fc7"
+    },
+    {
+      "issue_number": 94,
+      "title": "Preserve open Browser tabs across app restarts",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "201ba704885ff153b9cc2a5b312a694890d588a02ae4790801214e94254b605f"
+    },
+    {
+      "issue_number": 95,
+      "title": "Disable autocorrection in the Browser omnibox",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "3bf99e20e76db21f6b4cda7d7b338692c422d4346e5b1d0e58e404f3c6df6664"
+    },
+    {
+      "issue_number": 104,
+      "title": "Basic Calculator Adaptive Interaction and Accessibility",
+      "state": "closed",
+      "labels": [],
+      "body_sha256": "ffd5a71bd5caf95eee1da8225197df8b6c3a34ee075167ec295913a463f4aaae"
+    },
+    {
+      "issue_number": 113,
+      "title": "Harden and extend make clean to reclaim generated build/test artifacts",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "8d75b931af0b534dccedc1a0ad33ab79439c4d8b220adb3d1185dcf074a5d7d5"
+    },
+    {
+      "issue_number": 123,
+      "title": "Qualify and implement Complete Unless Open protection for device-locked WebKit downloads",
+      "state": "open",
+      "labels": [],
+      "body_sha256": "5172e6243268a614defba1d97590915bd1c6956df649b166fcef312520186aea"
+    },
+    {
+      "issue_number": 124,
+      "title": "Make native root presentation snapshots deterministic across 2x and 3x simulators",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "4b67efe17594fa553d90da99e152c5ee5f9e964194764d606f4129f6fbc6e918"
+    },
+    {
+      "issue_number": 128,
+      "title": "Preserve accepted-import timestamps through journal round-trips",
+      "state": "open",
+      "labels": [],
+      "body_sha256": "8cab8fa8302dc40f89b139ac71832a65ea01e7a1156d84d641df0efb5445389a"
+    },
+    {
+      "issue_number": 131,
+      "title": "Define and complete the pre-v1 Media Library Experience",
+      "state": "open",
+      "labels": [
+        "needs-info",
+        "needs-triage"
+      ],
+      "body_sha256": "7fa13ed2d87c5ae4a9045b0945e2cf40aa0b3244691da388a118c235e05f1feb"
+    },
+    {
+      "issue_number": 132,
+      "title": "Audit qualification architecture and replace unnecessary high-level tests",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "2b6567f0736ec86416522aa4efd269b8e6b488a19a5106145f189652060c2c02"
+    },
+    {
+      "issue_number": 133,
+      "title": "Qualify iPhone still-image viewer memory retention before v1",
+      "state": "open",
+      "labels": [],
+      "body_sha256": "fc065b650ddc6796c6f5da6362fe1f8c1d8e2b1b0489019d91d77f5dbbe6892b"
+    }
+  ]
+}

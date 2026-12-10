@@ -23,3 +23,11 @@ The proposal adds four stable draft issue identities: `MV-131-S`, `MV-131-V`, `M
 6. `MV-131-A`'s direct blockers match the reviewed tracker package. Q8 remains pending until tracker publication is separately authorized and the resulting state is read back from GitHub.
 
 This is a deterministic proposed-graph validation only. It does not publish dependencies or qualify tracker state. Current hold status is recorded separately in [publication-evidence/hold-readback-current.json](publication-evidence/hold-readback-current.json).
+
+## Current payload edge-set reconciliation
+
+The current tracker package has SHA-256 `107ef7f632daa7c192124e9b5bc0b20228085f44e2d60ba9c86162b9a78108ff`. Its intended-state digest is `dcc3cb897b208c2bdc549311efa0941d8db24daf6dc5d147306fae6152f75105`; the live prepublication inventory is `909e8394d2c0c277e1154527e6c15e74773a159a3215444a5a475ff8360c4c33`.
+
+A canonical set comparison found all 159 edges in the current expected state exactly match the 159 edges in the previously validated proposal. Their shared edge-set digest is `c8dd33198a99eae3377b72d4424680cc147ed26312441469c083643c6ff1d0bb`. The existing result records that graph as acyclic, so the prior graph result remains applicable to this payload. This comparison did not rerun the graph algorithm.
+
+The prior-state digest remains `2bda42c051735f0949d41cbc5dfec3858332499a5b1d00238fea5b6e51982245`. Q8 is pending separately authorized tracker publication and exact live read-back.

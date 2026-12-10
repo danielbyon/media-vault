@@ -1,6 +1,6 @@
 # Issue #131 — Proposed Tracker Reconciliation Package
 
-Status: Reviewed proposal for later owner-authorized tracker publication. This file and its follow-up drafts are preparation artifacts; no substantive issue-body changes, new issues, or dependency edges have been published.
+Status: Frozen proposal for later owner-authorized tracker publication. The complete expected bodies, exact digests, stable follow-up identities, and dependency projection are in `publication-evidence/expected-publication-state.json`. No substantive issue-body changes, new issues, or dependency edges have been published.
 
 Repository: danielbyon/media-vault
 Reviewed baseline: 71701146ee6f0809c0695c9160e740453403f848
@@ -54,10 +54,11 @@ Replace the custom-cover removal criterion with:
 - An automatic cover is the most recently added eligible album member, independent of the current sort. A custom cover must be an album member. Permanent removal of that member clears the custom choice and returns to automatic selection; temporary unavailability may use an authorized display fallback without clearing the saved choice.
 
 Retain independent manual order, supported alternate sorts, and deterministic transformation coverage.
+Retain #20 as the owner for computed smart-collection membership. Membership follows defined rules, may overlap, and creates neither duplicate assets nor album membership.
 
 ### #22 — Grid Selection and Context Interaction
 
-Add acceptance criteria that selection is scoped to eligible assets in the current accepted result set, not the visible viewport; Select All applies to that entire set. Preserve selection across sort, density, framing, grouping, and scrolling, and prune assets that leave results or lose eligibility. Keep record-management eligibility separate from grid-selection and membership-dependent action eligibility. Preserve explicit Select entry and disable context menus while selection is active.
+Add acceptance criteria that selection is scoped to eligible assets in the current accepted result set, not the visible viewport; Select All applies to that entire set. Preserve selection across sort, density, framing, grouping, and scrolling, and prune assets that leave results or lose eligibility. Keep record-management eligibility separate from grid-selection and membership-dependent action eligibility. Preserve explicit Select entry, disable context menus while selection is active, and keep the Add to Album picker and idempotent membership addition under #22.
 
 ### #27 — Video Viewer and Playback
 
@@ -88,19 +89,19 @@ Add that an authorized damaged asset record remains selectable and manageable ev
 
 ### #33 — Share and Save Visible Media
 
-Add explicit consent, operation admission, prepared-copy protection and cleanup, delayed-provider authority revalidation, Lock cancellation, and truthful prepared/handed-off/saved/failed/unknown outcomes for each outbound route. Confirm before a known partial bulk transfer. Never expose canonical files through unrestricted provider access or claim atomic success when the transfer was partial.
+Add explicit consent and operation admission. Protect and clean prepared copies, revalidate authority when delayed providers access them, and cancel work on Lock where the established boundary permits. Report the actual prepared, handed-off, committed, saved, failed, partial, or unknown outcome for each route. Confirm before a known partial bulk transfer. Never expose canonical files through unrestricted provider access or claim atomic success for a partial transfer.
 
-Add the interruption contract: pending outbound confirmations are dismissed without mutation; confirmed-but-unadmitted consent expires and cannot execute later; admitted transfers follow their established cancellation and commit boundaries. Report the actual handed-off, saved, failed, partial, or unknown outcome. Internal settlement authority does not authorize private reads, rendering, or new handoffs.
+Add the interruption contract: dismiss pending outbound confirmations without mutation, and expire confirmed-but-unadmitted consent so it cannot execute later. Admitted transfers follow their established cancellation and commit boundaries. Report whether each route was handed off, committed or saved, failed, partial, or unknown. Internal settlement authority does not authorize private reads, rendering, or new handoffs.
 
 ### #34 — Export Original and Metadata Controls
 
-Rename the normal-export Metadata option to Other Metadata. Location and Other Metadata are independent and default On where supported. Specify the four combinations, apply both choices to every exported component, and retain fields needed for correct decoding, orientation, color, and compound-resource association. Fail closed when the requested options cannot be satisfied; require cancellation, a separately selected supported representation, or explicit authorization of revised options. Export Original preserves the full original resource set byte-for-byte, ignores stripping options, and is never an automatic fallback.
+Rename the normal-export Metadata option to Other Metadata. Keep Location and Other Metadata independent, with both defaulting to On where supported. Specify all four combinations, apply both choices to every exported component, and retain fields required for decoding, orientation, color, and compound-resource association. If a requested option cannot be honored, require cancellation, a separately selected supported representation, or explicit authorization of revised options. Export Original preserves the full original resource set byte-for-byte, ignores stripping options, and is never an automatic fallback.
 
 ### #35 — Permanent Vault Deletion and Resource Cleanup
 
-Add that confirmed deletion is bound to the accepted target snapshot and exact identities, revalidates authority at admission, and never silently expands. Newly included folder descendants require renewed confirmation. Confirmation expires on concealment. Distinguish confirmed-but-not-admitted from admitted and committed operations. Commit permanently retires the logical asset; resource-cleanup failure is recoverable and cannot resurrect the asset. Preserve operation-specific idempotency and actual outcomes.
+Bind confirmed deletion to the accepted target snapshot and exact identities. Revalidate authority at admission and never expand the target set silently. Newly included folder descendants require renewed confirmation, and concealment expires confirmation. Distinguish confirmed-but-unadmitted, admitted, and committed operations. Commit permanently retires the logical asset; resource-cleanup failure is recoverable and cannot resurrect it. Preserve operation-specific idempotency and report actual outcomes.
 
-Add the interruption contract: pending destructive confirmations are dismissed without mutation; confirmed-but-unadmitted consent expires and cannot execute later; admitted deletion follows its established cancellation and commit boundaries. Report the actual committed or partial outcome. Internal settlement authority never restores private presentation authority.
+Add the interruption contract: dismiss pending destructive confirmations without mutation and expire confirmed-but-unadmitted consent so it cannot execute later. Admitted deletion follows its established cancellation and commit boundaries. Report actual committed or partial outcomes. Internal settlement authority never restores private presentation authority.
 
 ### #44 — Metadata Search and Structured Filters
 
@@ -123,12 +124,13 @@ Preserve every unaffected setting, default, and media requirement. Replace only 
 - A captured sequence uses collection order or one shuffled permutation of eligible items per pass. Viewer launch starts with the current asset, then visits the remainder and wraps as needed.
 - Completion and a committed explicit forward skip consume progression. Appearance alone does not. Committed Previous away from an unfinished item leaves it unconsumed at its existing position in the captured pass order; Previous does not reshuffle or move it within the pending remainder. An unfinished video resumes at its saved in-pass position when active again and currently authorized.
 - Committed Next consumes the unfinished item as an explicit skip. Cancelled or superseded navigation changes neither the current committed item nor pass state.
-- Manual revisits retain consumed history. Replaying an already consumed item never queues a second occurrence or makes it pending again. Automatic advancement selects the pending eligible remainder. Required case: if A is complete, B is already consumed, and B is partially replayed before Previous commits back to A, B remains consumed and absent from the pending remainder; after A completes, automatic progression selects the next pending eligible item.
+- Manual revisits retain consumed history. Replaying an already consumed item never queues a second occurrence or makes it pending again. Automatic advancement selects the pending eligible remainder. If A completes and B is consumed, then B is partially replayed before Previous commits back to A, B stays consumed and absent from the pending remainder. After A completes, progression continues to the next pending eligible item.
 - Shuffle uses one established order per pass. For example, in A, B, C, D, if C is unfinished and Previous commits to B, C remains pending before D; Previous does not reshuffle or move it.
 - Reordering changes only the pending remainder. Repeat starts a fresh pass; Replay resets pass history.
 - Stop waits for eligible pending items to be consumed or handled by the unavailable-item rules. It does not stop because every item has merely appeared.
 - Bound attempts across captured items and provide a paused terminal Retry, Skip, or Done state for no-progress failures.
 - Keep saved in-pass positions subordinate to current playback authority. They never survive Lock or authorize playback.
+- Temporary concealment pauses the slideshow and preserves position only while same-session authority remains valid. Lock ends the slideshow, and authentication never resumes it automatically.
 
 Retain all approved slideshow settings, options, defaults, and persistence; Custom still duration; Ken Burns; Reduce Motion; settings-change timing; media-specific presentation and playback; native controls; and accessible and keyboard alternatives. Keep video seeking independent of item navigation. Apply the slideshow P3 correction only to pass accounting; do not apply the widened-search P3 to slideshow behavior.
 
@@ -146,11 +148,24 @@ Add a distinct internal drag-and-drop path: dragging an existing authorized asse
 
 ### #131 — Define and complete the pre-v1 Media Library Experience
 
-Replace the stale Favorite-defect bullet in “Observations on Issue #23 / PR #130” with:
+Replace the stale Favorite-defect bullet in “Observations on Issue #23 / PR #130” with the completed historical disposition. Preserve the original failure and retry evidence, the accepted #23 foundation disposition, the remaining #131 rotation refinement on iPhone and iPad, and #133’s UNVERIFIED memory attribution. Preserve #53 restore acceptance under D1, the unresolved grid-preference backup classification, and the separate Q12 owner visual-approval release requirement. Keep #131 open until adoption, actual tracker read-back, applicable CI, and cleanup evidence exist.
 
-> - [x] Historical observation on candidate `86473983cfc0670e2db78df07d2a08d77cbc42a`: tapping Favorite while zoomed reset pan to the top-left. Preserve this failure evidence. Favorite viewport preservation is implemented and integrated under the accepted Issue #23 foundation disposition, and #23 is closed; later retry evidence remains in #23’s history. This is not a current #131 defect.
+### Exact expected publication state
 
-Add the remaining acceptance note: #131 rotation refinement must preserve focal position and magnification and eliminate transient double-image overlap on iPhone and iPad. Keep #133’s iPhone memory attribution UNVERIFIED and separate. Keep #131 open; retain its assurance and D1 references and unresolved grid-preference backup classification. Do not mark consolidation complete until adoption, actual tracker read-back, applicable CI, and cleanup evidence exist.
+`publication-evidence/expected-publication-state.json` contains the full intended body for each of the 18 affected existing issues and each of the four stable follow-up drafts. It records exact prior and intended body digests, the pre-hold and held-state evidence, the unchanged-state digests for the other 70 issues, intended labels and hold identities, and the complete blocker-to-target graph with stable follow-up identity endpoints.
+
+The read-only duplicate search is recorded in `publication-evidence/duplicate-detection.json`. It found no issue matching any stable identity. The title search for MV-131-A returned only parent #131; that issue is not a matching follow-up. Repeat duplicate detection immediately before each authorized creation.
+
+| Digest | SHA-256 | Definition |
+| --- | --- | --- |
+| Prior affected-issue state | `2bda42c051735f0949d41cbc5dfec3858332499a5b1d00238fea5b6e51982245` | Canonical projection of each affected issue’s number, title, state, prior labels, and pre-hold body digest. |
+| Full live prepublication inventory | `909e8394d2c0c277e1154527e6c15e74773a159a3215444a5a475ff8360c4c33` | Digest of the 88-issue title, state, label, and body-digest projection captured before publication. |
+| Intended publication state | `dcc3cb897b208c2bdc549311efa0941d8db24daf6dc5d147306fae6152f75105` | Canonical projection of all 88 existing issue states, complete intended bodies for affected issues, verified hold-comment identity and digest, stable follow-up identities and body digests, and graph endpoints. |
+| Proposed dependency edges | `c8dd33198a99eae3377b72d4424680cc147ed26312441469c083643c6ff1d0bb` | Canonically sorted 159 blocker-to-target edges in the previously verified acyclic graph. |
+| Pre-hold snapshot file | `1d37d04c0bdfa199bcaa80ca5133612c5c6f4b75618a634eb1c70e583ca29357` | Exact source snapshot used for the prior-state projection. |
+| Reconciliation-hold comment | `b5d131d2a448a969cf89bd7a3b1b37f252cfbc23eba974849a4415170a3c36d9` | SHA-256 of the exact hold text required on existing and new issues. |
+
+The JSON is the full body authority; the prose above summarizes the targeted changes. Body hashes cover exact UTF-8 bytes. After issue creation is separately authorized, map each stable identity to its verified assigned number, substitute only those graph endpoints, and compute the resolved expected-state digest. Q8 compares actual issue bodies, labels, hold comments, states, and the complete resolved edge set against that projection. Q8 remains pending.
 
 ## 3. New follow-up issue drafts
 
@@ -159,15 +174,15 @@ These drafts have stable visible identities, exact reviewed bodies, and SHA-256 
 | Stable draft identity | Proposed title | Body file | SHA-256 |
 | --- | --- | --- | --- |
 | MV-131-S | Shared Media Library Presentation and Availability Contracts | follow-up-drafts/MV-131-S.md | 5d52b64859cf58fd10a17d25892f69820b2b0938be2634734aec5ce81e9a6b02 |
-| MV-131-V | Media Viewer Navigation, Playback, and Slideshow | follow-up-drafts/MV-131-V.md | 9f61e88e67c3410608f6b310e6ec52c83729d66c3d4724c5b6739e4a7e320513 |
-| MV-131-G | Library Grids, Collections, Selection, and Search | follow-up-drafts/MV-131-G.md | fef0c64184e543e1b1ad2aef03ce514d268942b2696abd66d241c7ab609ded4a |
+| MV-131-V | Common Media Viewer Experience Refinement | follow-up-drafts/MV-131-V.md | eec05c53ed02c4991a2db241e0ef396322a6ce750d0760c874cb6e6bb0a004cb |
+| MV-131-G | Library Grid Presentation Refinement | follow-up-drafts/MV-131-G.md | bc6b0863ec39fb8595c2e2f597275568396b40d6ed61b82d5256b7f9b983f660 |
 | MV-131-A | Integrated Media Library Experience Pre-v1 Acceptance | follow-up-drafts/MV-131-A.md | 05818cb4e64e458208457ba8a849ae9e366896baf05096ad40aac025d2ddf2ce |
 
-Create each only after explicit tracker-publication authorization. At creation, include its stable identity in the visible body, apply needs-triage, omit ready-for-agent, and post an explicit reconciliation-hold comment. Keep each issue open.
+Create each only after explicit tracker-publication authorization. At creation, use the exact body in the frozen payload, include its stable identity in the visible body, apply `needs-triage`, omit `ready-for-agent`, and post the explicit reconciliation-hold comment. Keep each issue open and not implementation-ready.
 
 ## 4. Proposed dependency migration
 
-Direction is blocker → target. The native GitHub dependency representation is the only representation to migrate for affected records. Remove body fallback lists only when the corresponding edge is read back successfully. Preserve unrelated upstream representations.
+Direction is blocker → target. Retain the exact approved graph; its 159 edges and digest are recorded in the frozen payload and the existing deterministic validation result. Migrate only affected records to native GitHub dependencies. Remove a body fallback list only after each corresponding native edge is read back successfully. Preserve unrelated upstream representations and do not change dependencies to fit the corrected follow-up scopes.
 
 | Target | Proposed blocker changes |
 | --- | --- |
@@ -194,18 +209,18 @@ The reviewed graph was acyclic, and the previously proposed Shared Contracts con
 
 ## 5. Duplicate prevention, interruption recovery, and publication order
 
-1. Preserve the pre-hold snapshot and the existing holds.
-2. Prepare this complete package and the canonical documentation. Tie each draft identity to its exact body digest.
-3. Complete independent review and direct ChatGPT inspection.
+1. Preserve the pre-hold inventory and verify the existing reconciliation holds.
+2. Prepare the canonical documentation and complete expected publication state, including full bodies, stable draft identities, and exact digests.
+3. Complete independent review and direct ChatGPT inspection of the full payload and ownership matrix.
 4. Obtain explicit owner authorization for substantive tracker publication, including new issue creation.
-5. Before creating each issue, search the repository for its stable identity and exact title. If one matching issue exists, verify its body identity and reuse its assigned number. If multiple matches exist, stop.
-6. Create each absent issue with its stable identity, reconciliation hold, needs-triage label, and no implementation-ready label. Do not publish dependency edges yet.
-7. After any timeout, interruption, or ambiguous creation result, search and read back by stable identity before retrying. Reuse a verified matching issue number; retry only after read-back establishes that creation did not occur. Never blindly retry issue creation.
-8. Verify all assigned issue numbers, titles, stable identities, hold labels, and issue bodies before publishing any dependent edge.
-9. Apply the reviewed existing-issue changes and edges. Read back every issue and relationship. Preserve all holds during partial publication and rejected merge readiness.
-10. Satisfy Q8 through actual tracker-state verification against this reviewed package before documentation merge readiness. Documentation merge readiness remains false until that evidence exists.
-11. Obtain separate merge authorization. After adoption, verify the canonical documentation and tracker agree, then release only reconciliation-specific holds whose original disposition and current qualification permit readiness restoration.
+5. Before creating an issue, search for its stable identity and exact title. Reuse one matching issue only after its full body and hold state match the reviewed payload. Stop if multiple matches exist.
+6. Create each absent issue with its reviewed full body, stable identity, reconciliation hold, `needs-triage` label, and no implementation-ready status. Do not publish dependent edges yet.
+7. After a timeout, interruption, or ambiguous creation result, search and read back by stable identity before retrying. Reuse a verified matching issue number. Retry only after read-back establishes that creation did not occur; never blindly retry.
+8. Verify all assigned numbers, titles, stable identities, full bodies, and hold states before publishing dependent edges. Substitute assigned numbers only in the reviewed graph endpoints.
+9. Apply reviewed existing-issue body changes and dependency edges. Read back each native edge before removing its body fallback entry. Preserve every hold through partial publication and rejected merge readiness.
+10. Satisfy Q8 by comparing actual tracker state against the exact reviewed expected state and its resolved digest. Documentation merge readiness remains false until this read-back succeeds.
+11. Obtain separate merge authorization. After adoption, verify that documentation and tracker agree, then release only reconciliation-specific holds whose original disposition and current qualification permit readiness restoration.
 
 ## 6. Qualification disposition
 
-Q1–Q7 and Q9–Q11 are evidenced in the review package and applicable repository validation. Q8 is pending by design: no substantive tracker changes or new issues have been published. Do not call the documentation merge-ready. D1 preserves scoped media-specific evidence from #59–62 while retaining complete audits as public-v1 gates, #133 as a separate obligation, and #53 restore acceptance as applicable media-specific evidence.
+Q1–Q7 and Q9–Q11 are evidenced in the review package and applicable repository validation. Q8 is pending: no substantive tracker changes or new issues have been published. Do not call the documentation merge-ready. D1 permits scoped media-specific evidence from #59–62 while preserving all four audits as public-v1 gates, #133 as a separate UNVERIFIED obligation, and #53 restore acceptance. Q12 owner visual approval remains a release requirement and is outside the documentation-consolidation integration gates.

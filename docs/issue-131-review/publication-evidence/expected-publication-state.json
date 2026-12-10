@@ -1,0 +1,1692 @@
+{
+  "schema": "issue-131-exact-publication-payload/v1",
+  "repository": "danielbyon/media-vault",
+  "policy": {
+    "version": "2026.12.07",
+    "commit": "cf0537b14343b64f4080ff0c5c5b809ca64fd776"
+  },
+  "baseline": "71701146ee6f0809c0695c9160e740453403f848",
+  "publication_status": "not-authorized; no substantive tracker changes or follow-up issue creation performed",
+  "q8_status": "pending until separately authorized publication and actual tracker read-back",
+  "source_pre_hold_snapshot_sha256": "1d37d04c0bdfa199bcaa80ca5133612c5c6f4b75618a634eb1c70e583ca29357",
+  "source_hold_readback_captured_at": "2026-12-10 11:55:15 UTC",
+  "source_hold_readback_all_holds_present": true,
+  "source_hold_readback_all_bodies_unchanged_since_pre_hold": true,
+  "prior_state_digest_sha256": "2bda42c051735f0949d41cbc5dfec3858332499a5b1d00238fea5b6e51982245",
+  "intended_state_digest_with_stable_followup_identities_sha256": "dcc3cb897b208c2bdc549311efa0941d8db24daf6dc5d147306fae6152f75105",
+  "dependency_graph": {
+    "direction": "blocker -> target",
+    "edge_count": 159,
+    "edges_sha256_with_stable_followup_identities": "c8dd33198a99eae3377b72d4424680cc147ed26312441469c083643c6ff1d0bb",
+    "acyclic_in_previously_reviewed_result": true,
+    "edges": [
+      [
+        "#10",
+        "#12"
+      ],
+      [
+        "#10",
+        "#13"
+      ],
+      [
+        "#10",
+        "#18"
+      ],
+      [
+        "#10",
+        "#21"
+      ],
+      [
+        "#11",
+        "#12"
+      ],
+      [
+        "#11",
+        "#52"
+      ],
+      [
+        "#11",
+        "#54"
+      ],
+      [
+        "#12",
+        "#15"
+      ],
+      [
+        "#13",
+        "#14"
+      ],
+      [
+        "#13",
+        "#15"
+      ],
+      [
+        "#13",
+        "#16"
+      ],
+      [
+        "#13",
+        "#17"
+      ],
+      [
+        "#13",
+        "#24"
+      ],
+      [
+        "#13",
+        "#31"
+      ],
+      [
+        "#13",
+        "#36"
+      ],
+      [
+        "#13",
+        "#43"
+      ],
+      [
+        "#13",
+        "#52"
+      ],
+      [
+        "#133",
+        "MV-131-A"
+      ],
+      [
+        "#16",
+        "#55"
+      ],
+      [
+        "#17",
+        "#36"
+      ],
+      [
+        "#17",
+        "#56"
+      ],
+      [
+        "#17",
+        "#58"
+      ],
+      [
+        "#17",
+        "#60"
+      ],
+      [
+        "#17",
+        "#62"
+      ],
+      [
+        "#18",
+        "#52"
+      ],
+      [
+        "#19",
+        "#20"
+      ],
+      [
+        "#2",
+        "#11"
+      ],
+      [
+        "#2",
+        "#3"
+      ],
+      [
+        "#2",
+        "#54"
+      ],
+      [
+        "#20",
+        "MV-131-G"
+      ],
+      [
+        "#21",
+        "#23"
+      ],
+      [
+        "#22",
+        "#57"
+      ],
+      [
+        "#22",
+        "#59"
+      ],
+      [
+        "#23",
+        "#133"
+      ],
+      [
+        "#24",
+        "#25"
+      ],
+      [
+        "#24",
+        "#26"
+      ],
+      [
+        "#24",
+        "#27"
+      ],
+      [
+        "#24",
+        "#46"
+      ],
+      [
+        "#24",
+        "#47"
+      ],
+      [
+        "#24",
+        "#62"
+      ],
+      [
+        "#25",
+        "#28"
+      ],
+      [
+        "#25",
+        "#29"
+      ],
+      [
+        "#25",
+        "#30"
+      ],
+      [
+        "#25",
+        "#34"
+      ],
+      [
+        "#25",
+        "#52"
+      ],
+      [
+        "#26",
+        "#62"
+      ],
+      [
+        "#26",
+        "MV-131-A"
+      ],
+      [
+        "#27",
+        "#32"
+      ],
+      [
+        "#27",
+        "#33"
+      ],
+      [
+        "#27",
+        "#48"
+      ],
+      [
+        "#27",
+        "#49"
+      ],
+      [
+        "#27",
+        "#57"
+      ],
+      [
+        "#28",
+        "#32"
+      ],
+      [
+        "#28",
+        "#33"
+      ],
+      [
+        "#28",
+        "#49"
+      ],
+      [
+        "#29",
+        "#32"
+      ],
+      [
+        "#29",
+        "#33"
+      ],
+      [
+        "#29",
+        "#49"
+      ],
+      [
+        "#3",
+        "#104"
+      ],
+      [
+        "#3",
+        "#4"
+      ],
+      [
+        "#3",
+        "#5"
+      ],
+      [
+        "#30",
+        "#32"
+      ],
+      [
+        "#30",
+        "#33"
+      ],
+      [
+        "#30",
+        "#49"
+      ],
+      [
+        "#30",
+        "#59"
+      ],
+      [
+        "#31",
+        "MV-131-A"
+      ],
+      [
+        "#32",
+        "#35"
+      ],
+      [
+        "#33",
+        "#34"
+      ],
+      [
+        "#34",
+        "#58"
+      ],
+      [
+        "#34",
+        "#59"
+      ],
+      [
+        "#34",
+        "#62"
+      ],
+      [
+        "#35",
+        "#60"
+      ],
+      [
+        "#35",
+        "MV-131-A"
+      ],
+      [
+        "#36",
+        "#62"
+      ],
+      [
+        "#37",
+        "#38"
+      ],
+      [
+        "#37",
+        "#41"
+      ],
+      [
+        "#37",
+        "#42"
+      ],
+      [
+        "#37",
+        "#57"
+      ],
+      [
+        "#38",
+        "#39"
+      ],
+      [
+        "#38",
+        "#40"
+      ],
+      [
+        "#38",
+        "#94"
+      ],
+      [
+        "#39",
+        "#52"
+      ],
+      [
+        "#39",
+        "#55"
+      ],
+      [
+        "#39",
+        "#56"
+      ],
+      [
+        "#39",
+        "#59"
+      ],
+      [
+        "#4",
+        "#59"
+      ],
+      [
+        "#40",
+        "#62"
+      ],
+      [
+        "#42",
+        "#123"
+      ],
+      [
+        "#42",
+        "#43"
+      ],
+      [
+        "#43",
+        "#59"
+      ],
+      [
+        "#43",
+        "#60"
+      ],
+      [
+        "#43",
+        "#62"
+      ],
+      [
+        "#44",
+        "#45"
+      ],
+      [
+        "#44",
+        "#49"
+      ],
+      [
+        "#44",
+        "#57"
+      ],
+      [
+        "#44",
+        "#59"
+      ],
+      [
+        "#45",
+        "#46"
+      ],
+      [
+        "#45",
+        "#47"
+      ],
+      [
+        "#45",
+        "#48"
+      ],
+      [
+        "#45",
+        "#52"
+      ],
+      [
+        "#45",
+        "#55"
+      ],
+      [
+        "#45",
+        "#56"
+      ],
+      [
+        "#46",
+        "MV-131-A"
+      ],
+      [
+        "#47",
+        "MV-131-A"
+      ],
+      [
+        "#48",
+        "#60"
+      ],
+      [
+        "#48",
+        "MV-131-A"
+      ],
+      [
+        "#49",
+        "#50"
+      ],
+      [
+        "#49",
+        "#57"
+      ],
+      [
+        "#5",
+        "#10"
+      ],
+      [
+        "#5",
+        "#37"
+      ],
+      [
+        "#5",
+        "#6"
+      ],
+      [
+        "#5",
+        "#7"
+      ],
+      [
+        "#5",
+        "#9"
+      ],
+      [
+        "#50",
+        "#51"
+      ],
+      [
+        "#51",
+        "#59"
+      ],
+      [
+        "#51",
+        "#60"
+      ],
+      [
+        "#51",
+        "MV-131-A"
+      ],
+      [
+        "#52",
+        "#53"
+      ],
+      [
+        "#52",
+        "MV-131-A"
+      ],
+      [
+        "#53",
+        "#59"
+      ],
+      [
+        "#53",
+        "#60"
+      ],
+      [
+        "#54",
+        "#59"
+      ],
+      [
+        "#54",
+        "#60"
+      ],
+      [
+        "#54",
+        "#61"
+      ],
+      [
+        "#54",
+        "#62"
+      ],
+      [
+        "#55",
+        "#56"
+      ],
+      [
+        "#55",
+        "#59"
+      ],
+      [
+        "#56",
+        "#59"
+      ],
+      [
+        "#56",
+        "#60"
+      ],
+      [
+        "#56",
+        "#61"
+      ],
+      [
+        "#57",
+        "#58"
+      ],
+      [
+        "#57",
+        "#59"
+      ],
+      [
+        "#58",
+        "#60"
+      ],
+      [
+        "#58",
+        "#62"
+      ],
+      [
+        "#58",
+        "MV-131-A"
+      ],
+      [
+        "#6",
+        "#8"
+      ],
+      [
+        "#60",
+        "#61"
+      ],
+      [
+        "#61",
+        "#62"
+      ],
+      [
+        "#7",
+        "#8"
+      ],
+      [
+        "#8",
+        "#52"
+      ],
+      [
+        "#8",
+        "#59"
+      ],
+      [
+        "#8",
+        "#62"
+      ],
+      [
+        "#8",
+        "MV-131-A"
+      ],
+      [
+        "#9",
+        "#17"
+      ],
+      [
+        "#9",
+        "#40"
+      ],
+      [
+        "#9",
+        "#45"
+      ],
+      [
+        "#9",
+        "#59"
+      ],
+      [
+        "#90",
+        "#91"
+      ],
+      [
+        "#90",
+        "#92"
+      ],
+      [
+        "#91",
+        "#92"
+      ],
+      [
+        "MV-131-G",
+        "#22"
+      ],
+      [
+        "MV-131-G",
+        "#44"
+      ],
+      [
+        "MV-131-S",
+        "#19"
+      ],
+      [
+        "MV-131-S",
+        "MV-131-V"
+      ],
+      [
+        "MV-131-V",
+        "#27"
+      ],
+      [
+        "MV-131-V",
+        "#28"
+      ],
+      [
+        "MV-131-V",
+        "#29"
+      ],
+      [
+        "MV-131-V",
+        "#30"
+      ],
+      [
+        "PR #111",
+        "#123"
+      ]
+    ],
+    "issue_number_substitution": {
+      "identity_to_assigned_issue_number": {
+        "MV-131-S": null,
+        "MV-131-V": null,
+        "MV-131-G": null,
+        "MV-131-A": null
+      },
+      "rule": "After separately authorized creation, resolve each stable identity to exactly one open issue whose title and full body match this payload and whose reconciliation hold is read back. Substitute only stable identity edge endpoints with the verified positive issue number. Do not change any body or unrelated edge. Recompute the canonical sorted edge digest and the resolved intended-state digest before Q8 read-back."
+    }
+  },
+  "existing_issues": [
+    {
+      "issue_number": 1,
+      "title": "Implement iOS/iPadOS private media vault MVP",
+      "state": "open",
+      "prior_body_sha256": "fa052ed9898590ae9f1e5f36509e8c9daa36c1498f498457337d071b0496a71e",
+      "intended_body_sha256": "5e023737bde1a2578608ab37d47fcf7226e900303a8a4e18f0c9bfc63b8b3cf0",
+      "expected_labels_after_publication": [
+        "needs-triage"
+      ],
+      "required_reconciliation_hold_comment_id": 7574429421,
+      "required_reconciliation_hold": true,
+      "expected_body": "## Owner-approved browser download contract reconciliation — 2026-11-25\n\n[#42](https://github.com/danielbyon/media-vault/issues/42) Browser Download Requirements v2.1 is authoritative for that acquisition and the shared infrastructure needed by it. The affected parent requirements below have been reconciled in place. Earlier deferred-ingestion and transient-only Downloads requirements no longer apply to #42. Unrelated acquisition and background-processing features (including Search Intelligence) retain their existing contracts unless explicitly reconciled; #43 can adopt the shared boundary in its distinct implementation. Existing #59 public-release accessibility gate and other applicable lifecycle/privacy requirements remain. No implementation or qualification is implied.\n\n## Owner-approved pre-v1 iPhone viewer memory qualification\n\n[#133](https://github.com/danielbyon/media-vault/issues/133) is a mandatory public-v1 performance qualification gate. The owner authorized the narrow integration exception for Issue #23 / PR #130: unresolved iPhone retained-memory attribution transfers to #133 with its status **UNVERIFIED**. No memory pass, final release approval, merge authorization, security-boundary change or other gate waiver is implied. Complete #133 before public release; the approved background-only auto-lock contract and #131 visual refinement obligations remain in force.\n\n## Owner-approved scheduling decision — accessibility QA (2026-11-01)\n\n**All dedicated accessibility verification is deferred to the pre-launch audit in #59, which is mandatory before public MVP release.** This changes the timing of testing, not the MVP accessibility feature contract or the release bar. The existing accessibility user stories and requirements remain in force.\n\n- Individual feature issues, including #9, may reach implementation completion without dedicated VoiceOver/Voice Control/Switch Control, accessibility role/label/focus/action, Dynamic Type, or accessibility/system-preference QA evidence, provided that missing evidence remains explicitly **NOT_EVIDENCED** and is tracked in #59.\n- Retain feature-local accessibility implementations, existing tests, stable accessibility identifiers, and appropriate system behavior; do not remove accessibility support or knowingly accept verified accessibility defects. Existing completed work and historical evidence are preserved.\n- Continue all non-accessibility functional, privacy/security, performance, lifecycle, and visual test gates on their original schedule. Accessibility deferral does not waive authentication, Lock safety, protected-content confidentiality, or normal touch behavior.\n- The general functional XCUITest integration suite (#62) is independent of #59. #59 is the release-stage QA/remediation gate, not a blocker to developing the suite.\n- **No public launch** until #59's cross-app testing, required remediation/retesting, and release acceptance are complete. A deferred check is never recorded as passed without evidence.\n\n## Problem Statement\n\nBuild a native iOS/iPadOS private media vault that protects against casual snooping and deliberate attempts to enter the vault on an unlocked device, while preserving original media fidelity and keeping vault-derived data on-device. The product must remain useful as a real photo/video library, not merely a hidden folder, and must support a convincing calculator decoy on cold launch.\n\nThe application must avoid accounts, analytics, advertising SDKs, remote crash SDKs, developer telemetry, cloud ML, and routine network exposure of vault-derived data. It must remain robust across lock/unlock, background ingestion, entitlement changes, partial failures, low storage, database migrations, and process interruption.\n\nThe source architecture must also remain brand-neutral. Consumer identity is a release-configuration concern and must not become durable domain vocabulary or create unnecessary source churn if the shipping name later changes.\n\n## Solution\n\nCreate a Swift 6, iOS/iPadOS 27-only app using The Composable Architecture, Point-Free dependency/testing tools, SQLiteData persistence, OS Data Protection, Keychain, a durable single-store ingestion journal, local-only search intelligence, a first-class isolated WebKit browser, a fully functional calculator decoy, and a one-time Pro entitlement.\n\nEvery cold launch begins in the decoy. Hidden entry invokes authentication. Once authenticated, users enter a Photos-inspired shell with Library, Collections, and Browser. Imported originals are immutable; thumbnails, previews, OCR, semantic descriptions/embeddings, sampled-video intelligence, and other derivatives are disposable caches.\n\nHard privacy invariant: no media bytes, thumbnails, OCR output, ML descriptions, EXIF/GPS, filenames, search queries, album names, browser history/URLs, or other vault-derived information leaves the device except through explicit user export/share or a future explicitly enabled backup/sync/transfer capability.\n\n## User Stories\n\n1. As a user, I want every cold launch to open a functional calculator decoy, so that casual observers do not immediately see a vault.\n2. As a user, I want long-pressing `=` to invoke authentication, so that vault entry is discreet but always available.\n3. As a user with a numeric PIN, I want optional `<PIN> =` hidden entry, so that I can enter through ordinary calculator interaction.\n4. As a user, I want successful hidden PIN entry excluded from calculator history and the calculator restored exactly after vault invocation, so that the mechanism and credential are not exposed.\n5. As a user, I want failed numeric hidden-entry attempts to behave like normal calculator input, so that failure does not reveal the mechanism.\n6. As a user, I want a genuinely useful basic calculator with arithmetic, parentheses, memory, percent/sign/decimal, persistent history, copy/paste, hardware keyboard support, adaptive layouts, and accessibility, so that the decoy is credible without requiring scientific-calculator functionality.\n7. As a user, I want calculator data isolated from vault data and preserved across vault reset, so that decoy state remains independent.\n8. As a user, I want to choose a 4–12 digit PIN or an alphanumeric password, so that I can choose my credential style.\n9. As a password user, I want Unicode, paste, and password-manager workflows supported where practical, so that the app does not impose artificial password restrictions.\n10. As a user, I want Face ID/Touch ID as convenience unlock with the vault credential as fallback, so that access is fast without making the device passcode the vault secret.\n11. As a user, I want credential changes to require the current vault secret even after biometric unlock, so that biometrics alone cannot replace the canonical secret.\n12. As a user, I want biometric enrollment changes to invalidate/reconfigure convenience unlock where appropriate, so that biometric access follows current device-owner state.\n13. As a user, I want an optional credential hint shown only through an explicit forgotten-credential path, so that hints are not casually visible.\n14. As a user who forgot the secret, I want Erase Vault and Start Over after device-owner authentication plus destructive confirmation, so that I can reuse the app without recovering inaccessible content.\n15. As a user, I want failed secret attempts persisted and throttled after five failures using 30s, 1m, 5m, 15m, and 1h delays, so that repeated guessing is slowed and relaunch cannot reset it.\n16. As a user, I want successful authentication to reset throttling and biometric failures not to increment the vault-secret counter, so that throttling reflects actual secret guesses.\n17. As a user, I want auto-lock choices of Immediately, 30 seconds, 1 minute, 5 minutes, and 15 minutes, with Immediately default, so that I can trade convenience against reauthentication.\n18. As a user returning inside a grace period, I want sensitive content hidden from snapshots while the authenticated session remains resumable, so that privacy is preserved without unnecessary reauth.\n19. As a user, I want transient scene inactivity to protect visible content without necessarily committing a lock until backgrounding, so that system interruptions do not destroy session continuity.\n20. As a user, I want task-switcher snapshots to resemble the decoy UI, so that the app remains discreet.\n21. As a user, I want an always-visible authenticated Lock action with no confirmation, so that I can return to the decoy immediately.\n22. As a user, I want one optional hidden emergency-lock gesture—Shake or single-finger quadruple-tap—so that I can lock quickly.\n23. As a user, I want hidden emergency gestures to lock only and never unlock, so that gestures cannot bypass authentication.\n24. As a user, I want Lock to preserve my valid underlying Library or Collections destination and scroll position while clearing transient viewer, slideshow, search, and selection state, so reauthentication returns me to the protected grid. Browser state follows its separate contract.\n25. As a user, I want share sheets, metadata sheets, destructive confirmations, and exports dismissed on lock, so that sensitive outbound UI is not left exposed.\n26. As a user, I want Library, Collections, and Browser as the authenticated top-level destinations, so that media, organization, and acquisition have clear homes.\n27. As a user, I want Settings presented from navigation rather than as a tab, so that primary navigation stays focused.\n28. As a user, I want Library to default to Date Added newest first and support Date Added/Date Captured in either direction, so that I can browse by vault or source chronology.\n29. As a user, I want albums to default to Date Added to Album newest first, support added/captured sorts, and preserve manual ordering across temporary alternate sorts, so that curation is durable.\n30. As a user, I want original capture date, imported-to-vault date, and added-to-album date modeled separately, so that each chronology remains meaningful.\n31. As a user, I want Collections for Albums, Favorites, Recently Added, Photos, Videos, Live Photos, Animated, and RAW, so that common groupings are available without duplicating assets.\n32. As a user, I want Favorites modeled as a global asset property and computed collection, so that favorite state is consistent everywhere.\n33. As a user, I want assets independent of albums and able to belong to many albums without duplicate membership in one album, so that organization does not duplicate the logical asset.\n34. As a user, I want folders to contain albums and nested folders but never assets directly, so that collection hierarchy is predictable.\n35. As a user, I want deleting an album never to delete assets, so that organizational cleanup cannot destroy media.\n36. As a user deleting a non-empty folder, I want the choices to be Delete Folder and Contained Albums or Cancel, so organizational deletion is explicit and never deletes media.\n37. As a user, I want to create empty albums, albums from selection, and albums inline from Add to Album, with optional folder placement, so that organization fits multiple workflows.\n38. As a user, I want automatic album covers with optional persistent custom covers selected from album assets, so that albums are recognizable and customizable.\n39. As a user, I want collection hierarchy ordering by alphabetical/manual/date-created, default alphabetical, so that browsing is predictable.\n40. As a user, I want a Photos-style uniform aspect-fill grid with Large/Medium/Small/Compact density, so that I can choose how much content I see.\n41. As a user, I want grid density persisted independently per destination and changed by discrete pinch thresholds, so that each grid remembers my preference.\n42. As a user, I want explicit Select mode with tap, drag-across, edge auto-scroll, keyboard range/select-all, and no long-press-to-select, so that bulk selection is efficient.\n43. As a user outside Select mode, I want native preview/context menus for common actions, so that functionality is discoverable.\n44. As a user in Select mode, I want context menus disabled, so that long press does not conflict with drag selection.\n45. As a user, I want bulk Share, Save to Photos, Export to Files, Add/Remove Album, Favorite/Unfavorite, Delete Permanently, and Select All, so that large-library workflows are practical.\n46. As a user, I want the viewer to page through a snapshot of the ordered collection captured at entry, so that background changes do not mutate the active sequence.\n47. As a user, I want deleted viewer items to advance sensibly or dismiss when nothing remains, so that viewer state recovers cleanly.\n48. As a user, I want image pinch zoom and double-tap zoom, so that I can inspect stills naturally.\n49. As a user, I want interactive drag dismissal at base zoom with arbitration against horizontal paging, so that viewer dismissal feels native.\n50. As a user, I want returning from viewer to restore the originating asset position, so that I do not lose grid context.\n51. As a user, I want Info available via menus rather than swipe-up, so that vertical movement remains available for dismissal.\n52. As a user, I want viewer chrome for Back, Favorite, Share, Delete, relevant play/pause, and overflow actions, so that common actions are reachable.\n53. As a user, I want a newly visited video to start paused and an uninterrupted same-session revisit to restore position and play/pause state only after its transition completes, while concealment or lifecycle interruption leaves later visits paused and Lock discards playback state.\n54. As a user, I want center-tap controls, ±10-second double-tap seeking, scrubbing, play/audio controls, and fit/fill pinch behavior, so that video playback feels familiar.\n55. As a user, I want video fit/fill to settle into two stable states rather than persistent arbitrary zoom/pan, so that framing remains predictable.\n56. As a user, I want global video-end behavior of Pause at End or Loop, default Pause at End, so that playback completion matches my preference.\n57. As a user, I want HDR/wide-color preserved where supported and no unnecessary transcoding, so that imported video fidelity is retained.\n58. As a user, I want Live Photos represented as one logical asset with still, paired video, and fidelity resources, so that they remain intact.\n59. As a user, I want Live Photo badges, still-first viewing, press-and-hold motion+sound, single-item paging, and fidelity-preserving export where supported, so that Live Photos behave naturally.\n60. As a user, I want RAW/ProRAW and RAW+JPEG originals preserved while normal viewing uses an appropriate rendered/current representation, so that source fidelity and usability coexist.\n61. As a user, I want animated images to remain animated, so that their intended presentation is preserved.\n62. As a user, I want slideshow available in Albums and Favorites, so that I can present curated sets without exporting.\n63. As a user, I want slideshow from viewer to start at the current asset and collection launch to start at sequence beginning, so that the starting point is intuitive.\n64. As a user, I want a slideshow to use collection order or one shuffle order per pass; completion and committed forward skips consume progression, while explicit revisits and unfinished backward navigation preserve pass history.\n65. As a user, I want Repeat/Stop slideshow behavior with Repeat default, so that continuous playback is the default.\n66. As a user, I want still duration presets plus Custom while storing raw duration, default 5 seconds, so that timing is configurable without schema coupling to presets.\n67. As a user, I want slideshow videos to play once fully and advance regardless of normal loop preference, so that slideshows progress.\n68. As a user, I want slideshow video audio configurable globally and On by default, so that sound behavior is explicit.\n69. As a user, I want animated images to animate for still duration, Live Photos to use key still only, and RAW+JPEG to use rendered/current representation in slideshow, so that compound formats are deterministic.\n70. As a user, I want Cut, Crossfade, Slide, and Ken Burns transitions with Crossfade default, so that I can choose presentation style.\n71. As a Reduce Motion user, I want all transition choices to collapse to Crossfade, so that motion preferences are respected.\n72. As a user, I want Ken Burns to use Apple local saliency/subject data opportunistically with deterministic geometric fallback, so that framing remains useful without cloud/custom models.\n73. As a user, I want slideshow controls, swipe navigation, auto-hide, and video seeking, so that presentation remains controllable.\n74. As a user, I want the idle timer disabled only while slideshow is actively playing and restored otherwise, so that presentation does not permanently alter device behavior.\n75. As a user, I want temporary interruptions to pause a slideshow and preserve its position only while same-session authority remains valid, while Lock ends playback and never resumes it after authentication.\n76. As a user, I want search integrated into Library/Collections rather than a separate tab, so that search stays contextual.\n77. As a user searching a collection, I want This Collection default with All Library available, so that local context is respected.\n78. As a user, I want metadata search everywhere plus OCR and visual/video semantic search only where Apple on-device capabilities support them, so that search degrades gracefully.\n79. As a user, I want structured filters for media type, Favorites, Album, Date Added, Date Captured, and useful dimensions/orientation, so that deterministic filtering can combine with free text.\n80. As a user, I want filter-only search to preserve a compatible explicit temporary sort and otherwise a compatible inherited sort, using Date Added newest first only when neither is compatible. Text or semantic search without a compatible explicit override uses Relevance.\n81. As a user, I want location preserved as metadata without network reverse geocoding and shown only as raw coordinates/text metadata, so that location remains private.\n82. As a user, I want Search Intelligence enabled by default but configurable, so that I can choose whether OCR/semantic/video intelligence is generated.\n83. As a user disabling Search Intelligence, I want future intelligence work stopped and generated intelligence deleted after confirmation while metadata search remains, so that the feature can be fully withdrawn.\n84. As a user, I want generated search intelligence treated as disposable and excluded from backup, so that derivatives are never required library state.\n85. As a user, I want indexing opportunistic, cancellable, non-blocking, and capability-aware, so that it never prevents library use.\n86. As a user, I want a fresh process not to start vault indexing until I authenticate at least once, while already-authorized work may continue after subsequent lock where permitted, so that background behavior respects the security boundary.\n87. As a user, I want Photos, Files, share extension, Browser, and iPad drag/drop all to use one durable ingestion pipeline, so that every acquisition path has the same correctness guarantees.\n88. As a user, I want accepted media copied into protected app-controlled staging before receipt acknowledgment, so that completion no longer depends on the external source.\n89. As a user, I want durable journal states for received, validating, duplicateCheck, ready, committing, complete, awaitingUserDecision, failed, and cancelled, so that work can recover deterministically.\n90. As a user, I want logical-asset atomicity with batch-coordinated UX, so that one asset never becomes half-committed while successful siblings can finish.\n91. As a user, I want only complete assets visible in Library, so that partial commits never leak into browsing.\n92. As a user, I want committing idempotently recoverable and completed entries compacted only after permanent state verification, so that interruption cannot duplicate or lose data.\n93. As a user, I want failed accepted items retryable/recoverable until discarded and never silently skipped, so that accepted bytes remain accounted for.\n94. As a user, I want cancellation to discard only eligible not-yet-committed staging after confirmation, so that committed assets remain intact. For #42, Cancel stops and abandons the transfer; Remove discards eligible non-imported content; Ingestion Acceptance is non-cancellable until stopped for error/user decision or completed, except full vault reset.\n95. As a user, I want transient import progress and intervention UI rather than a general permanent import task-manager destination, so that ingestion stays visible only when useful. The limited #42 Downloads surface retains incomplete, failed and retained-file acquisitions, not permanent successful-import history.\n96. As a user, I want background continuation where the platform permits, including background URLSession and optional continued-processing support for applicable acquisition workflows, so that large acquisitions can continue. #42 uses native WKDownload only initially, best-effort continuation and safe recovery; a second transport is future scope.\n97. As a user, I want long-running background processing that may expose system UI to be opt-in and Off by default, so that discretion is preserved. #42 never produces download notifications, badges or Live Activities.\n98. As a user, I want background timeout to leave journal state resumable, so that scheduling limits do not lose accepted work.\n99. As a user, I want one vault SQLite store containing core metadata plus ingestion journal state rather than a second ingestion database, so that persistence remains simpler.\n100. As a user, I want background transfer completion to land protected staging while locked. For #42, authorization covers the entire acquisition including ingestion and commit, and survives app lock and process relaunch before authentication when iOS permits execution and protected-data access. Other acquisition/background workflows retain their existing authenticated reconciliation/commit requirement unless explicitly reconciled. The shared single-store guarantees remain.\n101. As a user importing from Photos, I want full-fidelity resource access through contextual PhotoKit authorization, including Limited Photos Access, so that Live Photos/RAW/edited resources can be preserved.\n102. As a user, I do not want broad Photos permission during onboarding, so that permission is requested only when I import from Photos.\n103. As a user, I want source deletion offered only after successful commit and always as an explicit post-import action, so that import cannot destroy my only good copy.\n104. As a user, I want Photos deletion messaging to explain Recently Deleted and iCloud propagation, so that I understand what deletion does.\n105. As a user, I want the import destination captured at ingestion start and preserved through recovery, so that album-targeted imports land correctly after interruption.\n106. As a user, I want storage preflight for known large imports and recoverable ENOSPC failures, so that low storage is handled without data loss.\n107. As a Free user, I want a 50-logical-asset limit where one visible asset consumes one slot regardless of constituent resources or bytes, so that quota semantics are predictable.\n108. As a user, I want accepted journal reservations to count against quota and accepted pending items to finish even if entitlement later changes, so that quota enforcement never invalidates accepted work.\n109. As a user, I want duplicate identity based on complete original resource-set equality by semantic role plus cryptographic hash, so that filename/source/date differences do not create false equality.\n110. As a user, I want exact duplicates skipped by default with per-item override, so that I can avoid accidental duplication without losing control.\n111. As a user intentionally importing a duplicate, I want independent physical resource copies, so that deletion remains simple and independent.\n112. As a user, I want opaque generated resource IDs/paths while source filename/content metadata lives only in the database, so that semantic filenames are not exposed on disk.\n113. As a user, I want originals/caches/staging protected with appropriate Data Protection classes, so that platform protection matches lifecycle requirements.\n114. As a user, I want OS Data Protection and Keychain rather than custom database/file cryptography, so that MVP security rests on standard platform mechanisms.\n115. As a user, I want unsupported/unrenderable media rejected rather than archived unusably, so that every library asset is usable.\n116. As a user, I want imported originals never transcoded or mutated, so that Export Original retains source bytes where provided.\n117. As a user, I want permanent per-resource cryptographic hashes retained, so that duplicate detection and opportunistic integrity checks remain stable.\n118. As a user, I want a write-only share extension that accepts supported media and durably stages it without exposing vault contents, so that I can ingest from other apps privately.\n119. As a user, I want the share extension UI limited to neutral branding, accepted count/type, progress, success/failure, and optional Open App, so that it cannot reveal vault state.\n120. As a user, I want Browser as a first-class third tab with multiple tabs and general HTTP(S) navigation, so that media acquisition can happen without leaving the app.\n121. As a user, I want Browser data isolated from Safari, so that cookies/history/bookmarks stay app-local.\n122. As a user, I want Persistent-private mode by default with app-owned persistent cookies/login/cache/history/bookmarks, so that repeated private sessions remain useful.\n123. As a user, I want a global Ephemeral mode with nonpersistent WebKit data and no persistent history while bookmarks/downloads remain explicit durable actions, so that I can choose stronger disposal semantics.\n124. As a user, I want switching browser mode with open tabs to require confirmation and close all tabs without migrating DOM/form/cookie/tab state, so that the boundary is clear. Already-authorized #42 downloads continue in their originating acquisition context without restoring cleared credentials or substituting the new profile's credentials.\n125. As a user, I want switching into Ephemeral not to erase prior persistent browser data automatically, so that mode choice and destructive clearing remain separate.\n126. As a user, I want live WKWebView instances retained in memory across same-process lock, hidden from view and with audible media paused, so that exact page state can resume where WebKit allows.\n127. As a user, I want the default-On Preserve Open Tabs setting to restore my Persistent-Private tab order, previously selected tab, and URLs after process restart **without loading any restored page until I explicitly open/select its tab**, while Ephemeral never persists tab sessions, so that my workspace returns without restoring live WebKit state or initiating unwanted network requests.\n128. As a user, I want history retention Off/1 Day/1 Week/1 Month/Forever with Forever default, so that I control browser-history lifetime.\n129. As a user, I want Clear History, Clear Website Data, Clear History & Website Data, and Delete All Bookmarks as separate actions, so that independent data types are not conflated.\n130. As a user, I want a minimal start page with address/search and bookmarks but no remote news/trending/suggestions, so that the browser avoids unnecessary network content.\n131. As a user, I want DuckDuckGo default with Google and Bing alternatives, independent of Safari settings, so that search-provider choice belongs to this browser.\n132. As a user, I want navigation that escapes to another app/custom URL/universal link to require confirmation, so that browsing does not unexpectedly reveal activity elsewhere.\n133. As a user, I want invalid TLS certificates to fail closed, so that insecure transport is not normalized.\n134. As a user, I want normal WebKit site camera/mic/location prompts and system Password AutoFill/passkeys, so that the browser remains functional without implying vault access.\n135. As a user, I want ordinary user-initiated WebKit downloads to proceed without extra confirmation and supported media to enter Library automatically after transfer; unsolicited/uncertain-intent downloads require per-acquisition confirmation. Distinct explicit long-press Save to Vault for accessible media/links remains #43. Both use the shared pipeline rather than DRM bypass or scraping.\n136. As a user, I want non-media and unsupported-media downloads retained across launches until explicitly removed, with native preview/share where supported, but excluded from Library, so that Downloads is useful without becoming a hidden general file manager.\n137. As a user, I want one private Downloads surface shared across tabs/profiles, including Ephemeral acquisitions, with durable unfinished/failed records, pending ingestion and retained files; native recovery when supported and explicit safe Retry otherwise. Successfully imported rows last only for the current process and removal never deletes canonical media, so that acquisition state does not become a second content library. See #42 for precise retention, retry, cancellation and privacy semantics.\n138. As a user, I want system Share Sheet, Save to Photos, Export Original to Files, and iPad drag-out, so that outbound media integrates normally with the system.\n139. As a user, I want normal Share/Save to use current visible representation while preserving imported edits and Live Photos where supported, so that ordinary export matches what I see.\n140. As a user, I want Location and Metadata share options defaulted On where supported, so that I can explicitly strip removable metadata when desired.\n141. As a user, I want Export Original to ignore stripping and preserve the original resource set byte-for-byte where supplied, so that Original remains unambiguous.\n142. As a user, I want permanent vault deletion with confirmation/item count and complete logical cleanup, so that deletion is explicit and immediate without pretending to be forensic secure wipe.\n143. As a user, I want missing/corrupt resources to preserve the asset record and surviving data, so that damage remains inspectable rather than triggering auto-delete.\n144. As a user, I want a Live Photo missing motion to retain/display its still and indicate the missing component, so that partial corruption is represented honestly.\n145. As a user, I want failed DB migrations to leave the prior vault untouched and block normal entry until recovery/retry succeeds, so that migration failure never resets my library.\n146. As a Pro user, I want optional backup participation Off by default and explicitly explained before enabling, so that additional copies outside the live container are never created silently.\n147. As a user, I want backup to include originals/core vault metadata/credential verifier/hint while excluding generated caches/search intelligence/browser state and #42 Downloads records/artifacts/recovery data, so that restore contains canonical state only.\n148. As a user disabling backup, I want future inclusion stopped without promises that historical system backups are erased, so that the app describes only what it controls.\n149. As a user restoring a vault, I want the existing credential required and biometric convenience offered again, so that restore does not weaken authentication.\n150. As a user, I want calculator/decoy backup behavior independent from vault backup, so that the two data domains remain decoupled.\n151. As a Free user, I want core security, access to existing media, deletion, sharing/export, recovery/reset, albums/folders/favorites/search, browser, slideshow, and accessibility without payment, so that payment never traps data or weakens safety.\n152. As a Free user, I want upgrade prompts only in Settings, at quota exhaustion, or on Pro-only actions, so that the app never uses a blocking launch paywall or recurring nags.\n153. As a user, I want Pro as a permanent one-time non-consumable purchase with no subscription and Restore Purchases, so that monetization is simple and durable.\n154. As a user, I want Pro to unlock unlimited asset count, backup, alternate icons, and future premium personalization/decoys, so that payment expands capability rather than security.\n155. As a Pro user whose entitlement is revoked/refunded, I want all existing media fully usable and only new imports blocked when over free quota, so that entitlement changes never hide/delete content.\n156. As a user whose Pro entitlement is revoked, I want the active premium icon left in place, other premium selections disabled, and switching to Default always allowed, so that camouflage does not change unexpectedly.\n157. As a Pro user, I want alternate icons grouped Brand/Utility/Calculator with Default first and icon choice independent of active decoy, so that presentation and functionality remain separate.\n158. As a Pro user, I want seven polished alternate icons—Mineral, Indigo, Instrument, Grid, Compass, Calculator, Calculator Glass—if they pass production QA, so that I have meaningful appearance choices.\n159. As a user, I want every shipped icon to have intentional Default/Dark/Tinted appearances, so that icon quality remains consistent across system modes.\n160. As a user, I want icon choice device-local and excluded from backup/restore, with reinstall/new-device restore starting Default, so that camouflage choices do not propagate unexpectedly.\n161. As a user purchasing Pro, I want the current icon unchanged until I explicitly select another, so that purchase does not alter external presentation.\n162. As a user, I want authenticated Library/Collections/Browser/viewer navigation visually system-native and minimally branded, so that the app feels like an iOS media tool.\n163. As a user, I want the calculator decoy completely unbranded inside its UI, so that it does not link itself to the vault identity.\n164. As a user, I want Settings organized into Security, Disguise, Library, Search Intelligence, Slideshow, Video, Browser, and Privacy & About, so that configuration follows understandable domains.\n165. As a user, I want storage management to show Originals, Generated Data, Browser Website Data, Pending Imports, and accurate totals where measurable, so that local storage usage is understandable.\n166. As a user, I want Clear Generated Data and Clear Browser Data but no purge-originals command in storage management, so that canonical deletion remains an explicit media action.\n167. As a user, I want generated data automatically evictable under storage pressure while originals/journal recovery data are never automatically purged, so that cache pressure cannot destroy canonical state.\n168. As a user requesting support, I want Export Diagnostics to include only non-sensitive app/build/system/schema/config/journal/storage/log information, so that issues can be investigated privately.\n169. As a user, I want diagnostics to exclude media, thumbnails, source filenames, browser URLs/history, album names, OCR/search/ML, GPS/EXIF, credentials, and hints, so that support export does not leak private content.\n170. As a user, I want diagnostic logs small, bounded, local, automatically aged out, and never uploaded automatically, so that observability never becomes telemetry.\n171. As an accessibility user, I want the entire MVP usable with VoiceOver, Dynamic Type where appropriate, Reduce Motion, Increase Contrast/Differentiate Without Color, Voice Control, and Switch Control, so that security/functionality does not depend on a narrow interaction mode.\n172. As an iPad user, I want landscape, Stage Manager/resizing, pointer, keyboard, and drag/drop support, so that the app behaves like a first-class iPad app.\n173. As a keyboard user, I want contextual shortcuts for search, select all, delete, navigation, playback, album creation, and browser tab/address navigation, so that hardware keyboard use is efficient.\n174. As a user, I want one app scene/window in MVP, so that vault session semantics remain tractable.\n175. As a privacy-conscious user, I want no analytics/ads/remote crash/backend/cloud ML/developer telemetry, so that the app can target Data Not Collected.\n176. As a privacy-conscious user, I want production logs to exclude content, filenames, URLs, search/OCR/ML, GPS, credentials, album names, and similar sensitive values, so that diagnostics do not become a privacy leak.\n177. As a privacy-conscious user, I want dependency privacy manifests audited and no vault donation to Spotlight/Siri/App Intents/Handoff/widgets/quick actions, so that vault-derived information is not exposed outside the authenticated app.\n178. As a privacy-conscious user, I want no app notifications except unavoidable system UI for explicitly enabled long-running processing, so that notification surfaces do not reveal activity.\n179. As a user, I want no PiP/AirPlay/external playback or explicit external-display slideshow in MVP, so that vault media is not accidentally projected elsewhere.\n180. As a maintainer, I want consumer-brand literals isolated to release identity configuration/resources and required user-facing metadata, so that future renaming does not churn source architecture.\n181. As a maintainer, I want domain modules, source symbols, tests, fixtures, comments, repository docs, DB names, and internal icon identifiers brand-neutral, so that consumer identity never becomes a codebase concept.\n182. As a maintainer, I want release identity supplied through xcconfig/equivalent and runtime UI to read it through a tiny neutral app-identity dependency/bundle metadata, so that naming remains centralized.\n183. As a maintainer, I want production deployment identity under the developer reverse-DNS namespace and Debug/internal identifiers derived with a `.dev`-style suffix while the visible Debug name uses a `Dev` suffix, so that builds are distinguishable without spreading identity literals through code.\n184. As a maintainer, I want StoreKit/extension/App Group/Keychain and similar identifiers supplied through neutral configuration/dependencies and preserved once shipped even after a marketing rename, so that external contracts remain stable.\n185. As a maintainer, I want primary/alternate icons referenced by role-based technical identifiers rather than consumer-brand/design-process names, so that asset catalogs remain stable through branding changes.\n186. As a maintainer, I want the development icon to preserve primary geometry but use a clearly distinguishable treatment, with exact treatment deferred to implementation/production artwork, so that installed dev builds cannot be mistaken for release builds.\n\n## Implementation Decisions\n\n### Platform and architecture\n- Target iOS/iPadOS 27 only.\n- Swift 6 with strict concurrency checking; no blanket `@unchecked Sendable` escapes.\n- Fully TCA-based feature architecture.\n- Use `swift-dependencies`, `swift-snapshot-testing`, `swift-concurrency-extras`, `swift-custom-dump`, and other Point-Free libraries when justified.\n- SwiftUI-first shell/composition; UIKit-backed `UICollectionView` media grid and viewer interaction layer where gesture arbitration warrants UIKit.\n- Use local Swift packages/modules around deep domain boundaries, not package-per-screen organization.\n- Keep core domain/persistence/ingestion/search models platform-neutral where practical for future macOS.\n- One app scene/window for MVP.\n\n### Privacy and threat model\n- Protect against casual snooping and deliberate attempts to enter the known vault on an unlocked device.\n- Do not claim protection against filesystem/device forensics or forensic secure deletion.\n- Authentication is the real user-access security boundary; decoy/icon camouflage is secondary. For #42, User Access Authority is distinct from Operation Authority for a previously authorized acquisition, which survives lock and relaunch subject to iOS execution and Data Protection. Stale user actions, new admissions and presentation remain fenced; full vault reset invalidates previous-vault work.\n- No analytics SDK, advertising SDK, remote crash SDK, backend/account service, cloud ML, or developer telemetry.\n- No vault-data donation to Spotlight, Siri, App Intents, Handoff, widgets, Home Screen quick actions, etc.\n- No notifications except unavoidable system UI for explicitly enabled long-running background processing in applicable workflows. #42 never produces download notifications, badges or Live Activities.\n- No PiP, AirPlay/external playback, or explicit external-display slideshow support in MVP.\n- Target App Store privacy label: Data Not Collected. Audit dependency privacy manifests before release.\n\n### Persistence and storage\n- Use SQLiteData; do not use SwiftData/GRDB hybrid architecture.\n- One vault SQLite store contains core metadata and durable ingestion journal state; no second ingestion DB.\n- Separate disposable/search, browser, decoy, and WebKit data domains are allowed where appropriate.\n- Final originals/resources and generated caches use `.complete`; background-receipt staging retains its existing `.completeUnlessOpen` policy for other applicable workflows. #42 records, resume data, completed files as soon as safely possible, ingestion staging, Library DB and canonical media use `.complete`. Only the active native transfer destination may use `.completeUnlessOpen` if focused validation establishes meaningful continuation benefit AND safe recovery, including completion while protected metadata is unavailable; otherwise retain `.complete` and use #42's approved deferral/interruption/error fallback.\n- Background URLSession tasks in other applicable workflows use opaque ingestion UUID metadata. Staging receipt while locked can precede vault DB reconciliation; reconcile idempotently after authenticated access for those workflows. #42 initially uses native WKDownload exclusively; previously authorized downloads may enter and complete shared ingestion and recover before reauthentication when iOS permits. Never infer transfer completion from file existence alone.\n- Use opaque generated resource paths; preserve original filename/type metadata only in DB.\n- Do not expose Documents container via Files/Finder/iTunes/Open-in-Place.\n- Use OS Data Protection + Keychain; no custom DB/file crypto in MVP.\n- DB migrations are explicit/transactional; failed migration leaves previous vault untouched and blocks normal entry until retry/recovery.\n\n### Media model\n- Canonical model: `MediaAsset -> [MediaResource]`.\n- Support stills, videos, animated images/GIF, Live Photos, RAW/ProRAW, RAW+JPEG, and original metadata including capture time/location where present.\n- Unsupported unrenderable media is rejected.\n- Imported original resources are immutable; derivatives are disposable/rebuildable caches excluded from backup.\n- Retain per-resource cryptographic hashes permanently.\n- Duplicate identity requires complete original resource-set match by semantic role + cryptographic hash.\n- Exact duplicates skip by default with per-item override; intentional duplicates use independent physical resource copies.\n\n### Authentication and decoy\n- First-run onboarding explains vault, creates credential, offers biometry, configures hidden entry, explains import/deletion, and initial disguise/icon availability.\n- One canonical vault credential verifier; raw credential never stored.\n- PIN 4–12 digits; password has no artificial strength/composition/minimum requirement.\n- Device passcode is not normal vault unlock fallback.\n- Biometry cannot change vault credential without current secret.\n- Forgot flow can show optional hint, but content is unrecoverable without the secret.\n- Erase Vault uses device-owner authentication plus destructive confirmation; it authorizes destruction only.\n- Vault reset removes vault/browser/import/search/settings/credential state but preserves calculator/decoy data. For #42 it invalidates previous-vault operation authority, safely terminates/reconciles outstanding transfers and ingestion, and prevents late work from recreating private content.\n- Failed-secret delays: first 5 no delay, then 30s, 1m, 5m, 15m, 1h; success resets; relaunch does not; biometric failures do not count; no auto-wipe.\n- Calculator is fully functional and network-free.\n- Decoy architecture is pluggable and isolated; no vault-reading dependency reaches a decoy.\n- Long-press `=` default hidden entry; optional `<PIN> =` only for numeric credential.\n- Successful hidden PIN never enters history and exact prior calculator display/history/memory/mode is restored; failed input behaves normally.\n\n### Lifecycle and emergency lock\n- Auto-lock options: Immediately default, 30s, 1m, 5m, 15m.\n- Grace period hides sensitive snapshots but permits resume without reauth until expiration.\n- Transient scene inactivity protects content without necessarily committing lock until actual background.\n- Task-switcher snapshot must look like active decoy.\n- Always-visible authenticated Lock action immediately returns to decoy.\n- Optional hidden emergency gesture: exactly one of Shake or single-finger quadruple-tap; lock-only.\n- Preserve the valid underlying Library or Collections destination and its grid position across same-process reauthentication. Lock clears transient viewer, slideshow, search, and selection state and returns to the underlying grid. Temporary concealment may restore eligible same-session viewer state after session and resource authority are checked. Browser behavior remains under its separate contract.\n\n### Library, collections, viewer, video, slideshow\n- Top-level authenticated shell: Library, Collections, Browser. Search integrated into Library/Collections; Settings from navigation.\n- Follow the canonical [Media Library Experience contract](docs/product/media-library-experience.md) for reconciled Library and Collections behavior; all other parent requirements remain in force.\n- Albums many-to-many; Favorites global property; folders contain albums/nested folders only.\n- Library default sort Date Added newest first; albums default Date Added to Album newest first; preserve manual ordering independently.\n- Library uses date sections; semantic Years/Months/Days/All is post-MVP.\n- Grid uses four semantic densities with adaptive columns and discrete pinch thresholds.\n- Explicit Select mode; drag selection and keyboard support; context menus only outside Select.\n- Capture accepted ordered logical assets and the base destination when the viewer opens. Search viewers retain their effective scope and return to captured results; membership changes do not silently add items.\n- Images support pinch/double-tap zoom and interactive drag dismissal at base zoom.\n- A newly visited video starts paused. Restore position and prior play/pause state only on an uninterrupted ordinary revisit in the same viewer session, after its transition completes. Concealment, backgrounding, audio interruption, or route loss clears play intent; later visits stay paused and Lock discards playback state. Seeking controls and targeted seek gestures take priority over item paging and slideshow-item navigation. Keep Fit/Fill, HDR and wide-color preservation, avoid unnecessary transcoding, and retain Pause at End as the default with Loop available.\n- Keep a Live Photo as one logical asset and show its key still first. Motion and sound require press-and-hold or an accessible playback action; paging never autoplays it, and viewing returns to the still after motion. Preserve fidelity on supported sharing and export.\n- Offer slideshow from every non-empty grid and viewer, including Library, Collections, Favorites, smart collections, and search. Capture the accepted sequence; grid launch starts at the first result, while viewer launch starts at the current asset and completes a full pass. Use Collection order or Shuffle, with Collection order default; establish one shuffled order per pass. Persist End behavior (Repeat or Stop; Repeat default), Still duration (3, 5, 10, 15, or 30 seconds or Custom raw duration; 5 seconds default), Transition (Cut, Crossfade, Slide, or Ken Burns; Crossfade default), and Video audio (On or Off; On default). Videos play once to completion, Live Photos use the key still, RAW uses the current rendered representation, and animated media uses the configured still duration. Keep native controls, swipe navigation, accessible and keyboard alternatives, control auto-hide, and idle-timer behavior. Reduce Motion uses Crossfade. Transition changes apply to later transitions, duration changes to later timed items, audio changes immediately, and Order changes only the pending remainder. Video seeking stays independent of slideshow-item navigation. Pass accounting follows #49 and the canonical contract.\n- Ken Burns uses Apple-local saliency/subject info opportunistically with deterministic fallback.\n\n### Search intelligence\n- MVP search: metadata, OCR, natural-language visual semantic search, sampled-video visual semantic search.\n- No facial clustering/People and no audio transcription.\n- Apple-provided on-device models/frameworks only; no bundled custom fallback model.\n- Metadata search everywhere; OCR/classification/semantic capability degrades based on supported Apple APIs/device capability.\n- Filter-only search uses a compatible explicit temporary sort first, then a compatible inherited sort, and Date Added newest first only when neither is compatible. Text or semantic search without a compatible explicit temporary sort uses Relevance without date grouping.\n- Search Intelligence default On. Turning Off confirms, stops future intelligence generation, and deletes generated intelligence while metadata search remains.\n- No Spotlight/Siri/system indexing.\n- Fresh process does not begin vault indexing until user has authenticated at least once.\n\n### Ingestion pipeline and quota\n- All acquisition paths use one durable item-atomic/batch-coordinated ingestion pipeline and the single vault-store journal.\n- Journal lifecycle: received -> validating -> duplicateCheck -> ready -> committing -> complete, plus awaitingUserDecision/failed/cancelled.\n- `received` means bytes are under app control in protected staging.\n- Only complete assets appear in Library; committing is idempotently recoverable.\n- Failed accepted items remain retryable until discard; never silently skip accepted bytes.\n- Cancel discards eligible not-yet-committed staging after confirmation; committed assets remain. #42 defines Cancel/Remove ordering at Ingestion Acceptance: accepted ingestion (including waiting for execution/protected data) is non-cancellable except full reset; stopped error/decision states are removable. Preserve writer/journal ownership until safe cleanup.\n- General import progress is transient/non-blocking; no permanent Inbox/Imports task manager. #42 provides a limited shared Downloads interface for durable incomplete, failed, pending-ingestion and retained files; successfully imported rows are process-local only.\n- Background continuation is aggressive where platform permits; long-running continued-processing UI for applicable workflows is user-configurable and Off by default. #42 uses best-effort native continuation/recovery and never produces download notifications or Live Activities.\n- For previously authorized #42 acquisitions, a locked fresh process may recover and perform validation, duplicate/quota processing and atomic commit as iOS execution and protected-data availability permit, without a current Vault Access Session. User decisions still require authorization. Other acquisition/background workflows retain their existing authenticated-store reconciliation requirement unless explicitly reconciled. The shared ingestion contract remains item-atomic, durable and idempotent.\n- Photos deletion is offered only after successful commit and remains explicit; warn about Recently Deleted and iCloud deletion propagation.\n- Import destination is captured at start and survives recovery.\n- Storage preflight for known resource sizes; ENOSPC remains recoverable.\n- Free quota is 50 logical assets; journal reservations count; accepted pending items finish even if entitlement later changes.\n\n### Browser\n- First-class third tab; isolated app-owned WebKit profile.\n- Persistent-private mode default with persistent app-owned cookies/cache/login/history/bookmarks.\n- Ephemeral mode is global/all-or-nothing; no persistent cookies/cache/credentials/history; bookmarks and authorized acquisitions remain durable under #42 retention/recovery policy. Retain minimum acquisition information without preserving unrelated ephemeral session state or credentials.\n- Switching mode with open tabs requires confirmation and closes all tabs; never migrate live page state between modes. Authorized #42 downloads survive tab/profile closure independently of interactive browser state.\n- Same-process lock retains live WKWebView instances hidden from hierarchy, pauses audible media, and preserves WebKit state where possible. Process-restart behavior is extended by #94: Preserve Open Tabs is On by default and reconstructs the ordered Persistent-Private logical tab/URL session and last selected tab when enabled. **Every restored web tab stays unloaded until explicitly selected/opened by the user, including the previously selected tab**; Browser entry must not initiate its navigation. Live WebKit/page state is never persisted, and Ephemeral never persists tab sessions.\n- History retention Off/1 Day/1 Week/1 Month/Forever, default Forever.\n- Separate Clear History / Clear Website Data / Clear History & Website Data / Delete All Bookmarks actions. Clearing browsing data does not intentionally cancel authorized downloads where continuation remains feasible, and recovery cannot resurrect cleared credentials. Clear Downloads is a separate authorized confirmed action under #42; it excludes non-cancellable ingestion and preserves canonical assets.\n- Minimal start page; search providers DuckDuckGo default, Google, Bing.\n- External-app/universal-link escape requires explicit confirmation; invalid TLS fails closed.\n- Normal site permissions and system AutoFill/passkeys allowed.\n- Standard downloads and long-press Save to Vault only; no DRM bypass, encrypted stream extraction, restriction circumvention, page scraping, or harvesting.\n- #42 is the authoritative complete browser-download contract: ordinary supported media auto-ingests; non-media and unsupported media remain retained in private Downloads until removed, with no permanent successful-import history. Durable interrupted/failed records, best-effort native recovery, bounded retries and explicit safe restart use #42 semantics; no general file manager or ad/tracker blocker in MVP. No background URLSession implementation within #42.\n\n### Export, deletion, backup, monetization\n- Outbound: Share Sheet, Save to Photos, Export Original to Files, iPad drag-out.\n- Normal export uses current visible representation; Live Photos preserved where supported; RAW+JPEG normally uses rendered/current representation.\n- Location/Metadata share options default On; removable metadata may be stripped where supported.\n- Export Original preserves source resource set/bytes and ignores stripping.\n- Vault delete is immediate permanent app deletion with confirmation; no internal Recently Deleted; do not claim forensic wipe.\n- Missing/corrupt resources preserve asset record/surviving resources/metadata.\n- No live sync in MVP.\n- Pro-only backup Off by default; includes originals/core metadata/credential verifier/hint; excludes generated search/cache/browser data and #42 Downloads artifacts, records and recovery data. Canonical imported assets follow existing backup policy.\n- Restored vault requires existing credential; biometry is re-enabled separately.\n- Free + permanent one-time Pro non-consumable; no subscription; no Family Sharing.\n- Free includes all security, existing-media access, deletion, sharing/export, recovery/reset, albums/folders/favorites/search, browser, slideshow, accessibility, calculator decoy, default icon, and up to 50 logical assets.\n- Pro adds unlimited assets, backup, alternate icons, future premium decoys/personalization.\n- No blocking launch paywall/recurring nags; contextual prompts only.\n- Revoked Pro never hides/deletes content; if over quota, block new imports only. Backup/premium customization unavailable. Active premium icon remains active but other premium selections disable; Default always selectable.\n\n### Diagnostics, storage, accessibility\n- Export Diagnostics includes only non-sensitive environment/config/schema/journal/storage/sanitized-log data; nothing uploads automatically.\n- Bounded rolling local logs; strict redaction of sensitive values.\n- Storage UI: Originals, Generated Data, Browser Website Data, Pending Imports, total where measurable; clear generated/browser data only; never purge originals from storage management.\n- Generated data may evict under pressure; originals/journal recovery resources may not.\n- Accessibility is MVP release requirement: VoiceOver, Dynamic Type where appropriate, Reduce Motion, Increase Contrast/Differentiate Without Color, Voice Control, Switch Control, accessibility actions for context-menu equivalents, and no security path dependent only on gesture.\n- iPad: landscape, Stage Manager/resizing, pointer, hardware keyboard, drag/drop.\n- Keyboard baseline includes Command-F, Command-A in Select, Delete, arrow navigation where appropriate, Space playback, Command-N album, Command-L address, Command-T/W tabs, normal browser back/forward.\n\n### Brand and release-identity isolation\n- Consumer brand is launch identity, not domain vocabulary. Do not use the consumer-brand literal in Swift module/type/function/property names, package names, tests, fixtures, comments, checked-in product/domain documentation, database names, or internal design terminology.\n- Use domain-oriented internal naming only: App, Vault, MediaLibrary, Browser, Ingestion, Search, etc. No permanent internal product codename.\n- Centralize consumer-facing display identity in generically named xcconfig/equivalent configuration. Runtime UI reads localized app identity through a tiny neutral dependency/bundle metadata.\n- Release deployment identifiers may use a consumer-brand-derived reverse-DNS namespace under `com.danielbyon.<consumer-brand>`; Debug/internal identifiers derive via `.dev`-style suffix and visible Debug name uses a `Dev` suffix.\n- Extension/App Group/StoreKit/Keychain and similar identifiers may derive from release namespace but application code references semantic concepts and obtains literals from configuration/dependencies.\n- Once an external/deployment/persistence identifier ships, do not rename it merely to follow later marketing changes.\n- Role-based internal icon identifiers only; design-process names do not ship.\n- Primary icon geometry is invariant across Default/Dark/Tinted; material/luminance/color adapt.\n- Seven Pro alternates, subject to production QA: Mineral, Indigo, Instrument, Grid, Compass, Calculator, Calculator Glass. Picker groups Brand/Utility/Calculator with Default first. Generic utility alternates are nonspecific; calculator alternates may use literal calculator operators.\n- Icon selection is device-local, excluded from backup/restore, and resets to Default after reinstall/new-device restore.\n- Debug icon preserves primary geometry but has a clearly distinguishable treatment; exact treatment deferred.\n- Normal authenticated screens carry minimal brand presence; calculator decoy remains completely unbranded.\n- Formal trademark clearance, final ASO title, domain/support identity, production icon craft/Icon Composer tuning, and exact Dev icon treatment do not block core implementation.\n\n## Testing Decisions\n\n### Testing philosophy and seams\n- Test externally observable behavior and stable contracts, not private implementation details or Apple framework internals.\n- Prefer the highest practical seam and as few seams as possible.\n- Primary behavioral seam: composed TCA feature/store transitions with controlled dependencies.\n- Persistence/filesystem correctness seam: in-memory SQLiteData DBs plus real temporary filesystem directories.\n- Framework adapters around PhotoKit, WebKit, LocalAuthentication, StoreKit, background tasks, URLSession, etc. test our contract/state handling rather than Apple internals.\n- XCUITest stays intentionally small and covers only high-value system integration that reducer/integration tests cannot prove.\n\n### Unit/integration tools\n- Swift Testing for new unit/integration tests.\n- `swift-dependencies` test values instead of pervasive ad-hoc mock classes.\n- `swift-concurrency-extras` where deterministic concurrency control is required.\n- `swift-custom-dump` for semantic diffs where direct equality is appropriate.\n- In-memory SQLiteData for persistence integration; real temp filesystem trees for ingestion/resource lifecycle.\n- High-value integration coverage includes journal state transitions, interruption recovery, idempotent commit/reconciliation, quota reservations, duplicate matching, ENOSPC, deletion cleanup, migrations, entitlement revocation, and single-store background receipt reconciliation.\n\n### Snapshot testing: UI\n- Snapshot testing is a first-class required seam.\n- Use `swift-snapshot-testing` for every reusable view component with meaningful visual output.\n- Snapshot across representative device types/size classes: compact iPhone, large iPhone, representative iPad regular-width, and resizable/narrow iPad layouts where adaptation matters.\n- Add full-screen snapshots using deterministic fixture state and fully mocked/test dependencies.\n- Cover representative normal, empty, loading, error, permission-limited, destructive-confirmation, quota/entitlement, long-content/localization-sensitive, accessibility-related, and other durable visual states.\n- Major surfaces include calculator, onboarding/auth, Library grids/densities/selection, Collections, viewer states/chrome, deterministic video controls, slideshow controls/settings, search/filter UI, import/intervention sheets, Browser chrome/tab overview/start page/mode UI, Settings, storage/diagnostics, purchase/quota, and icon picker.\n- Snapshot inputs must be deterministic: fixture media metadata, deterministic clocks/UUIDs, deterministic image/video posters, controlled locale/content-size category, and no live network/system data.\n- Avoid snapshotting volatile OS-owned presentations that cannot be made deterministic; test our adapter/state contract instead.\n\n### Snapshot testing: data structures and transformations\n- Use textual/structured snapshots for deterministic transformations where the full representation is the behavior worth protecting and field-by-field assertions would be noisy or incomplete.\n- Required candidates include decoding/encoding boundaries, source-model normalization, domain transformations, persistence DTO/database-record mappings both directions, compound-media resource-role mappings, import metadata normalization, search-index document construction, diagnostics redaction/serialization, backup/archive metadata representations where implemented, migration-facing representations, and other stable DTO/value transformations.\n- Use deterministic fixtures and normalize intentionally unstable values such as UUIDs/timestamps before comparison unless those values are themselves under test.\n- Snapshot meaningful public transformation boundaries rather than arbitrary private intermediates.\n- The goal is to catch accidental field loss, semantic remapping, representation drift, and default-value changes.\n- When semantic invariants and complete structural representation both matter, combine explicit assertions/custom-dump with a snapshot. Do not use snapshots instead of named invariants.\n- Migration/schema tests should combine real DB migrations with snapshots of resulting stable records/domain projections where useful.\n\n### End-to-end automation\n- Stable accessibility IDs are UI-test seams.\n- Representative XCUITest flows: cold launch -> calculator -> hidden entry -> auth -> vault; credential/biometric permission flows requiring system UI; representative Photos/Files import; share-extension receipt; explicit export/share where reliable; alternate icon selection; lock/snapshot-resume where testable; browser acquisition.\n- Do not duplicate broad reducer/snapshot coverage in XCUITest. For #42, prefer deterministic TCA TestStore and real storage/ingestion integration, focused native tests of relied-upon adapter assumptions, representative snapshots and minimal hosted/UI automation (including actual Preview/Share concealment). Physical testing only where cheaper means cannot establish claims; operator-guided with no arbitrary human-interaction deadlines. No synthetic unsupported multi-scene matrix or new qualification framework without a concrete unmet requirement.\n\n## Out of Scope\n\n- iOS/iPadOS older than 27.\n- macOS implementation, while preserving portable domain boundaries where practical.\n- Multiwindow/multiscene sessions.\n- Live iCloud sync or developer-hosted backend/account service.\n- Post-MVP device-to-device transfer and portable archive transport/UI implementation.\n- In-app camera.\n- People/facial clustering.\n- Audio transcription/search.\n- Bundled custom ML models or cloud ML fallback.\n- Photos-style Years/Months/Days/All semantic browsing modes.\n- Graphing calculator, Math Notes, unit conversion, currency conversion.\n- Future weather/other decoys; architecture should permit them.\n- Browser ad/tracker blocker in MVP.\n- DRM bypass, encrypted-stream extraction, restriction circumvention, page-wide scraping/harvesting.\n- Hidden general-purpose file management for non-media downloads.\n- PiP/AirPlay/external playback/external-display slideshow.\n- Forensic secure deletion or custom at-rest crypto.\n- Scheduled whole-library integrity scrub.\n- Family Sharing for Pro.\n- Final Pro price.\n- Final trademark/legal clearance, domain/support identity, App Store ASO title, marketing execution.\n- Final production icon polishing/Icon Composer tuning and exact Dev-icon artwork beyond the selected structural/behavioral constraints.\n\n## Further Notes\n\n- Public App Store distribution is required. Store listing openly describes the private media vault; disguise is for on-device casual observers, not App Review deception.\n- Primary category: Photo & Video. Secondary category: Utilities.\n- Browser remains legitimate unrestricted general web access; accept the age-rating consequence rather than crippling browsing.\n- Marketing hierarchy: on-device private library; no account/analytics/developer data collection; high-fidelity media + albums/search; discreet Home Screen/functional decoy; permanent one-time Pro unlock.\n- Consumer brand is selected for design purposes but subject to formal clearance. If clearance fails, naming reopens; rejected candidates are not automatic fallbacks. The literal consumer name must remain outside this issue/source/domain documentation.\n- Primary icon structure is locked: four interwoven optical-glass segments, smaller circular aperture, controlled rotational asymmetry retaining four-part balance, seams expressed through overlap/refraction rather than outlines, restrained blue/indigo/teal plus neutral/silver spectrum, deep graphite/near-black default background.\n- All decisions are settled unless implementation reveals a real contradiction or Apple-platform constraint. Surface contradictions explicitly with evidence and preserve the original rationale rather than silently changing behavior.",
+      "required_reconciliation_hold_comment_sha256": "b5d131d2a448a969cf89bd7a3b1b37f252cfbc23eba974849a4415170a3c36d9"
+    },
+    {
+      "issue_number": 19,
+      "title": "Folder Hierarchy and Folder Deletion",
+      "state": "open",
+      "prior_body_sha256": "97c2bbaeb50244ba52dddb5806f6beae203f30caae76d2cefbcdf8102b36e809",
+      "intended_body_sha256": "f40750a508aed9b0b377823b91f5a18a75b154233a1e1a96007faac12f00d4d5",
+      "expected_labels_after_publication": [
+        "needs-triage"
+      ],
+      "required_reconciliation_hold_comment_id": 7574438331,
+      "required_reconciliation_hold": true,
+      "expected_body": "## Parent\n\n#1\n\n## What to build\n\nAdd nested folder organization for albums while preserving the invariant that folders never contain assets directly.\n\n## Acceptance criteria\n\n- [ ] Folders may contain albums and nested folders, but never assets directly.\n- [ ] Album creation/placement supports optional folder placement.\n- [ ] Deleting a non-empty folder requires confirmation. The choices are Delete Folder and Contained Albums or Cancel. Deletion recursively removes contained folders, albums, and organizational memberships without deleting media. Cancel leaves the hierarchy unchanged.\n- [ ] Folder deletion/reorganization never deletes assets.\n- [ ] Persistence/store tests cover nesting, movement, cycle prevention where applicable, and every destructive choice.\n- [ ] Representative hierarchy and destructive-confirmation UI states have deterministic snapshots.\n",
+      "required_reconciliation_hold_comment_sha256": "b5d131d2a448a969cf89bd7a3b1b37f252cfbc23eba974849a4415170a3c36d9"
+    },
+    {
+      "issue_number": 20,
+      "title": "Album Ordering and Cover Management",
+      "state": "open",
+      "prior_body_sha256": "eba5dd697f62259a807a9754ec3a7e8f4df9d3b4062dbc1074ebbb6715a66906",
+      "intended_body_sha256": "5f931b63cf6a5c58b6d4a1219514bc28c0f3c5bd0af7d1ee39779e2c3a02db53",
+      "expected_labels_after_publication": [
+        "needs-triage"
+      ],
+      "required_reconciliation_hold_comment_id": 7574440424,
+      "required_reconciliation_hold": true,
+      "expected_body": "## Parent\n\n#1\n\n## What to build\n\nComplete album/folder presentation semantics with durable manual ordering, alternate sorts, and automatic/custom covers.\n\n## Acceptance criteria\n\n- [ ] Albums default to Date Added to Album newest first and support added/captured alternate sorts.\n- [ ] Manual album ordering persists independently and is restored after temporary alternate sorts.\n- [ ] Collection hierarchy supports alphabetical/manual/date-created ordering, default alphabetical.\n- [ ] An automatic album cover uses the most recently added eligible album member, independent of the current sort. A custom cover must remain an album member.\n- [ ] Permanently removing a custom-cover member clears the custom choice and restores the automatic cover. Temporary unavailability may use an authorized display fallback without clearing the saved choice.\n- [ ] Ordering and cover transformations have deterministic tests/snapshots.\n\n- [ ] Smart collections compute membership from their defined rules, may overlap, and do not create duplicate assets or album membership.\n",
+      "required_reconciliation_hold_comment_sha256": "b5d131d2a448a969cf89bd7a3b1b37f252cfbc23eba974849a4415170a3c36d9"
+    },
+    {
+      "issue_number": 22,
+      "title": "Grid Selection and Context Interaction",
+      "state": "open",
+      "prior_body_sha256": "338ad6e27243651235affa31ab7696c9bdad1d086045e40cb600add2bf8835d3",
+      "intended_body_sha256": "58a74c815d91e3d99266f50fa1ca30625933e4f4a9bf12d8d4d0920f6b1fabd8",
+      "expected_labels_after_publication": [
+        "needs-triage"
+      ],
+      "required_reconciliation_hold_comment_id": 7574442218,
+      "required_reconciliation_hold": true,
+      "expected_body": "## Parent\n\n#1\n\n## What to build\n\nAdd efficient explicit bulk selection while keeping preview/context-menu interaction available only outside Select mode.\n\n## Acceptance criteria\n\n- [ ] Select mode supports tap selection, drag-across selection, edge auto-scroll, keyboard range selection, and Select All.\n- [ ] Long press does not enter Select mode.\n- [ ] Native preview/context menus are available for common actions outside Select mode.\n- [ ] Context menus are disabled while Select mode is active so they do not conflict with drag selection.\n- [ ] Selection state remains correct across scrolling and density/layout changes.\n- [ ] Store/interaction tests and snapshots cover empty, partial, all-selected, and context-menu states.\n\n- [ ] Selection is limited to eligible assets in the accepted result set. Select All applies to the full set, not just the visible viewport; assets that leave the set or lose eligibility are pruned.\n- [ ] Selection remains valid across sorting, density, framing, grouping, and scrolling. Record-management, grid-selection, and membership-dependent action eligibility remain distinct.\n- [ ] Add to Album opens the native destination picker and adds one selected destination per invocation. Membership addition is idempotent and does not duplicate assets.\n",
+      "required_reconciliation_hold_comment_sha256": "b5d131d2a448a969cf89bd7a3b1b37f252cfbc23eba974849a4415170a3c36d9"
+    },
+    {
+      "issue_number": 27,
+      "title": "Video Viewer and Playback",
+      "state": "open",
+      "prior_body_sha256": "223082c8e22be03a9ad7bc3b1cfe75a3700573e72cd3b1eddb9c63c3e71fbeb6",
+      "intended_body_sha256": "be80c96b5db0ee2611877ec1ca00b9dc45a6e56253b01ca099df4bbbec51aeac",
+      "expected_labels_after_publication": [
+        "needs-triage"
+      ],
+      "required_reconciliation_hold_comment_id": 7574444656,
+      "required_reconciliation_hold": true,
+      "expected_body": "## Parent\n\n#1\n\n## What to build\n\nAdd native-feeling video viewing without autoplay or arbitrary persistent zoom, while preserving source fidelity. Prefer Apple's built-in playback frameworks and system-provided playback UI wherever they satisfy the required product behavior. Do not build bespoke playback UI merely for visual differentiation.\n\nIf the required interaction model cannot be achieved cleanly with Apple-provided playback UI, a custom playback-control interface layered on `AVPlayer` is acceptable. In that case, keep the custom layer focused on presentation and interaction while relying on Apple's playback engine and platform behavior rather than reimplementing playback semantics.\n\n## Acceptance criteria\n\n- [ ] A newly visited video starts at the beginning and paused. Only an uninterrupted ordinary revisit in the same viewer session restores its position and prior play/pause state, after the transition completes.\n- [ ] Concealment, backgrounding, audio interruption, or route loss clears saved play intent. Preserve position only while same-session resource authority remains valid; later visits stay paused after an interruption. Lock discards playback state.\n- [ ] Seeking controls and targeted seek gestures take priority over item paging and slideshow navigation. Video seeking never consumes a slideshow item.\n- [ ] Offscreen, concealed, locked, or unauthorized media cannot play or emit audio. Do not expose vault-derived system playback metadata, PiP, AirPlay, or external playback.\n- [ ] Playback implementation evaluates Apple-provided playback frameworks/UI first; a custom control layer over `AVPlayer` is used only where needed to satisfy product requirements cleanly.\n- [ ] Viewer exposes an explicit play/pause control.\n- [ ] Viewer exposes visible ±10-second seek backward/forward buttons adjacent to the play/pause control.\n- [ ] Existing ±10-second double-tap left/right seeking remains supported in addition to the visible seek buttons.\n- [ ] Viewer supports scrubbing and playback-speed adjustment.\n- [ ] Viewer supports center-tap show/hide behavior for playback controls and appropriate audio controls.\n- [ ] Where Apple-provided playback surfaces supply accessibility, media-session integration, audio routing, interruption handling, and other platform playback behavior, prefer that native behavior over duplicating it in app-specific UI/state.\n- [ ] Pinch settles into two stable fit/fill states rather than arbitrary persistent zoom/pan.\n- [ ] Global video-end behavior supports Pause at End (default) and Loop.\n- [ ] HDR/wide-color is preserved where supported and imported originals are not unnecessarily transcoded.\n- [ ] Store/playback tests and deterministic control/poster snapshots cover paused, playing, playback-rate selection, seeking via visible controls and gestures, scrubbing, fit/fill, and end states.\n\n## Implementation preference\n\nUse the following order of preference unless implementation evidence shows a concrete platform limitation:\n\n1. Apple-provided playback UI/framework behavior.\n2. Custom playback controls layered on `AVPlayer` while retaining Apple playback semantics.\n3. Fully bespoke playback behavior only when a specific requirement cannot reasonably be satisfied by the first two approaches.\n\nThe app remains out of scope for PiP, AirPlay/external playback, and external-display playback in MVP, regardless of what the underlying Apple playback framework supports by default.\n",
+      "required_reconciliation_hold_comment_sha256": "b5d131d2a448a969cf89bd7a3b1b37f252cfbc23eba974849a4415170a3c36d9"
+    },
+    {
+      "issue_number": 28,
+      "title": "Live Photo Viewing",
+      "state": "open",
+      "prior_body_sha256": "8ab5216dceeb3edb6f00d04617c8b2ed4448cad2b535c9be9f0296482fc73d3f",
+      "intended_body_sha256": "c502e8bd08b4b5d7c17412e8fe33fc2d9e6c3e53583e274150b3d85967e9c493",
+      "expected_labels_after_publication": [
+        "needs-triage"
+      ],
+      "required_reconciliation_hold_comment_id": 7574446883,
+      "required_reconciliation_hold": true,
+      "expected_body": "## Parent\n\n#1\n\n## What to build\n\nPresent Live Photos as one logical viewer item with still-first behavior and native-feeling motion playback.\n\n## Acceptance criteria\n\n- [ ] A Live Photo occupies one paging item regardless of constituent resources.\n- [ ] Viewer shows the key still first with a Live Photo badge.\n- [ ] Press-and-hold plays paired motion and sound.\n- [ ] Viewer uses the compound resource roles produced by ingestion rather than reconstructing identity heuristically.\n- [ ] Playback returns predictably to still presentation and participates correctly in viewer paging/lifecycle.\n- [ ] Deterministic tests/snapshots cover still, pressed/playing, badge, and unavailable-motion presentation contracts.\n\n- [ ] Paging never autoplays Live Photo motion. An accessible playback action is available, and the viewer returns to the still after motion.\n- [ ] Slideshow presentation uses the key still under #49; this issue owns Live Photo viewer behavior.\n",
+      "required_reconciliation_hold_comment_sha256": "b5d131d2a448a969cf89bd7a3b1b37f252cfbc23eba974849a4415170a3c36d9"
+    },
+    {
+      "issue_number": 29,
+      "title": "RAW and RAW+JPEG Viewing",
+      "state": "open",
+      "prior_body_sha256": "0e234869323d03c71b9b29c15352e945120e628c2b67983718cafa4058bd6b00",
+      "intended_body_sha256": "5f2a82326302e8e7ab63544d60e1c46c85c8178479e97947caadb84413c01c9f",
+      "expected_labels_after_publication": [
+        "needs-triage"
+      ],
+      "required_reconciliation_hold_comment_id": 7574448897,
+      "required_reconciliation_hold": true,
+      "expected_body": "## Parent\n\n#1\n\n## What to build\n\nProvide usable RAW/ProRAW and RAW+JPEG viewing while keeping canonical source resources intact for original export.\n\n## Acceptance criteria\n\n- [ ] RAW/ProRAW originals remain immutable canonical resources.\n- [ ] RAW+JPEG remains one logical asset with both supplied originals preserved.\n- [ ] Ordinary viewing selects an appropriate rendered/current representation without rewriting source resources.\n- [ ] Representation selection is deterministic and explicitly modeled from resource roles.\n- [ ] Viewer paging/chrome behavior matches other logical assets.\n- [ ] Representation transformations receive structural snapshots and representative viewer states receive UI snapshots.\n\n- [ ] V1 has no user-facing representation switcher. Info identifies the available formats, and Export Original preserves the complete canonical resource set.\n",
+      "required_reconciliation_hold_comment_sha256": "b5d131d2a448a969cf89bd7a3b1b37f252cfbc23eba974849a4415170a3c36d9"
+    },
+    {
+      "issue_number": 30,
+      "title": "Animated Image Viewing",
+      "state": "open",
+      "prior_body_sha256": "4e06ea913cfca9fe2bc68479c1d8bec77851aa9010df36ccf768f95903e320ce",
+      "intended_body_sha256": "7aff7bf121ab59fdc8d1066d62ac886e74a8a17cbfbe1b98b9831d745a96bda7",
+      "expected_labels_after_publication": [
+        "needs-triage"
+      ],
+      "required_reconciliation_hold_comment_id": 7574455771,
+      "required_reconciliation_hold": true,
+      "expected_body": "## Parent\n\n#1\n\n## What to build\n\nPreserve animated images as animated media in normal viewer navigation rather than flattening them to still representations.\n\n## Acceptance criteria\n\n- [ ] Supported animated originals remain immutable canonical resources.\n- [ ] Viewer presents animation while preserving one logical paging item.\n- [ ] Animation lifecycle behaves predictably across paging, background/lock, and return to the asset.\n- [ ] Viewer chrome and common actions remain consistent with other media.\n- [ ] Deterministic fixtures/tests and representative UI snapshots cover animated and inactive states.\n\n- [ ] Only the current eligible asset animates. Grid thumbnails remain still, and offscreen, concealed, or locked media does not animate.\n- [ ] Slideshow uses the configured still duration under #49; this issue owns viewer animation behavior.\n",
+      "required_reconciliation_hold_comment_sha256": "b5d131d2a448a969cf89bd7a3b1b37f252cfbc23eba974849a4415170a3c36d9"
+    },
+    {
+      "issue_number": 32,
+      "title": "Missing and Corrupt Media Resource Handling",
+      "state": "open",
+      "prior_body_sha256": "a3b0457ab410b97d901a17c705890436df7cdeb7807238033780adabfaa03372",
+      "intended_body_sha256": "4df0c895ac54b199eb472e782bac2bd95798535dad3ebed43178854178f97f12",
+      "expected_labels_after_publication": [
+        "needs-triage"
+      ],
+      "required_reconciliation_hold_comment_id": 7574458118,
+      "required_reconciliation_hold": true,
+      "expected_body": "## Parent\n\n#1\n\n## What to build\n\nRepresent damaged logical assets honestly when canonical resources are missing or corrupt instead of deleting the asset or hiding surviving data.\n\n## Acceptance criteria\n\n- [ ] Missing/corrupt resources preserve the asset record, surviving resources, and metadata.\n- [ ] A Live Photo missing motion remains viewable as its still with an explicit degraded-state indication.\n- [ ] Other compound assets choose surviving usable representations when possible and expose failure when not renderable.\n- [ ] Damage detection does not silently rewrite canonical originals or auto-delete the asset.\n- [ ] Tests cover each supported media family with missing/corrupt components and deterministic degraded/error snapshots.\n\n- [ ] An authorized damaged asset record remains selectable and manageable when a resource cannot render. Disable or exclude only operations that require the unavailable resource.\n",
+      "required_reconciliation_hold_comment_sha256": "b5d131d2a448a969cf89bd7a3b1b37f252cfbc23eba974849a4415170a3c36d9"
+    },
+    {
+      "issue_number": 33,
+      "title": "Share and Save Visible Media",
+      "state": "open",
+      "prior_body_sha256": "c330254644a3b5edfe85050ded07b1c76961ce2d460e9409788d5d180543b975",
+      "intended_body_sha256": "cb5322b45dda9e3ab533b6cf98a40ce24c4f5b3733bea08925c40c887f3d218c",
+      "expected_labels_after_publication": [
+        "needs-triage"
+      ],
+      "required_reconciliation_hold_comment_id": 7574460414,
+      "required_reconciliation_hold": true,
+      "expected_body": "## Parent\n\n#1\n\n## What to build\n\nIntegrate normal outbound sharing and Save to Photos using the user's current visible representation while preserving compound-media behavior where supported.\n\n## Acceptance criteria\n\n- [ ] System Share Sheet and Save to Photos are available for supported assets and bulk selections.\n- [ ] Normal share/save uses the current visible representation rather than silently substituting canonical originals.\n- [ ] Imported edits and Live Photos are preserved through normal sharing where supported by the destination/platform.\n- [ ] RAW+JPEG normal sharing uses the rendered/current representation.\n- [ ] Outbound presentations dismiss on vault lock.\n- [ ] Adapter/store tests cover representation choice, success/failure/cancel, bulk behavior, and deterministic pre-share UI states.\n\n- [ ] Pending outbound confirmations are dismissed without mutation on concealment or Lock. Confirmed-but-unadmitted consent expires and cannot run later.\n- [ ] Admitted transfers follow established cancellation and commit boundaries. Report the actual handed-off, committed or saved, failed, partial, or unknown outcome for each route; do not claim atomic success for partial transfer.\n- [ ] Internal settlement authority never grants private presentation or read authority, and never authorizes a new handoff.\n",
+      "required_reconciliation_hold_comment_sha256": "b5d131d2a448a969cf89bd7a3b1b37f252cfbc23eba974849a4415170a3c36d9"
+    },
+    {
+      "issue_number": 34,
+      "title": "Export Original and Metadata Controls",
+      "state": "open",
+      "prior_body_sha256": "5359aec648a5a45f17de6ad7a07de895dc57d3c4e822056b7b467ffc780bafb8",
+      "intended_body_sha256": "d91d9967dd12c3b712cd694a3990eb831534fd7b09554309bf3f7087fedcffcd",
+      "expected_labels_after_publication": [
+        "needs-triage"
+      ],
+      "required_reconciliation_hold_comment_id": 7574462263,
+      "required_reconciliation_hold": true,
+      "expected_body": "## Parent\n\n#1\n\n## What to build\n\nMake Export Original unambiguous while allowing normal outbound representations to strip removable metadata/location when the user chooses.\n\n## Acceptance criteria\n\n- [ ] Location and Metadata share options default On where supported.\n- [ ] Normal outbound representations may strip supported removable metadata/location when disabled.\n- [ ] Export Original to Files ignores stripping controls and preserves the supplied original resource set byte-for-byte.\n- [ ] Compound originals, including Live Photo and RAW+JPEG resource sets, export according to their canonical resource roles.\n- [ ] iPad/system file export uses the same representation contract rather than a separate media model.\n- [ ] Transformation/export-plan structures receive deterministic snapshots plus explicit byte/resource preservation assertions.\n\n- [ ] The normal-export option is named Other Metadata. Location and Other Metadata are independent, default On where supported, and cover all four combinations.\n- [ ] Apply both choices to every exported component while retaining fields required for decoding, orientation, color, and compound-resource association.\n- [ ] If a requested option cannot be honored, require cancellation, a separately selected supported representation, or explicit authorization of revised options. Do not fall back silently.\n- [ ] Export Original preserves the full original resource set byte-for-byte, ignores stripping options, and is never an automatic fallback.\n",
+      "required_reconciliation_hold_comment_sha256": "b5d131d2a448a969cf89bd7a3b1b37f252cfbc23eba974849a4415170a3c36d9"
+    },
+    {
+      "issue_number": 35,
+      "title": "Permanent Vault Deletion and Resource Cleanup",
+      "state": "open",
+      "prior_body_sha256": "83fcb7c5e514390fc2807d2ae0205f754a7e3eaef56f93827c054ea6a9a2b1c0",
+      "intended_body_sha256": "9cbdd05b8ce86725d6f154099e3499d72a2840592398a7b76d2d0f4e44d3179b",
+      "expected_labels_after_publication": [
+        "needs-triage"
+      ],
+      "required_reconciliation_hold_comment_id": 7574464139,
+      "required_reconciliation_hold": true,
+      "expected_body": "## Parent\n\n#1\n\n## What to build\n\nDelete logical assets permanently and immediately from the application with explicit confirmation and complete logical/resource cleanup, without claiming forensic secure wipe.\n\n## Acceptance criteria\n\n- [ ] Single and bulk deletion require confirmation that includes an appropriate item count.\n- [ ] Deletion removes memberships, canonical resources, and dependent generated state associated with the logical asset.\n- [ ] Album deletion remains non-destructive to assets; only explicit asset deletion destroys media.\n- [ ] Viewer deletion advances/dismisses correctly and Library/Collections update coherently.\n- [ ] No internal Recently Deleted or forensic-wipe claim is introduced.\n- [ ] Real temporary-filesystem + SQLiteData tests verify complete cleanup and failure consistency; destructive UI states have snapshots.\n\n- [ ] Confirmed deletion is bound to the accepted target snapshot and exact identities, and authority is revalidated at admission. Do not silently expand scope; newly included folder descendants require renewed confirmation.\n- [ ] Concealment dismisses pending destructive confirmations. Confirmed-but-unadmitted consent expires; admitted deletion follows established cancellation and commit boundaries.\n- [ ] Commit permanently retires the logical asset. Resource-cleanup failure remains recoverable and cannot resurrect the asset. Preserve operation-specific idempotency and report actual committed, failed, partial, or unknown outcomes.\n- [ ] Internal settlement authority never restores private presentation or read authority.\n",
+      "required_reconciliation_hold_comment_sha256": "b5d131d2a448a969cf89bd7a3b1b37f252cfbc23eba974849a4415170a3c36d9"
+    },
+    {
+      "issue_number": 44,
+      "title": "Metadata Search and Structured Filters",
+      "state": "open",
+      "prior_body_sha256": "ff28ce08b9875f97bdda5ffe7719494883277f6ead22e73e0dc3a64f20414f47",
+      "intended_body_sha256": "464d7edac96b1ec1648db4afa824438284592f3e4e14c88add94c14d8785125b",
+      "expected_labels_after_publication": [
+        "needs-triage"
+      ],
+      "required_reconciliation_hold_comment_id": 7574466011,
+      "required_reconciliation_hold": true,
+      "expected_body": "## Parent\n\n#1\n\n## What to build\n\nIntegrate deterministic metadata search and structured filtering directly into Library and Collections without adding a separate Search tab.\n\n## Acceptance criteria\n\n- [ ] Search is integrated into Library/Collections, with This Collection default and All Library available when searching a collection.\n- [ ] Metadata free text works without Search Intelligence.\n- [ ] Structured filters include media type, Favorites, Album, Date Added, Date Captured, and useful dimension/orientation criteria.\n- [ ] Preserve a compatible explicit temporary sort and direction. Without one, text or semantic search uses Relevance without date grouping.\n- [ ] For filter-only search, use a compatible explicit temporary sort first; otherwise preserve a compatible inherited sort; use Date Added newest first only when neither is compatible.\n- [ ] When album filter-only search widens to All Library, inherited Manual or Date Added to Album is incompatible. Use Date Added newest first only when no compatible explicit temporary sort exists.\n- [ ] Manual and Date Added to Album are invalid for All Library results. Narrowing retains the current temporary sort when compatible and otherwise follows the same fallback.\n- [ ] Sort controls show the active order. Closing search restores base preferences exactly and does not persist query- or scope-specific settings.\n- [ ] Location remains raw local metadata/coordinates with no network reverse geocoding.\n- [ ] Query/filter transformations have structural snapshots and representative search/filter UI states have deterministic snapshots.\n",
+      "required_reconciliation_hold_comment_sha256": "b5d131d2a448a969cf89bd7a3b1b37f252cfbc23eba974849a4415170a3c36d9"
+    },
+    {
+      "issue_number": 49,
+      "title": "Slideshow Sequence and Playback",
+      "state": "open",
+      "prior_body_sha256": "d04b13f2159eef75119a958b33cf15ad62ff0f83e4c2631cf7e3f11097761cb5",
+      "intended_body_sha256": "f424da74e985db230e9407a0c9bafb549f3fecacd5516269d8acb19e08dffa77",
+      "expected_labels_after_publication": [
+        "needs-triage"
+      ],
+      "required_reconciliation_hold_comment_id": 7574471848,
+      "required_reconciliation_hold": true,
+      "expected_body": "## Parent\n\n#1\n\n## What to build\n\nDeliver controllable snapshot-based slideshow playback from Albums, Favorites, and the viewer with deterministic behavior across supported media types and vault lifecycle.\n\n## Acceptance criteria\n\n- [ ] Album/Favorites launch starts at sequence beginning; viewer launch starts at the current asset.\n- [ ] Sequence is snapshotted at launch and supports collection order or once-per-pass shuffle.\n- [ ] Repeat is default; Stop is available; still duration defaults to 5 seconds with presets plus Custom while storing raw duration.\n- [ ] Videos play once fully then advance regardless of normal loop preference; slideshow video audio is configurable and defaults On.\n- [ ] Animated images animate for still duration, Live Photos use key still only, and RAW+JPEG uses rendered/current representation.\n- [ ] Controls, swipe navigation, auto-hide, and video seeking work; idle timer is disabled only while actively playing.\n- [ ] An authorized temporary interruption retains slideshow position but pauses it. Lock ends the slideshow, and authentication never resumes it automatically.\n- [ ] Store/playback tests and deterministic full-screen/control snapshots cover sequence and media-specific behavior.\n\n- [ ] Keep a captured sequence and establish one order per pass. Completion and a committed explicit forward skip consume progression; appearance alone does not.\n- [ ] Committed Previous away from an unfinished item leaves it unconsumed at its existing position in the captured pass order. Previous does not move or reshuffle it. An unfinished video resumes at its saved in-pass position only while current authority permits.\n- [ ] Cancelled or superseded navigation changes neither the committed current item nor pass state. A manual revisit retains consumed history; replaying a consumed item never queues another occurrence or makes it pending again.\n- [ ] If A has completed and B is consumed, then B is partially replayed before committed Previous returns to A, B remains consumed and absent from the pending remainder. After A completes, progression continues to the next pending eligible item.\n- [ ] In a shuffled pass A, B, C, D, if unfinished C is left by Previous to B, C remains pending before D. Previous does not reshuffle or move it.\n- [ ] Replay and Repeat start a fresh pass. Stop waits until eligible pending work is consumed or handled by unavailable-item rules; mere appearance does not stop the pass.\n- [ ] Bound attempts across captured items and provide a paused terminal Retry, Skip, or Done state for no-progress failures. Saved in-pass positions never survive Lock or authorize playback.\n- [ ] Keep video seeking independent of slideshow-item navigation.\n- [ ] Preserve every unaffected setting, option, default, and persistence rule, including Custom still duration, Ken Burns, Reduce Motion, settings-change timing, media-specific presentation and playback, native controls, and accessible and keyboard alternatives. Apply the slideshow P3 correction only to pass accounting.\n",
+      "required_reconciliation_hold_comment_sha256": "b5d131d2a448a969cf89bd7a3b1b37f252cfbc23eba974849a4415170a3c36d9"
+    },
+    {
+      "issue_number": 50,
+      "title": "Slideshow Transitions and Reduce Motion",
+      "state": "open",
+      "prior_body_sha256": "4c4f8a10544f9bdf87375e7d0c050a6d133d0317577e9a3be66a4dd2ceb49641",
+      "intended_body_sha256": "53303360db5c275542b882c1b9c85c307698e924e7e3d1f5f6bb6873c48eaeae",
+      "expected_labels_after_publication": [
+        "needs-triage"
+      ],
+      "required_reconciliation_hold_comment_id": 7574473884,
+      "required_reconciliation_hold": true,
+      "expected_body": "## Parent\n\n#1\n\n## What to build\n\nAdd configurable slideshow transitions while respecting the system Reduce Motion preference as a behavioral override.\n\n## Acceptance criteria\n\n- [ ] Transition choices are Cut, Crossfade (default), Slide, and Ken Burns.\n- [ ] Reduce Motion collapses every configured transition choice to Crossfade during presentation.\n- [ ] Changing system motion preference is handled predictably without corrupting the stored user preference.\n- [ ] Transition state composes with manual navigation, auto-advance, pause/resume, and mixed media.\n- [ ] Transition changes apply to subsequent transitions, duration changes apply to subsequent timed items, audio changes apply immediately, and Order changes reorder only the pending remainder without repeating the current item.\n- [ ] Persist changed global defaults. Reduce Motion remains a presentation override and does not erase the saved transition choice.\n- [ ] Deterministic snapshots cover each transition's stable UI states and Reduce Motion substitution; timing/state behavior has controlled-clock tests.\n",
+      "required_reconciliation_hold_comment_sha256": "b5d131d2a448a969cf89bd7a3b1b37f252cfbc23eba974849a4415170a3c36d9"
+    },
+    {
+      "issue_number": 51,
+      "title": "Ken Burns Saliency and Deterministic Fallback",
+      "state": "open",
+      "prior_body_sha256": "4d8f94476eaf2c6ec529f0aa6be4bb2a28d724601af9ac682c48275b02dac5a1",
+      "intended_body_sha256": "e761104d411819acac0f557f7f3e0586552f1e69b3ca9731a1dcb1798d61c1a8",
+      "expected_labels_after_publication": [
+        "needs-triage"
+      ],
+      "required_reconciliation_hold_comment_id": 7574476046,
+      "required_reconciliation_hold": true,
+      "expected_body": "## Parent\n\n#1\n\n## What to build\n\nImplement Ken Burns framing that opportunistically uses supported Apple-local saliency/subject information and remains useful/deterministic without it.\n\n## Acceptance criteria\n\n- [ ] Ken Burns uses Apple-provided local saliency/subject capability when available and appropriate.\n- [ ] No cloud or bundled custom vision model is added.\n- [ ] A deterministic geometric fallback produces stable useful framing when saliency is absent/unsupported/fails.\n- [ ] Framing respects asset orientation/aspect and does not mutate canonical media.\n- [ ] Reduce Motion continues to substitute Crossfade before Ken Burns animation is presented.\n- [ ] Framing transformations have deterministic structural snapshots and representative visual snapshots use fixed fixture media/saliency data.\n",
+      "required_reconciliation_hold_comment_sha256": "b5d131d2a448a969cf89bd7a3b1b37f252cfbc23eba974849a4415170a3c36d9"
+    },
+    {
+      "issue_number": 58,
+      "title": "iPad Drag-In and Drag-Out",
+      "state": "open",
+      "prior_body_sha256": "8b89fe12fcce59065098ace22bebb4d07d39948e2392d84958a510e98aa711e2",
+      "intended_body_sha256": "8eaa26d4ab504386dcefbaa0c8feeb81bcfe752c552149acbc9331bae16a194e",
+      "expected_labels_after_publication": [
+        "needs-triage"
+      ],
+      "required_reconciliation_hold_comment_id": 7574478047,
+      "required_reconciliation_hold": true,
+      "expected_body": "## Parent\n\n#1\n\n## What to build\n\nIntegrate iPad drag/drop so inbound media uses the same durable ingestion guarantees and outbound media uses the same visible/original export contracts.\n\n## Acceptance criteria\n\n- [ ] Supported drag-in media enters protected staging and the unified ingestion journal rather than bypassing import correctness.\n- [ ] Drag-in respects quota reservations, duplicate handling, destination capture, and recoverable failure behavior.\n- [ ] Drag-out exposes the correct current visible representation for normal export behavior.\n- [ ] Original-export semantics remain explicit and are not silently substituted during ordinary drag-out.\n- [ ] Lock/background cancels or hides sensitive drag UI without leaking vault content.\n- [ ] Integration tests cover representative inbound/outbound multi-item and failure states on iPad.\n\n- [ ] Internal iPad drag-and-drop of an existing authorized asset onto an album adds membership idempotently and never duplicates the asset.\n- [ ] Keep external drag-in on the protected durable-ingestion path and drag-out under the approved outbound representation and privacy contract.\n",
+      "required_reconciliation_hold_comment_sha256": "b5d131d2a448a969cf89bd7a3b1b37f252cfbc23eba974849a4415170a3c36d9"
+    },
+    {
+      "issue_number": 131,
+      "title": "Define and complete the pre-v1 Media Library Experience",
+      "state": "open",
+      "prior_body_sha256": "7fa13ed2d87c5ae4a9045b0945e2cf40aa0b3244691da388a118c235e05f1feb",
+      "intended_body_sha256": "f6e8bbe24842af486a93de896ba8c0e1598decca90fa3c4dd57e053376738798",
+      "expected_labels_after_publication": [
+        "needs-info",
+        "needs-triage"
+      ],
+      "required_reconciliation_hold_comment_id": 7574479751,
+      "required_reconciliation_hold": true,
+      "expected_body": "## Parent\n\n#1\n\n## Status and sequencing\n\nOwner-approved design investigation; requirements are still being elaborated. Mandatory before public v1 release. Not ready for implementation. Issue #23 is the bounded still-image viewer foundation; complete its existing physical qualification separately. The owner regards the current functionality as acceptable for that foundation, not final release-quality visual acceptance. This record does not authorize a merge, waive a security boundary, or change an unverified test into a pass. Reconcile the final design with the parent contract and affected feature issues before implementation.\nFavorite viewport preservation is implemented and integrated under #23's accepted foundation disposition. Keep the historical failure and retry evidence in #23. #131 retains the iPhone and iPad rotation refinement below; #133's iPhone memory attribution remains UNVERIFIED. Preserve #53 media-restore acceptance evidence under D1 and retain the independent #59–62 public-v1 audits. Final owner visual approval remains a release-required Q12 obligation, not an additional documentation-consolidation integration gate. Keep #131 open until adoption, actual tracker read-back, applicable CI, and cleanup evidence are recorded.\n\n## Observations on Issue #23 / PR #130\n\nObserved by the owner on candidate `86473983cfc0670e2db78df07d2a08d77cbc42a2`:\n\n- [x] Historical observation on candidate `86473983cfc0670e2db78df07d2a08d77cbc42a2`: tapping Favorite while zoomed reset pan to the top-left. Preserve the original failure and later retry evidence in #23 history. Favorite viewport preservation is implemented and integrated under the accepted #23 foundation disposition, and #23 is closed; this is not a current #131 defect. Remaining #131 work is the separately scoped rotation refinement below.\n- [ ] No thumbnail-to-viewer and viewer-to-thumbnail transition. Provide a Photos-like expansion/collapse, with interactive drag transition.\n- [ ] Overflow uses a custom modal without transition. Use native menus for common actions.\n- [ ] Single tap should toggle ordinary viewer chrome for immersive viewing.\n- [ ] Routine loading flashes text such as “Loading photo…”. Eliminate that transient text; use authorized thumbnail/preview, progressively upgrade, or show neutral background, delayed activity indicator when necessary, and explicit genuine failure/Retry. Never retain unauthorized pixels for smoothness.\n- [ ] Refine still-image viewer rotation animation on iPhone and iPad: eliminate transient double-image overlap during orientation changes while preserving authorized settled focal position and orientation-appropriate magnification. The owner approved both devices for the bounded Issue #23 foundation with this animation refinement explicitly deferred to #131 (PR #130 head `36986df68bbf434e06b4df88420f1f41db51a7e5`; physical observations from signed `01e55a0` QA executable). This is not final v1 visual approval or a waiver of CI, memory, build, privacy, or other technical qualification gates.\n\n## Settled design decisions — Round 1\n\n- Apple Photos is the primary reference for media navigation, presentation, animation and interaction; native components preferred where compatible with the vault's requirements. Avoid imitation that sacrifices privacy or creates custom framework-like machinery without need.\n- The Media Library Experience covers Library grids, selection, Collections, albums/folders, Favorites, smart collections, all viewer media types, context menus, metadata and common actions. Calculator and Browser are excluded. Shared navigation/chrome/actions/transitions are consistent across media types, with media-specific controls and gestures.\n- Preserve current data-model decisions: one logical asset independent of albums, global Favorites, many-to-many membership, nested folders, independent destination preferences and distinct chronology fields; album deletion is non-destructive.\n- Viewer return: if the currently viewed asset's thumbnail is visible in the originating grid, preserve the viewport and zoom back to that thumbnail. If not visible, scroll the originating grid to reveal the thumbnail, vertically centered where possible, to supply the zoom-back target. Drag dismissal transitions interactively. Cancellation and absent-target behavior still need precise design. This changes the future return policy relative to #23's original tapped-position restoration; reconcile #1 and affected feature requirements before implementation.\n- Immersive viewing: tap to hide/show ordinary chrome; retain a minimal Lock control by default, with a setting allowing the user to hide Lock in immersive mode. This is a narrowly scoped change to the parent always-visible Lock requirement; define default, recovery of Lock access and security/accessibility constraints in the continuing interview. Ordinary Lock and emergency-lock behavior remain required.\n- No speculative software changes during current physical qualification. Design and schedule release refinements after the functional foundations are integrated. Final review must address all listed observations and any further agreed requirements, with concrete acceptance, physical iPhone/iPad checks and appropriate automated regression evidence.\n\n## Deliverables\n\n- [ ] Finish owner design interview and confirm shared understanding.\n- [ ] Publish a brand-neutral Media Library Experience specification, reconcile affected existing requirements, and record resolved domain terms in the repository's `CONTEXT.md` under the approved isolated development process.\n- [ ] Split into appropriately scoped implementation issues with dependencies and a mandatory pre-v1 completion gate.\n- [ ] Preserve the original observations, rationale, scope changes and remaining obligations when #23 closes; no final visual approval inferred from foundational acceptance.",
+      "required_reconciliation_hold_comment_sha256": "b5d131d2a448a969cf89bd7a3b1b37f252cfbc23eba974849a4415170a3c36d9"
+    }
+  ],
+  "follow_up_issues": [
+    {
+      "stable_identity": "MV-131-S",
+      "assigned_issue_number": null,
+      "title": "Shared Media Library Presentation and Availability Contracts",
+      "body_sha256_utf8_including_final_newline": "5d52b64859cf58fd10a17d25892f69820b2b0938be2634734aec5ce81e9a6b02",
+      "body": "# Shared Media Library Presentation and Availability Contracts\n\n> Draft identity: MV-131-S\n> Reconciliation hold: This issue is not implementation-ready. Keep it on hold until the reviewed Issue #131 documentation and tracker reconciliation are separately authorized, applied, and read back.\n\n## Purpose\n\nProvide the small shared Media Library rules needed by feature work so that grids, viewers, and media-specific actions apply the same authorization and eligibility decisions. Implement only the approved behavior in the canonical Media Library Experience contract; do not introduce a generalized framework.\n\n## Scope\n\n- Separate logical asset records from their resources and distinguish record management, grid-selection, rendering, and membership-dependent eligibility.\n- Define the accepted destination/result context and captured viewer sequence used by downstream Library and viewer work.\n- Keep viewing context and visual return targets transient, bounded, and subordinate to current session and resource authority.\n- Define operation admission and cancellation outcomes at the actual mutation or outbound handoff boundary.\n- Reuse native behavior where it satisfies the contract and keep tests at public behavior and transformation seams.\n\n## Acceptance criteria\n\n- An authorized record remains manageable when a rendition is unavailable, while actions requiring that resource are disabled or excluded.\n- Grid selection is limited to the accepted current result set; membership actions validate the specific relationship.\n- A saved viewing context or animation target never grants authority to render, play, or transfer media.\n- Temporary concealment, Lock, operation admission, and outbound handoff have distinct and testable state transitions.\n- The implementation uses the smallest shared rules needed by the feature work and does not create a broad transaction or UI framework.\n- Representative state transitions and eligibility boundaries have deterministic regression coverage.\n\nOn concealment or Lock, dismiss pending confirmations without mutation and expire confirmed-but-not-admitted consent so unadmitted work cannot run later. Admitted operations follow existing cancellation and commit boundaries. A cancellation request is not a cancellation result: report cancelled only when work stops before commit, committed when commit wins, and unknown when settlement cannot determine the outcome. Report actual partial and failed outcomes with applicable recovery. Internal settlement authority applies only to admitted work and never grants private presentation, read, render, or handoff authority.\n\n## Dependencies\n\nThis issue has no new proposed blocker. The viewer draft MV-131-V depends on MV-131-S.\n",
+      "required_labels": [
+        "needs-triage"
+      ],
+      "forbidden_labels": [
+        "ready-for-agent"
+      ],
+      "required_reconciliation_hold": true,
+      "implementation_ready": false,
+      "required_reconciliation_hold_comment_body": "## Reconciliation hold — Issue #131\n\nThis issue is held from implementation while the owner-approved Media Library Experience specification and affected tracker records are reconciled under #131. Its existing requirements and evidence remain in force; this hold does not revise them. Keep the issue open and out of implementation-ready status until the reviewed reconciliation is authorized, applied, and verified against tracker state.",
+      "required_reconciliation_hold_comment_sha256": "b5d131d2a448a969cf89bd7a3b1b37f252cfbc23eba974849a4415170a3c36d9"
+    },
+    {
+      "stable_identity": "MV-131-V",
+      "assigned_issue_number": null,
+      "title": "Common Media Viewer Experience Refinement",
+      "body_sha256_utf8_including_final_newline": "eec05c53ed02c4991a2db241e0ef396322a6ce750d0760c874cb6e6bb0a004cb",
+      "body": "# Common Media Viewer Experience Refinement\n\n> Draft identity: MV-131-V\n> Reconciliation hold: This issue is not implementation-ready. Keep it on hold until the reviewed Issue #131 documentation and tracker reconciliation are separately authorized, applied, and read back.\n\n## Purpose\n\nComplete the shared viewer behavior that media-specific viewer and slideshow work depends on.\n\n## Scope\n\n- Preserve the current asset through committed transitions and return to the captured destination, search scope, and scroll target.\n- Provide stable common viewer chrome, native overflow actions, and the immersive Lock preference.\n- Qualify any system-owned interface exception to continuously visible Lock with focused native evidence.\n- Load progressively only after the viewer has current session and resource authority.\n- Finish the remaining still-image rotation refinement: preserve focal position and meaningful magnification and remove transient double-image overlap on iPhone and iPad.\n\n## Acceptance criteria\n\n- Viewer entry captures the accepted ordered assets, current asset, originating destination, effective search scope, and return target. Background membership changes do not silently expand the sequence. A committed transition updates the current asset and return target together; cancelled or superseded transitions do not.\n- Returning from the viewer restores the captured destination and asset position when they remain valid. If the target is no longer eligible, the viewer uses the contract's safe fallback without exposing an unauthorized resource.\n- Common chrome remains stable across viewer media types. Native overflow actions remain available, and Lock stays reachable in the immersive presentation unless the specific system-owned interface exception below is established.\n- Progressive loading never presents pixels or starts resource work before current session and resource authority is confirmed. Concealment, Lock, or revoked authority prevents later stages from becoming visible.\n- A system-owned interface may temporarily require dismissal before Lock only when focused native evidence shows that continuously visible Lock cannot coexist with that exact interface. Record the interface-specific limitation and scope. Verify dismissal, Lock reachability, concealment, background-only auto-lock, and resource authority.\n- Rotation preserves the still image's focal position and meaningful magnification and produces no transient double-image overlap on iPhone or iPad.\n\n## Consumer constraints\n\nIssues #27–30 own video, Live Photo, RAW, and animated-media behavior. Issues #49–51 own slideshow sequence, settings, transitions, and Ken Burns behavior. They consume this issue's common transition, return-target, chrome, Lock, and loading rules. MV-131-V does not implement those media-specific or slideshow features, and can be completed before those downstream consumers.\n\n## Dependencies\n\nMV-131-S remains the proposed blocker. Preserve the reviewed dependency graph; do not add dependencies on #27–30 or #49–51.\n",
+      "required_labels": [
+        "needs-triage"
+      ],
+      "forbidden_labels": [
+        "ready-for-agent"
+      ],
+      "required_reconciliation_hold": true,
+      "implementation_ready": false,
+      "required_reconciliation_hold_comment_body": "## Reconciliation hold — Issue #131\n\nThis issue is held from implementation while the owner-approved Media Library Experience specification and affected tracker records are reconciled under #131. Its existing requirements and evidence remain in force; this hold does not revise them. Keep the issue open and out of implementation-ready status until the reviewed reconciliation is authorized, applied, and verified against tracker state.",
+      "required_reconciliation_hold_comment_sha256": "b5d131d2a448a969cf89bd7a3b1b37f252cfbc23eba974849a4415170a3c36d9"
+    },
+    {
+      "stable_identity": "MV-131-G",
+      "assigned_issue_number": null,
+      "title": "Library Grid Presentation Refinement",
+      "body_sha256_utf8_including_final_newline": "bc6b0863ec39fb8595c2e2f597275568396b40d6ed61b82d5256b7f9b983f660",
+      "body": "# Library Grid Presentation Refinement\n\n> Draft identity: MV-131-G\n> Reconciliation hold: This issue is not implementation-ready. Keep it on hold until the reviewed Issue #131 documentation and tracker reconciliation are separately authorized, applied, and read back.\n\n## Purpose\n\nImplement the shared visual presentation of Library and Collections grids and their applicable destination presentation preferences.\n\n## Scope\n\n- Present assets in uniform square cells with the specified fit/fill framing.\n- Implement grid density, date grouping, badges, and empty states.\n- Present smart collections using membership supplied by their owning collection behavior.\n- Store and restore applicable destination presentation preferences.\n- Keep grid presentation consistent across Library, albums, Favorites, smart collections, and search results.\n\n## Acceptance criteria\n\n- Cell geometry remains square across media aspect ratios. Fit/fill framing and density remain distinct user choices.\n- Grouping, badges, and empty states communicate the current destination and its available results without changing asset membership.\n- Destination presentation preferences remain scoped to their destination and persist as required by the canonical contract.\n- Smart-collection presentation reflects the membership supplied by its owning implementation and does not calculate or mutate membership itself.\n- Grid rendering accepts selection, ordering, search, and drag-and-drop state from their owning features without reimplementing those features.\n\n## Consumer constraints and explicit ownership\n\n- Issues #19–20 own organization, hierarchy, album covers and ordering, and smart-collection membership. MV-131-G presents their results.\n- Issue #22 owns selection, context interaction, and the Add to Album picker. MV-131-G displays its selection state and action results.\n- Issue #44 owns contextual search and temporary presentation overrides. MV-131-G displays the resulting grid and active presentation state.\n- Issue #58 owns internal and external iPad drag-and-drop. Internal membership addition remains distinct from external ingestion and outbound transfer.\n\nMV-131-G does not implement these consumer features or duplicate their acceptance work.\n\n## Dependencies\n\nIssue #20 remains the proposed blocker. Preserve the reviewed dependency graph; do not add or remove edges to accommodate the scope correction.\n",
+      "required_labels": [
+        "needs-triage"
+      ],
+      "forbidden_labels": [
+        "ready-for-agent"
+      ],
+      "required_reconciliation_hold": true,
+      "implementation_ready": false,
+      "required_reconciliation_hold_comment_body": "## Reconciliation hold — Issue #131\n\nThis issue is held from implementation while the owner-approved Media Library Experience specification and affected tracker records are reconciled under #131. Its existing requirements and evidence remain in force; this hold does not revise them. Keep the issue open and out of implementation-ready status until the reviewed reconciliation is authorized, applied, and verified against tracker state.",
+      "required_reconciliation_hold_comment_sha256": "b5d131d2a448a969cf89bd7a3b1b37f252cfbc23eba974849a4415170a3c36d9"
+    },
+    {
+      "stable_identity": "MV-131-A",
+      "assigned_issue_number": null,
+      "title": "Integrated Media Library Experience Pre-v1 Acceptance",
+      "body_sha256_utf8_including_final_newline": "05818cb4e64e458208457ba8a849ae9e366896baf05096ad40aac025d2ddf2ce",
+      "body": "# Integrated Media Library Experience Pre-v1 Acceptance\n\n> Draft identity: MV-131-A\n> Reconciliation hold: This issue is not implementation-ready. Keep it on hold until the reviewed Issue #131 documentation and tracker reconciliation are separately authorized, applied, and read back.\n\n## Purpose\n\nRecord and review integrated Media Library Experience acceptance after the feature prerequisites are satisfied. This issue does not establish public-v1 readiness by itself.\n\n## Acceptance criteria\n\n- Perform an integrated owner review of visual coherence, navigation and transitions, accessibility, privacy, lifecycle, large-library responsiveness, and bounded memory on representative iPhone and iPad configurations.\n- Record each scoped media-specific evidence entry with explicit acceptance criteria, candidate identity, and provenance.\n- Use sufficient applicable media-specific evidence from #59–62 as permitted by the approved D1 amendment. Subsequent changes invalidate affected evidence.\n- Keep all four complete #59–62 audits as independent mandatory public-v1 release gates. Preserve #59 accessibility scheduling and #62 independence from #59.\n- Record applicable #53 media-restore acceptance evidence separately, including credential enforcement and valid, invalid-credential, damaged, incomplete, and excluded-state restore coverage. D1 does not waive or replace it.\n- Retain #133 as an independent mandatory memory-qualification obligation until its evidence passes.\n- Preserve the inherited #39 → #52 prerequisite and all explicitly approved direct blockers.\n- Do not report this acceptance as public-v1 readiness, as completion of any broad audit, or as a waiver of an implementation or release gate.\n\nFor each required system-owned presentation exception, require focused native evidence that continuously visible Lock cannot coexist with that interface. Record the concrete limitation and scope, then verify dismissal, Lock reachability, concealment, background-only auto-lock, and resource authority.\n\n## Proposed direct blockers\n\n#8, #26, #31, #35, #46, #47, #48, #51, #52, #58, and #133.\n\n## Publication and hold\n\nCreate this issue only after explicit authorization for substantive tracker publication. Create it with the reconciliation hold, label needs-triage, and no implementation-ready label. Preserve the hold through partial publication and rejected merge readiness. Release it only after adopted documentation and actual tracker read-back establish Q8, and only when the original disposition and current qualification permit.\n",
+      "required_labels": [
+        "needs-triage"
+      ],
+      "forbidden_labels": [
+        "ready-for-agent"
+      ],
+      "required_reconciliation_hold": true,
+      "implementation_ready": false,
+      "required_reconciliation_hold_comment_body": "## Reconciliation hold — Issue #131\n\nThis issue is held from implementation while the owner-approved Media Library Experience specification and affected tracker records are reconciled under #131. Its existing requirements and evidence remain in force; this hold does not revise them. Keep the issue open and out of implementation-ready status until the reviewed reconciliation is authorized, applied, and verified against tracker state.",
+      "required_reconciliation_hold_comment_sha256": "b5d131d2a448a969cf89bd7a3b1b37f252cfbc23eba974849a4415170a3c36d9"
+    }
+  ],
+  "digest_rules": {
+    "body": "SHA-256 of exact UTF-8 body bytes, including any final newline shown in the payload.",
+    "state": "SHA-256 of UTF-8 canonical JSON projection containing every existing issue body digest, title, state, and label set; exact intended bodies and verified reconciliation holds for affected issues; stable follow-up identities and body digests; and the complete dependency graph. Keys are sorted, separators are comma/colon without spaces, and ensure_ascii=False.",
+    "q8": "Compare actual tracker projection for every existing and new issue plus the complete resolved dependency edge set against this exact payload. Publication readiness remains false for any difference or missing read-back."
+  },
+  "required_reconciliation_hold_comment": {
+    "body": "## Reconciliation hold — Issue #131\n\nThis issue is held from implementation while the owner-approved Media Library Experience specification and affected tracker records are reconciled under #131. Its existing requirements and evidence remain in force; this hold does not revise them. Keep the issue open and out of implementation-ready status until the reviewed reconciliation is authorized, applied, and verified against tracker state.",
+    "sha256_utf8": "b5d131d2a448a969cf89bd7a3b1b37f252cfbc23eba974849a4415170a3c36d9"
+  },
+  "duplicate_detection": {
+    "repository": "danielbyon/media-vault",
+    "captured_at": "2026-12-10 11:57:44 UTC",
+    "account": "Daniel Byon",
+    "search_scope": "repository issues",
+    "stable_identity_results": [
+      {
+        "identity": "MV-131-S",
+        "query": "repo:danielbyon/media-vault \"MV-131-S\"",
+        "matches": []
+      },
+      {
+        "identity": "MV-131-V",
+        "query": "repo:danielbyon/media-vault \"MV-131-V\"",
+        "matches": []
+      },
+      {
+        "identity": "MV-131-G",
+        "query": "repo:danielbyon/media-vault \"MV-131-G\"",
+        "matches": []
+      },
+      {
+        "identity": "MV-131-A",
+        "query": "repo:danielbyon/media-vault \"MV-131-A\"",
+        "matches": []
+      }
+    ],
+    "title_results": [
+      {
+        "identity": "MV-131-S",
+        "query": "repo:danielbyon/media-vault \"Shared Media Library Presentation and Availability Contracts\"",
+        "matches": []
+      },
+      {
+        "identity": "MV-131-V",
+        "query": "repo:danielbyon/media-vault \"Common Media Viewer Experience Refinement\"",
+        "matches": []
+      },
+      {
+        "identity": "MV-131-G",
+        "query": "repo:danielbyon/media-vault \"Library Grid Presentation Refinement\"",
+        "matches": []
+      },
+      {
+        "identity": "MV-131-A",
+        "query": "repo:danielbyon/media-vault \"Integrated Media Library Experience Pre-v1 Acceptance\"",
+        "matches": [
+          {
+            "issue_number": 131,
+            "title": "Define and complete the pre-v1 Media Library Experience",
+            "url": "https://github.com/danielbyon/media-vault/issues/131",
+            "disposition": "Existing parent issue; it does not carry the MV-131-A stable identity and is not a duplicate follow-up."
+          }
+        ]
+      }
+    ],
+    "conclusion": "No matching follow-up issue exists by stable identity. Exact-title search returned no candidates for S, V, or G; the A title search returned only parent #131, which is not a duplicate. Recheck before each separately authorized creation and read back by identity after any ambiguous result.",
+    "authorization_status": "read-only duplicate detection only; no issues created"
+  },
+  "unchanged_existing_issues": [
+    {
+      "issue_number": 2,
+      "title": "Application Foundation and Release Identity",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "977986c8272a101cd3a9a57ddbe6eac1819ba5e729a10e37ed444f1c1495c396"
+    },
+    {
+      "issue_number": 3,
+      "title": "Calculator Core and Persistence",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "faf58806f6d1a346e6fc90001b66326f534e5a434c2b7ed18c1f2e7fc785566b"
+    },
+    {
+      "issue_number": 4,
+      "title": "Scientific Calculator and Adaptive Interaction",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "44907f21ca6f5a851307e77fef7750c46565bbab4f29f1e5b69d5739a2d3dc1f"
+    },
+    {
+      "issue_number": 5,
+      "title": "Vault Setup, Credential Unlock, and Hidden Entry",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "084778fcb232b6aabc060e9e6b95858c3e2385437ae622abc32d8874dddc6e5a"
+    },
+    {
+      "issue_number": 6,
+      "title": "Biometric Convenience Unlock",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "5f16db08e2168fc750d5f560022b45e43fc18006adde7298bb16ab3183883865"
+    },
+    {
+      "issue_number": 7,
+      "title": "Secret Throttling and Credential Changes",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "8b46657c3ec65a922b9b7bac37d5b3935f65d6fd4910257e35b01a1f8a56ce7e"
+    },
+    {
+      "issue_number": 8,
+      "title": "Forgotten Credential and Vault Reset",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "f6e6d5dacadc99f5ebb3528f5b5515db8b846249f95ffce36c6dec2db1be746c"
+    },
+    {
+      "issue_number": 9,
+      "title": "Session Privacy, Auto-Lock, and Emergency Lock",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "ca3d405fa9ad2f84e22b89a7f02e835a5fdc4e7cc803172c1db6b339a8cc970d"
+    },
+    {
+      "issue_number": 10,
+      "title": "Files-to-Library Still-Image Tracer",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "484b3ed38a8bbf3f12527b95284410ba6ba5ed6ab7ed71b699a0d911298416ca"
+    },
+    {
+      "issue_number": 11,
+      "title": "Pro Purchase, Restore, and Entitlement State",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "c783a97ba95f62d50f375d426930888e203830342ddd07919ece47feed451d1f"
+    },
+    {
+      "issue_number": 12,
+      "title": "Free Logical-Asset Quota Enforcement",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "0a4e287d3197a4c5bd2a3c20c371be6fa532bfc87e65cf4fe7604c94e86418a8"
+    },
+    {
+      "issue_number": 13,
+      "title": "Durable Ingestion Journal and Commit Recovery",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "a89cb63433222c4c595b7378decc851fac78ca0c3ecec4db5d4fe80fc748ac95"
+    },
+    {
+      "issue_number": 14,
+      "title": "Exact Duplicate Detection and Override",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "bfd1ca610be002724f703028d7d87a67e70a09bd539fe08815131e53bcb2ac3a"
+    },
+    {
+      "issue_number": 15,
+      "title": "Import Quota Reservations",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "dd740d3698eee4bd8dce930e68d16ea4533ac08500f2a36dfb1051748a25b22b"
+    },
+    {
+      "issue_number": 16,
+      "title": "Import Failure, Cancellation, and Storage Exhaustion",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "02e6400ae293d1daaf6102530297938be822b43158eecc54518c03ea4b9d803e"
+    },
+    {
+      "issue_number": 17,
+      "title": "Background Receipt and Authenticated Reconciliation",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "c9f9d3ea62fa6a401d97f83c1f101fcc9d5479f2ff6ff81b6092f3fcd686ef7e"
+    },
+    {
+      "issue_number": 18,
+      "title": "Albums, Membership, and Favorites",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "67a26b997e971677bea2e005d1be7d2ac6f3e23769dcb211ec56012cd49ddc8f"
+    },
+    {
+      "issue_number": 21,
+      "title": "Library Grid Layout, Density, Sections, and Sort",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "0d481c9eb4575518033e2ba8999a0e8777352e25e43da47f64e51ad0e5d6cf8c"
+    },
+    {
+      "issue_number": 23,
+      "title": "Still Image Viewer",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "5e6bcfff992d945ff3fa49ed3fd4042a40a0d5d879d8fc22e1649c3a4cf99ee1"
+    },
+    {
+      "issue_number": 24,
+      "title": "PhotoKit Authorization and Standard Photo/Video Import",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "63ed95d069d54cb1dcb85687e422ad0aff1ce0616874b26373e633ed7afee9f3"
+    },
+    {
+      "issue_number": 25,
+      "title": "Compound PhotoKit Resource Import",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "48e81f96164bd8fc8e50125f784185b9edca870ed5340b6fda09829127f82588"
+    },
+    {
+      "issue_number": 26,
+      "title": "Post-Import Photos Source Deletion",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "482bfd5ac1da25da3c0a7c27e2a275d0854dbacf809ec2344e6a408a105e6af7"
+    },
+    {
+      "issue_number": 31,
+      "title": "Transactional Database Migration Recovery",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "3488e460ff2e5486939cdd0ac11ddf0fe5ab8ec8a38ad1085d6db20365e5f343"
+    },
+    {
+      "issue_number": 36,
+      "title": "Write-Only Share Extension Ingestion",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "86a5f23c278b15c0971a9b0a742112e23e81fa64c8003ece41e3cc5cb54ad3d2"
+    },
+    {
+      "issue_number": 37,
+      "title": "Browser Navigation, Tabs, Chrome, and Start Page",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "87c1217674debfcacf4885fdaf2edbe2c8db18f5b78cd2d017a6b71ba05c9437"
+    },
+    {
+      "issue_number": 38,
+      "title": "Persistent-Private and Ephemeral Browser Profiles",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "2cfa6569610bcbbcef16e38a0d291927e88b76362628bd2d6e437c1b7d20df7d"
+    },
+    {
+      "issue_number": 39,
+      "title": "Browser History, Bookmarks, Retention, and Data Clearing",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "675feebf29894a8ebcf54ae42d051377df97472ecf28444a63de15462b06d062"
+    },
+    {
+      "issue_number": 40,
+      "title": "Browser Lock, Resume, and Restart Lifecycle",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "90de0aeb8a0532f96f71144778dc7a3822b3d59ecb586711d9c53b3e034bc974"
+    },
+    {
+      "issue_number": 41,
+      "title": "Browser Navigation Safety and Site Permissions",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "5042051ab4914314a4abd1e91daec9ee9afe473a6b326e8b9ba9ea5e9074b5f0"
+    },
+    {
+      "issue_number": 42,
+      "title": "Browser Download Handling",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "1ff5ce1e5479ded0b31b905c48675a94209ea4f36357490786e37ce7201fde51"
+    },
+    {
+      "issue_number": 43,
+      "title": "Save Browser Media to Vault",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "5a2b6c5bcea42f2078ad7653c5a5b489115f61e8ca42733aa8b50fe9a56bea09"
+    },
+    {
+      "issue_number": 45,
+      "title": "Search Intelligence Lifecycle and Disposable Index Store",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "ab6c3a2518aff3b3740227a1977b9bbd2435107515a5350412dba2128b302a50"
+    },
+    {
+      "issue_number": 46,
+      "title": "OCR Indexing and Search",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "e0c9f96be934715e373a3dc0f9ed74ded21b879eaa00575f9ba59c875a01c45c"
+    },
+    {
+      "issue_number": 47,
+      "title": "Image Semantic Indexing and Search",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "4e4eb9c2628ecba9586f986272d8aaf0072dd9ff1a16cd12158394d743ba115b"
+    },
+    {
+      "issue_number": 48,
+      "title": "Sampled-Video Semantic Indexing and Search",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "95a1f788183032ec02b92e601230870a329ed958f40b9cb9b250ebe32d5513b2"
+    },
+    {
+      "issue_number": 52,
+      "title": "Backup Participation and Canonical Backup Contents",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "297727ee43933ee970041a7ddf9310eded1dbc99220160bc78e74af5b77132f6"
+    },
+    {
+      "issue_number": 53,
+      "title": "Vault Restore and Credential Reauthentication",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "05e4a7114700e6759c89da669ed86fe2f2f08452fd63ec49e53c278c46a62598"
+    },
+    {
+      "issue_number": 54,
+      "title": "Alternate App Icons",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "429e344fb2d66dc7c94310865c5c510e1343114294519f789b3c59b4db3eb775"
+    },
+    {
+      "issue_number": 55,
+      "title": "Storage Accounting and Generated-Data Management",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "0dad3ca60a76dc5d68ecbc0c19c35f56fa852411fe3d694cb83e20ff60502576"
+    },
+    {
+      "issue_number": 56,
+      "title": "Private Logging and Diagnostics Export",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "7086a48bdf9bc01350f741a67c57ab2aaee7ee5f0d1fe7e85f0a6ff84d57fa1c"
+    },
+    {
+      "issue_number": 57,
+      "title": "iPad Layout, Pointer, and Keyboard Completion",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "8a0099ea5276bea6b66f529b746c46ed5b6b7afdb2b633c006be034209a372c2"
+    },
+    {
+      "issue_number": 59,
+      "title": "Pre-launch Accessibility and System-Preference Completion Audit",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "cd86cd25a37fc506d4e2f6366bcd2382b36a71ddc30586e0313adcd286195050"
+    },
+    {
+      "issue_number": 60,
+      "title": "Privacy and System-Exposure Audit",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "c1aa218c9e5bfb659aaad7982c911c278debccbbf03c60ff1702c7d003acf2bf"
+    },
+    {
+      "issue_number": 61,
+      "title": "Release Identity and Production Logging Audit",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "4476ad43c751d23f12a9c5feff82d6e2bc7c7bff6c439108c62d9283c8cd2785"
+    },
+    {
+      "issue_number": 62,
+      "title": "High-Value XCUITest Integration Suite",
+      "state": "open",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "bcac38edf451d29638acae24e5de45d19e18f8c8e4f97b968de48085c00a3f5c"
+    },
+    {
+      "issue_number": 69,
+      "title": "Add “Ask Every Time” to Browser open-link preference",
+      "state": "closed",
+      "labels": [],
+      "body_sha256": "9e2c485d2a17d8a0642fe28ae55de6791ed21055b327960be84cd30b35a07b56"
+    },
+    {
+      "issue_number": 70,
+      "title": "Polish Browser shell navigation and menu",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "fa70e02b041eb988f0720ddb8b1bc23f343b09528ee13e776b58d3b53ad80b57"
+    },
+    {
+      "issue_number": 71,
+      "title": "Use system-managed full-width Browser chrome",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "9258ac16d5c7edc7f4f451b78cdab42b9ad6261e85a8acabfc9bfa1cc4ced356"
+    },
+    {
+      "issue_number": 72,
+      "title": "Standardize keyboard dismissal interactions across the app",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "7fe2c2c7fe0b29c8144f97d5fc82094349ba5426eeb4b0378e22bb1548d6bc22"
+    },
+    {
+      "issue_number": 73,
+      "title": "Standardize Browser empty states and Library presentation",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "0bf7c0c7c2e7fb2fee5bbd3f253ce1dab4490432d51f449d5ddf58f4afff5cd9"
+    },
+    {
+      "issue_number": 74,
+      "title": "Improve Browser tab overview layout and swipe feedback",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "4481c4fef3783a32f71eec2c68ceab027793b392331dc04e1fcb64b7d2d62431"
+    },
+    {
+      "issue_number": 80,
+      "title": "Stabilize Browser tab card geometry and snapshot-backed tab transitions",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "59ee1dcbb8937e84dc04a5fea70b5da3da3cb6993c39b4abddfe6a2de3f66f69"
+    },
+    {
+      "issue_number": 82,
+      "title": "Preserve Tab Overview scroll position when opening and returning from tabs",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "0a260dc9159095c2693ee251a4f4ff3419c0a347dbbb11f03d800ec860c10b4b"
+    },
+    {
+      "issue_number": 83,
+      "title": "Fix Tab Overview transitions for tabs outside the visible scroll viewport",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "9da7e419aa5eb7728dd812b48c9e88fe90cb846a1a64db5d22b366488ba9ed71"
+    },
+    {
+      "issue_number": 84,
+      "title": "Ensure Browser pull-to-refresh control always dismisses after reload",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "e7efc009016de662f37703de1cf62ea5bc9d265d273ef15a9603c18e8e7bca8a"
+    },
+    {
+      "issue_number": 85,
+      "title": "Prevent interactive keyboard dismissal from triggering Browser pull-to-refresh",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "7357f03794d3cad39bd28d1722158bc5caed61c64dce18d2f2e17cf9740acfc0"
+    },
+    {
+      "issue_number": 86,
+      "title": "Do not open a tab after a cancelled swipe-to-close gesture",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "4db238f53e4bb3334da49d25fe86f8b3ad5e1fd592ccce7890b6b4a6ee071760"
+    },
+    {
+      "issue_number": 89,
+      "title": "Pluggable Decoy Architecture and Hidden-Entry Contract",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "aa49009c87af9f83ea473df91b923b75640e79e91d30347f45826bb5fc4184c4"
+    },
+    {
+      "issue_number": 90,
+      "title": "Establish the shared decoy support contract",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "4ee330d08b75835ca0629f0c2132a9379dad67563929a7be0fe5c773201c93ff"
+    },
+    {
+      "issue_number": 91,
+      "title": "Adapt the calculator to the decoy hidden-entry contract",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "1faf52ddbb0fa122b5dffee2c7d9c2f735b2f62a784142ce4120b2c3a168cc5a"
+    },
+    {
+      "issue_number": 92,
+      "title": "Compose registered decoys through the application host",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "546fd705a6caa8410f4fe5c88ec320dab5896aec444223c21f88095d65f52fc7"
+    },
+    {
+      "issue_number": 94,
+      "title": "Preserve open Browser tabs across app restarts",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "201ba704885ff153b9cc2a5b312a694890d588a02ae4790801214e94254b605f"
+    },
+    {
+      "issue_number": 95,
+      "title": "Disable autocorrection in the Browser omnibox",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "3bf99e20e76db21f6b4cda7d7b338692c422d4346e5b1d0e58e404f3c6df6664"
+    },
+    {
+      "issue_number": 104,
+      "title": "Basic Calculator Adaptive Interaction and Accessibility",
+      "state": "closed",
+      "labels": [],
+      "body_sha256": "ffd5a71bd5caf95eee1da8225197df8b6c3a34ee075167ec295913a463f4aaae"
+    },
+    {
+      "issue_number": 113,
+      "title": "Harden and extend make clean to reclaim generated build/test artifacts",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "8d75b931af0b534dccedc1a0ad33ab79439c4d8b220adb3d1185dcf074a5d7d5"
+    },
+    {
+      "issue_number": 123,
+      "title": "Qualify and implement Complete Unless Open protection for device-locked WebKit downloads",
+      "state": "open",
+      "labels": [],
+      "body_sha256": "5172e6243268a614defba1d97590915bd1c6956df649b166fcef312520186aea"
+    },
+    {
+      "issue_number": 124,
+      "title": "Make native root presentation snapshots deterministic across 2x and 3x simulators",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "4b67efe17594fa553d90da99e152c5ee5f9e964194764d606f4129f6fbc6e918"
+    },
+    {
+      "issue_number": 128,
+      "title": "Preserve accepted-import timestamps through journal round-trips",
+      "state": "open",
+      "labels": [],
+      "body_sha256": "8cab8fa8302dc40f89b139ac71832a65ea01e7a1156d84d641df0efb5445389a"
+    },
+    {
+      "issue_number": 132,
+      "title": "Audit qualification architecture and replace unnecessary high-level tests",
+      "state": "closed",
+      "labels": [
+        "ready-for-agent"
+      ],
+      "body_sha256": "2b6567f0736ec86416522aa4efd269b8e6b488a19a5106145f189652060c2c02"
+    },
+    {
+      "issue_number": 133,
+      "title": "Qualify iPhone still-image viewer memory retention before v1",
+      "state": "open",
+      "labels": [],
+      "body_sha256": "fc065b650ddc6796c6f5da6362fe1f8c1d8e2b1b0489019d91d77f5dbbe6892b"
+    }
+  ],
+  "source_live_prepublication_inventory": {
+    "captured_at": "2026-12-10 12:05:21 UTC",
+    "file": "publication-evidence/tracker-prepublication-inventory.json",
+    "sha256": "909e8394d2c0c277e1154527e6c15e74773a159a3215444a5a475ff8360c4c33",
+    "issue_count": 88,
+    "unchanged_issue_count": 70
+  }
+}

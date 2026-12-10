@@ -639,6 +639,20 @@
     ],
     "topological_order_count": 89
   },
+  "current_payload_edge_set_reconciliation": {
+    "captured_at": "2026-12-10 12:12:39 UTC",
+    "tracker_reconciliation_package_sha256": "107ef7f632daa7c192124e9b5bc0b20228085f44e2d60ba9c86162b9a78108ff",
+    "prior_state_digest_sha256": "2bda42c051735f0949d41cbc5dfec3858332499a5b1d00238fea5b6e51982245",
+    "intended_state_digest_with_stable_followup_identities_sha256": "dcc3cb897b208c2bdc549311efa0941d8db24daf6dc5d147306fae6152f75105",
+    "live_prepublication_inventory_sha256": "909e8394d2c0c277e1154527e6c15e74773a159a3215444a5a475ff8360c4c33",
+    "expected_edge_count": 159,
+    "existing_validated_proposal_edge_count": 159,
+    "expected_edge_set_sha256": "c8dd33198a99eae3377b72d4424680cc147ed26312441469c083643c6ff1d0bb",
+    "exact_edge_set_match_to_existing_validation_proposal": true,
+    "existing_validation_acyclic": true,
+    "basis": "The canonical sorted edge sets in the current expected-publication-state.json and the existing validated proposal.edges are identical. The existing acyclicity result therefore applies to this unchanged edge set; no new graph validation was run.",
+    "q8_status": "PENDING: requires separately authorized tracker publication and exact live read-back."
+  },
   "proposal": {
     "new_issue_nodes": [
       "MV-131-S",
