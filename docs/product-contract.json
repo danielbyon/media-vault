@@ -84,8 +84,10 @@
   ],
   "canonical_docs": [
     "AGENTS.md",
+    "CONTEXT.md",
     "docs/agents/domain.md",
-    "docs/agents/issue-tracker.md"
+    "docs/agents/issue-tracker.md",
+    "docs/product/media-library-experience.md"
   ],
   "governance": {
     "mode": "advisory",

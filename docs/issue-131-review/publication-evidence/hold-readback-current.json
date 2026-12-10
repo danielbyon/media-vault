@@ -1,0 +1,352 @@
+{
+  "repository": "danielbyon/media-vault",
+  "baseline": "71701146ee6f0809c0695c9160e740453403f848",
+  "captured_at": "2026-12-10 11:55:15 UTC",
+  "source_snapshot_sha256": "1d37d04c0bdfa199bcaa80ca5133612c5c6f4b75618a634eb1c70e583ca29357",
+  "held_issue_count": 18,
+  "all_holds_present": true,
+  "all_bodies_unchanged_since_pre_hold": true,
+  "issues": [
+    {
+      "issue": 1,
+      "title": "Implement iOS/iPadOS private media vault MVP",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "hold_comment_id": 7574429421,
+      "prior_labels": [],
+      "pre_hold_body_sha256": "fa052ed9898590ae9f1e5f36509e8c9daa36c1498f498457337d071b0496a71e",
+      "current_body_sha256": "fa052ed9898590ae9f1e5f36509e8c9daa36c1498f498457337d071b0496a71e",
+      "body_unchanged_since_pre_hold": true,
+      "reconciliation_hold_present": true,
+      "hold_comment_body_verified": true,
+      "comments_count": 2,
+      "updated_at": "2026-12-10T03:55:01Z"
+    },
+    {
+      "issue": 19,
+      "title": "Folder Hierarchy and Folder Deletion",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "hold_comment_id": 7574438331,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "pre_hold_body_sha256": "97c2bbaeb50244ba52dddb5806f6beae203f30caae76d2cefbcdf8102b36e809",
+      "current_body_sha256": "97c2bbaeb50244ba52dddb5806f6beae203f30caae76d2cefbcdf8102b36e809",
+      "body_unchanged_since_pre_hold": true,
+      "reconciliation_hold_present": true,
+      "hold_comment_body_verified": true,
+      "comments_count": 1,
+      "updated_at": "2026-12-10T03:55:29Z"
+    },
+    {
+      "issue": 20,
+      "title": "Album Ordering and Cover Management",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "hold_comment_id": 7574440424,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "pre_hold_body_sha256": "eba5dd697f62259a807a9754ec3a7e8f4df9d3b4062dbc1074ebbb6715a66906",
+      "current_body_sha256": "eba5dd697f62259a807a9754ec3a7e8f4df9d3b4062dbc1074ebbb6715a66906",
+      "body_unchanged_since_pre_hold": true,
+      "reconciliation_hold_present": true,
+      "hold_comment_body_verified": true,
+      "comments_count": 1,
+      "updated_at": "2026-12-10T03:55:36Z"
+    },
+    {
+      "issue": 22,
+      "title": "Grid Selection and Context Interaction",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "hold_comment_id": 7574442218,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "pre_hold_body_sha256": "338ad6e27243651235affa31ab7696c9bdad1d086045e40cb600add2bf8835d3",
+      "current_body_sha256": "338ad6e27243651235affa31ab7696c9bdad1d086045e40cb600add2bf8835d3",
+      "body_unchanged_since_pre_hold": true,
+      "reconciliation_hold_present": true,
+      "hold_comment_body_verified": true,
+      "comments_count": 1,
+      "updated_at": "2026-12-10T03:55:42Z"
+    },
+    {
+      "issue": 27,
+      "title": "Video Viewer and Playback",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "hold_comment_id": 7574444656,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "pre_hold_body_sha256": "223082c8e22be03a9ad7bc3b1cfe75a3700573e72cd3b1eddb9c63c3e71fbeb6",
+      "current_body_sha256": "223082c8e22be03a9ad7bc3b1cfe75a3700573e72cd3b1eddb9c63c3e71fbeb6",
+      "body_unchanged_since_pre_hold": true,
+      "reconciliation_hold_present": true,
+      "hold_comment_body_verified": true,
+      "comments_count": 1,
+      "updated_at": "2026-12-10T03:55:50Z"
+    },
+    {
+      "issue": 28,
+      "title": "Live Photo Viewing",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "hold_comment_id": 7574446883,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "pre_hold_body_sha256": "8ab5216dceeb3edb6f00d04617c8b2ed4448cad2b535c9be9f0296482fc73d3f",
+      "current_body_sha256": "8ab5216dceeb3edb6f00d04617c8b2ed4448cad2b535c9be9f0296482fc73d3f",
+      "body_unchanged_since_pre_hold": true,
+      "reconciliation_hold_present": true,
+      "hold_comment_body_verified": true,
+      "comments_count": 1,
+      "updated_at": "2026-12-10T03:55:57Z"
+    },
+    {
+      "issue": 29,
+      "title": "RAW and RAW+JPEG Viewing",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "hold_comment_id": 7574448897,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "pre_hold_body_sha256": "0e234869323d03c71b9b29c15352e945120e628c2b67983718cafa4058bd6b00",
+      "current_body_sha256": "0e234869323d03c71b9b29c15352e945120e628c2b67983718cafa4058bd6b00",
+      "body_unchanged_since_pre_hold": true,
+      "reconciliation_hold_present": true,
+      "hold_comment_body_verified": true,
+      "comments_count": 1,
+      "updated_at": "2026-12-10T03:56:04Z"
+    },
+    {
+      "issue": 30,
+      "title": "Animated Image Viewing",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "hold_comment_id": 7574455771,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "pre_hold_body_sha256": "4e06ea913cfca9fe2bc68479c1d8bec77851aa9010df36ccf768f95903e320ce",
+      "current_body_sha256": "4e06ea913cfca9fe2bc68479c1d8bec77851aa9010df36ccf768f95903e320ce",
+      "body_unchanged_since_pre_hold": true,
+      "reconciliation_hold_present": true,
+      "hold_comment_body_verified": true,
+      "comments_count": 1,
+      "updated_at": "2026-12-10T03:56:26Z"
+    },
+    {
+      "issue": 32,
+      "title": "Missing and Corrupt Media Resource Handling",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "hold_comment_id": 7574458118,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "pre_hold_body_sha256": "a3b0457ab410b97d901a17c705890436df7cdeb7807238033780adabfaa03372",
+      "current_body_sha256": "a3b0457ab410b97d901a17c705890436df7cdeb7807238033780adabfaa03372",
+      "body_unchanged_since_pre_hold": true,
+      "reconciliation_hold_present": true,
+      "hold_comment_body_verified": true,
+      "comments_count": 1,
+      "updated_at": "2026-12-10T03:56:33Z"
+    },
+    {
+      "issue": 33,
+      "title": "Share and Save Visible Media",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "hold_comment_id": 7574460414,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "pre_hold_body_sha256": "c330254644a3b5edfe85050ded07b1c76961ce2d460e9409788d5d180543b975",
+      "current_body_sha256": "c330254644a3b5edfe85050ded07b1c76961ce2d460e9409788d5d180543b975",
+      "body_unchanged_since_pre_hold": true,
+      "reconciliation_hold_present": true,
+      "hold_comment_body_verified": true,
+      "comments_count": 1,
+      "updated_at": "2026-12-10T03:56:40Z"
+    },
+    {
+      "issue": 34,
+      "title": "Export Original and Metadata Controls",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "hold_comment_id": 7574462263,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "pre_hold_body_sha256": "5359aec648a5a45f17de6ad7a07de895dc57d3c4e822056b7b467ffc780bafb8",
+      "current_body_sha256": "5359aec648a5a45f17de6ad7a07de895dc57d3c4e822056b7b467ffc780bafb8",
+      "body_unchanged_since_pre_hold": true,
+      "reconciliation_hold_present": true,
+      "hold_comment_body_verified": true,
+      "comments_count": 1,
+      "updated_at": "2026-12-10T03:56:46Z"
+    },
+    {
+      "issue": 35,
+      "title": "Permanent Vault Deletion and Resource Cleanup",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "hold_comment_id": 7574464139,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "pre_hold_body_sha256": "83fcb7c5e514390fc2807d2ae0205f754a7e3eaef56f93827c054ea6a9a2b1c0",
+      "current_body_sha256": "83fcb7c5e514390fc2807d2ae0205f754a7e3eaef56f93827c054ea6a9a2b1c0",
+      "body_unchanged_since_pre_hold": true,
+      "reconciliation_hold_present": true,
+      "hold_comment_body_verified": true,
+      "comments_count": 1,
+      "updated_at": "2026-12-10T03:56:53Z"
+    },
+    {
+      "issue": 44,
+      "title": "Metadata Search and Structured Filters",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "hold_comment_id": 7574466011,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "pre_hold_body_sha256": "ff28ce08b9875f97bdda5ffe7719494883277f6ead22e73e0dc3a64f20414f47",
+      "current_body_sha256": "ff28ce08b9875f97bdda5ffe7719494883277f6ead22e73e0dc3a64f20414f47",
+      "body_unchanged_since_pre_hold": true,
+      "reconciliation_hold_present": true,
+      "hold_comment_body_verified": true,
+      "comments_count": 1,
+      "updated_at": "2026-12-10T03:56:59Z"
+    },
+    {
+      "issue": 49,
+      "title": "Slideshow Sequence and Playback",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "hold_comment_id": 7574471848,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "pre_hold_body_sha256": "d04b13f2159eef75119a958b33cf15ad62ff0f83e4c2631cf7e3f11097761cb5",
+      "current_body_sha256": "d04b13f2159eef75119a958b33cf15ad62ff0f83e4c2631cf7e3f11097761cb5",
+      "body_unchanged_since_pre_hold": true,
+      "reconciliation_hold_present": true,
+      "hold_comment_body_verified": true,
+      "comments_count": 1,
+      "updated_at": "2026-12-10T03:57:19Z"
+    },
+    {
+      "issue": 50,
+      "title": "Slideshow Transitions and Reduce Motion",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "hold_comment_id": 7574473884,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "pre_hold_body_sha256": "4c4f8a10544f9bdf87375e7d0c050a6d133d0317577e9a3be66a4dd2ceb49641",
+      "current_body_sha256": "4c4f8a10544f9bdf87375e7d0c050a6d133d0317577e9a3be66a4dd2ceb49641",
+      "body_unchanged_since_pre_hold": true,
+      "reconciliation_hold_present": true,
+      "hold_comment_body_verified": true,
+      "comments_count": 1,
+      "updated_at": "2026-12-10T03:57:26Z"
+    },
+    {
+      "issue": 51,
+      "title": "Ken Burns Saliency and Deterministic Fallback",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "hold_comment_id": 7574476046,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "pre_hold_body_sha256": "4d8f94476eaf2c6ec529f0aa6be4bb2a28d724601af9ac682c48275b02dac5a1",
+      "current_body_sha256": "4d8f94476eaf2c6ec529f0aa6be4bb2a28d724601af9ac682c48275b02dac5a1",
+      "body_unchanged_since_pre_hold": true,
+      "reconciliation_hold_present": true,
+      "hold_comment_body_verified": true,
+      "comments_count": 1,
+      "updated_at": "2026-12-10T03:57:33Z"
+    },
+    {
+      "issue": 58,
+      "title": "iPad Drag-In and Drag-Out",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "hold_comment_id": 7574478047,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "pre_hold_body_sha256": "8b89fe12fcce59065098ace22bebb4d07d39948e2392d84958a510e98aa711e2",
+      "current_body_sha256": "8b89fe12fcce59065098ace22bebb4d07d39948e2392d84958a510e98aa711e2",
+      "body_unchanged_since_pre_hold": true,
+      "reconciliation_hold_present": true,
+      "hold_comment_body_verified": true,
+      "comments_count": 1,
+      "updated_at": "2026-12-10T03:57:40Z"
+    },
+    {
+      "issue": 131,
+      "title": "Define and complete the pre-v1 Media Library Experience",
+      "state": "open",
+      "labels": [
+        "needs-info",
+        "needs-triage"
+      ],
+      "hold_comment_id": 7574479751,
+      "prior_labels": [
+        "needs-info"
+      ],
+      "pre_hold_body_sha256": "7fa13ed2d87c5ae4a9045b0945e2cf40aa0b3244691da388a118c235e05f1feb",
+      "current_body_sha256": "7fa13ed2d87c5ae4a9045b0945e2cf40aa0b3244691da388a118c235e05f1feb",
+      "body_unchanged_since_pre_hold": true,
+      "reconciliation_hold_present": true,
+      "hold_comment_body_verified": true,
+      "comments_count": 16,
+      "updated_at": "2026-12-10T03:57:46Z"
+    }
+  ]
+}

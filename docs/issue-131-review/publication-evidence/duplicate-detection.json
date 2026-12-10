@@ -1,0 +1,59 @@
+{
+  "repository": "danielbyon/media-vault",
+  "captured_at": "2026-12-10 11:57:44 UTC",
+  "account": "Daniel Byon",
+  "search_scope": "repository issues",
+  "stable_identity_results": [
+    {
+      "identity": "MV-131-S",
+      "query": "repo:danielbyon/media-vault \"MV-131-S\"",
+      "matches": []
+    },
+    {
+      "identity": "MV-131-V",
+      "query": "repo:danielbyon/media-vault \"MV-131-V\"",
+      "matches": []
+    },
+    {
+      "identity": "MV-131-G",
+      "query": "repo:danielbyon/media-vault \"MV-131-G\"",
+      "matches": []
+    },
+    {
+      "identity": "MV-131-A",
+      "query": "repo:danielbyon/media-vault \"MV-131-A\"",
+      "matches": []
+    }
+  ],
+  "title_results": [
+    {
+      "identity": "MV-131-S",
+      "query": "repo:danielbyon/media-vault \"Shared Media Library Presentation and Availability Contracts\"",
+      "matches": []
+    },
+    {
+      "identity": "MV-131-V",
+      "query": "repo:danielbyon/media-vault \"Common Media Viewer Experience Refinement\"",
+      "matches": []
+    },
+    {
+      "identity": "MV-131-G",
+      "query": "repo:danielbyon/media-vault \"Library Grid Presentation Refinement\"",
+      "matches": []
+    },
+    {
+      "identity": "MV-131-A",
+      "query": "repo:danielbyon/media-vault \"Integrated Media Library Experience Pre-v1 Acceptance\"",
+      "matches": [
+        {
+          "issue_number": 131,
+          "title": "Define and complete the pre-v1 Media Library Experience",
+          "url": "https://github.com/danielbyon/media-vault/issues/131",
+          "disposition": "Existing parent issue; it does not carry the MV-131-A stable identity and is not a duplicate follow-up."
+        }
+      ]
+    }
+  ],
+  "conclusion": "No matching follow-up issue exists by stable identity. Exact-title search returned no candidates for S, V, or G; the A title search returned only parent #131, which is not a duplicate. Recheck before each separately authorized creation and read back by identity after any ambiguous result.",
+  "authorization_status": "read-only duplicate detection only; no issues created"
+}
