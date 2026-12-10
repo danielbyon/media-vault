@@ -1,18 +1,25 @@
 {
   "direction": "blocker -> target",
   "inputs": {
- "issue_snapshot_sha256": "543b85a9697db99ff6c8f96e3fae921ea1f768106b43158d82dcc3fd92b71bf4",
- "source_issue_snapshot_sha256": "5f575e1e3a2d6fbf5abef89e40dc8b94759cf435e187a95b2369dbb4a7e73227",
+    "issue_snapshot_sha256": "543b85a9697db99ff6c8f96e3fae921ea1f768106b43158d82dcc3fd92b71bf4",
+    "source_issue_snapshot_sha256": "5f575e1e3a2d6fbf5abef89e40dc8b94759cf435e187a95b2369dbb4a7e73227",
     "native_graph_sha256": "8285c157572698dbab7e3123e466d94af447fb22a706f8880bed0ddf7bfd0e55",
- "tracker_package_sha256": "49f12e61ae4566924caa91c534cfe061a20ce782bb5edd3cf9e8a1ab731392e9",
+    "tracker_package_sha256": "49f12e61ae4566924caa91c534cfe061a20ce782bb5edd3cf9e8a1ab731392e9",
     "tracker_issue_count": 88,
     "native_edge_count": 0,
- "issue_snapshot_file": "publication-evidence/live-issue-snapshot.json",
- "redaction_manifest_file": "publication-evidence/redaction-manifest.json",
- "native_dependency_query_file": "publication-evidence/native-dependency-query.json",
- "issue_only_logical_edges": 150,
- "external_prerequisite_nodes": ["PR #111"],
- "external_prerequisite_edges": [["PR #111", "#123"]],
+    "issue_snapshot_file": "publication-evidence/live-issue-snapshot.json",
+    "redaction_manifest_file": "publication-evidence/redaction-manifest.json",
+    "native_dependency_query_file": "publication-evidence/native-dependency-query.json",
+    "issue_only_logical_edges": 150,
+    "external_prerequisite_nodes": [
+      "PR #111"
+    ],
+    "external_prerequisite_edges": [
+      [
+        "PR #111",
+        "#123"
+      ]
+    ],
     "tracker_package_file": "tracker-reconciliation-package.md",
     "capture_commands": [
       "gh issue list --repo danielbyon/media-vault --state all --limit 200 --json number,title,state,body,labels",
@@ -22,10 +29,10 @@
   },
   "current": {
     "nodes": 89,
- "issue_nodes": 88,
- "issue_only_logical_edges": 150,
- "external_prerequisite_nodes": 1,
- "external_prerequisite_edges": 1,
+    "issue_nodes": 88,
+    "issue_only_logical_edges": 150,
+    "external_prerequisite_nodes": 1,
+    "external_prerequisite_edges": 1,
     "body_fallback_edges": 151,
     "native_edges": 0,
     "logical_edges": 151,
@@ -641,14 +648,14 @@
   },
   "current_payload_edge_set_reconciliation": {
     "captured_at": "2026-12-10 12:12:39 UTC",
-    "tracker_reconciliation_package_sha256": "c9bb0ee6f93bcda26b3180f87be08c9b5f68fa1c4437ea82ced4e0e9c903d04e",
+    "tracker_reconciliation_package_sha256": "57713a335ef86be6f656df5cfc498b5c20417b34a446972d28e798e06c22037c",
     "prior_state_digest_sha256": "2bda42c051735f0949d41cbc5dfec3858332499a5b1d00238fea5b6e51982245",
     "prior_state_digest_input_file": "publication-evidence/prior-state-digest-input.json",
     "prior_state_digest_input_sha256": "2bda42c051735f0949d41cbc5dfec3858332499a5b1d00238fea5b6e51982245",
-    "intended_state_digest_with_stable_followup_identities_sha256": "e34be9e85a81407930bf2af254896cb9a25af5f0813419af32a87cd65edce4f2",
+    "intended_state_digest_with_stable_followup_identities_sha256": "63a617083f50978b93a9a2eecc800bd0e3ab3c14891083e9eb73c3be20fac0a7",
     "superseded_intended_state_digest_sha256": "dcc3cb897b208c2bdc549311efa0941d8db24daf6dc5d147306fae6152f75105",
     "intended_state_digest_input_file": "publication-evidence/intended-state-digest-input.json",
-    "intended_state_digest_input_sha256": "e34be9e85a81407930bf2af254896cb9a25af5f0813419af32a87cd65edce4f2",
+    "intended_state_digest_input_sha256": "63a617083f50978b93a9a2eecc800bd0e3ab3c14891083e9eb73c3be20fac0a7",
     "live_prepublication_inventory_sha256": "909e8394d2c0c277e1154527e6c15e74773a159a3215444a5a475ff8360c4c33",
     "expected_edge_count": 159,
     "existing_validated_proposal_edge_count": 159,
@@ -808,20 +815,20 @@
     "representation_only_migrations": [
       "#20: #19",
       "#27: #24",
-      "#28\u201330: #25",
-      "#32\u201333: #27\u201330",
+      "#28–30: #25",
+      "#32–33: #27–30",
       "#34: #25,#33",
       "#35: #32",
-      "#49: #27\u201330",
+      "#49: #27–30",
       "#50: #49",
       "#51: #50",
       "#58: #17,#34,#57"
     ],
     "logical_edges": 159,
- "issue_nodes": 92,
- "issue_only_logical_edges": 158,
- "external_prerequisite_nodes": 1,
- "external_prerequisite_edges": 1,
+    "issue_nodes": 92,
+    "issue_only_logical_edges": 158,
+    "external_prerequisite_nodes": 1,
+    "external_prerequisite_edges": 1,
     "acyclic": true,
     "cycle_residual_nodes": [],
     "edges": [
@@ -1468,9 +1475,30 @@
   },
   "invariants": {
     "all_removals_present_in_current": true,
- "#23_to_#133_preserved": true,
- "#23_removed_edges": [["#23", "#27"], ["#23", "#28"], ["#23", "#29"], ["#23", "#30"], ["#23", "#35"]],
- "#52_to_MV131-A_added": true,
+    "#23_to_#133_preserved": true,
+    "#23_removed_edges": [
+      [
+        "#23",
+        "#27"
+      ],
+      [
+        "#23",
+        "#28"
+      ],
+      [
+        "#23",
+        "#29"
+      ],
+      [
+        "#23",
+        "#30"
+      ],
+      [
+        "#23",
+        "#35"
+      ]
+    ],
+    "#52_to_MV131-A_added": true,
     "#39_to_#52_preserved": true,
     "issue_#43_incident_edges_unchanged": true,
     "issue_#42_incident_edges_unchanged": true,
@@ -1531,13 +1559,13 @@
     "representation_only_migration_edge_count": 25,
     "changed_edge_count": 34,
     "issue_43_migration_declared": false,
-    "issue_53_restore_evidence_source": "Issue #53; MV-131-A acceptance record; kept separate from D1 scoped #59\u201362 evidence"
+    "issue_53_restore_evidence_source": "Issue #53; MV-131-A acceptance record; kept separate from D1 scoped #59–62 evidence"
   },
   "graph_capture_date": "2026-12-10",
   "authority": {
     "policy": "2026.12.07",
     "process_commit": "cf0537b14343b64f4080ff0c5c5b809ca64fd776",
-    "D1": "preserve scoped #59\u201362 evidence; do not change unrelated edges or #39 \u2192 #52"
+    "D1": "preserve scoped #59–62 evidence; do not change unrelated edges or #39 → #52"
   },
   "method": "Extract blocker-to-target links from explicit issue-body Blocked by sections and inline Blocked by clauses; model explicit PR #111 separately; merge read-only native dependency edges; apply only the reviewed logical additions and removals; preserve representation-only migrations as the same logical edges; run Kahn topological sort and reachability checks."
 }

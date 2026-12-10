@@ -160,7 +160,7 @@ The read-only duplicate search is recorded in `publication-evidence/duplicate-de
 | --- | --- | --- |
 | Prior affected-issue state | `2bda42c051735f0949d41cbc5dfec3858332499a5b1d00238fea5b6e51982245` | SHA-256 of [prior-state-digest-input.json](publication-evidence/prior-state-digest-input.json), the 18 pre-hold rows with label metadata copied in source order. |
 | Full live prepublication inventory | `909e8394d2c0c277e1154527e6c15e74773a159a3215444a5a475ff8360c4c33` | Digest of the 88-issue title, state, label, and body-digest projection captured before publication. |
-| Intended publication state | `e34be9e85a81407930bf2af254896cb9a25af5f0813419af32a87cd65edce4f2` | SHA-256 of the exact bytes in [intended-state-digest-input.json](publication-evidence/intended-state-digest-input.json), the canonical expected-state projection used by Q8. |
+| Intended publication state | `63a617083f50978b93a9a2eecc800bd0e3ab3c14891083e9eb73c3be20fac0a7` | SHA-256 of the exact bytes in [intended-state-digest-input.json](publication-evidence/intended-state-digest-input.json), the canonical expected-state projection used by Q8. |
 | Superseded intended-state digest | `dcc3cb897b208c2bdc549311efa0941d8db24daf6dc5d147306fae6152f75105` | Preserved for audit; its original projection did not identify a reproducible preimage. |
 | Proposed dependency edges | `c8dd33198a99eae3377b72d4424680cc147ed26312441469c083643c6ff1d0bb` | Canonically sorted 159 blocker-to-target edges in the previously verified acyclic graph. |
 | Pre-hold snapshot file | `1d37d04c0bdfa199bcaa80ca5133612c5c6f4b75618a634eb1c70e583ca29357` | Exact source snapshot used for the prior-state projection. |
