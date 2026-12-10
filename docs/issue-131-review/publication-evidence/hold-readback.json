@@ -1,0 +1,294 @@
+{
+  "captured_at": "2026-12-10T04:27:33.783Z",
+  "repository": "danielbyon/media-vault",
+  "baseline": "71701146ee6f0809c0695c9160e740453403f848",
+  "issues": [
+    {
+      "issue": 1,
+      "id": 5412669534,
+      "url": "https://github.com/danielbyon/media-vault/issues/1",
+      "title": "Implement iOS/iPadOS private media vault MVP",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "updated_at": "2026-12-10T03:55:01Z",
+      "hold_comment_id": 7574429421,
+      "prior_labels": [],
+      "prior_updated_at": "2026-12-07T18:51:34Z"
+    },
+    {
+      "issue": 19,
+      "id": 5414797127,
+      "url": "https://github.com/danielbyon/media-vault/issues/19",
+      "title": "Folder Hierarchy and Folder Deletion",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "updated_at": "2026-12-10T03:55:29Z",
+      "hold_comment_id": 7574438331,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "prior_updated_at": "2026-09-10T22:58:47Z"
+    },
+    {
+      "issue": 20,
+      "id": 5414798284,
+      "url": "https://github.com/danielbyon/media-vault/issues/20",
+      "title": "Album Ordering and Cover Management",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "updated_at": "2026-12-10T03:55:36Z",
+      "hold_comment_id": 7574440424,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "prior_updated_at": "2026-09-10T22:58:48Z"
+    },
+    {
+      "issue": 22,
+      "id": 5414801036,
+      "url": "https://github.com/danielbyon/media-vault/issues/22",
+      "title": "Grid Selection and Context Interaction",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "updated_at": "2026-12-10T03:55:42Z",
+      "hold_comment_id": 7574442218,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "prior_updated_at": "2026-09-10T22:58:51Z"
+    },
+    {
+      "issue": 27,
+      "id": 5414808007,
+      "url": "https://github.com/danielbyon/media-vault/issues/27",
+      "title": "Video Viewer and Playback",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "updated_at": "2026-12-10T03:55:50Z",
+      "hold_comment_id": 7574444656,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "prior_updated_at": "2026-09-10T22:58:57Z"
+    },
+    {
+      "issue": 28,
+      "id": 5414809180,
+      "url": "https://github.com/danielbyon/media-vault/issues/28",
+      "title": "Live Photo Viewing",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "updated_at": "2026-12-10T03:55:57Z",
+      "hold_comment_id": 7574446883,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "prior_updated_at": "2026-09-10T22:58:58Z"
+    },
+    {
+      "issue": 29,
+      "id": 5414810147,
+      "url": "https://github.com/danielbyon/media-vault/issues/29",
+      "title": "RAW and RAW+JPEG Viewing",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "updated_at": "2026-12-10T03:56:04Z",
+      "hold_comment_id": 7574448897,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "prior_updated_at": "2026-09-10T22:58:59Z"
+    },
+    {
+      "issue": 30,
+      "id": 5414811391,
+      "url": "https://github.com/danielbyon/media-vault/issues/30",
+      "title": "Animated Image Viewing",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "updated_at": "2026-12-10T03:56:26Z",
+      "hold_comment_id": 7574455771,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "prior_updated_at": "2026-09-10T22:59:00Z"
+    },
+    {
+      "issue": 32,
+      "id": 5414814076,
+      "url": "https://github.com/danielbyon/media-vault/issues/32",
+      "title": "Missing and Corrupt Media Resource Handling",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "updated_at": "2026-12-10T03:56:33Z",
+      "hold_comment_id": 7574458118,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "prior_updated_at": "2026-09-10T22:59:03Z"
+    },
+    {
+      "issue": 33,
+      "id": 5414815449,
+      "url": "https://github.com/danielbyon/media-vault/issues/33",
+      "title": "Share and Save Visible Media",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "updated_at": "2026-12-10T03:56:40Z",
+      "hold_comment_id": 7574460414,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "prior_updated_at": "2026-09-10T22:59:04Z"
+    },
+    {
+      "issue": 34,
+      "id": 5414816499,
+      "url": "https://github.com/danielbyon/media-vault/issues/34",
+      "title": "Export Original and Metadata Controls",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "updated_at": "2026-12-10T03:56:46Z",
+      "hold_comment_id": 7574462263,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "prior_updated_at": "2026-09-10T22:59:06Z"
+    },
+    {
+      "issue": 35,
+      "id": 5414817776,
+      "url": "https://github.com/danielbyon/media-vault/issues/35",
+      "title": "Permanent Vault Deletion and Resource Cleanup",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "updated_at": "2026-12-10T03:56:53Z",
+      "hold_comment_id": 7574464139,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "prior_updated_at": "2026-09-10T22:59:07Z"
+    },
+    {
+      "issue": 44,
+      "id": 5414828544,
+      "url": "https://github.com/danielbyon/media-vault/issues/44",
+      "title": "Metadata Search and Structured Filters",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "updated_at": "2026-12-10T03:56:59Z",
+      "hold_comment_id": 7574466011,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "prior_updated_at": "2026-09-10T22:59:18Z"
+    },
+    {
+      "issue": 49,
+      "id": 5414834944,
+      "url": "https://github.com/danielbyon/media-vault/issues/49",
+      "title": "Slideshow Sequence and Playback",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "updated_at": "2026-12-10T03:57:19Z",
+      "hold_comment_id": 7574471848,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "prior_updated_at": "2026-09-10T22:59:24Z"
+    },
+    {
+      "issue": 50,
+      "id": 5414836056,
+      "url": "https://github.com/danielbyon/media-vault/issues/50",
+      "title": "Slideshow Transitions and Reduce Motion",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "updated_at": "2026-12-10T03:57:26Z",
+      "hold_comment_id": 7574473884,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "prior_updated_at": "2026-09-10T22:59:26Z"
+    },
+    {
+      "issue": 51,
+      "id": 5414837531,
+      "url": "https://github.com/danielbyon/media-vault/issues/51",
+      "title": "Ken Burns Saliency and Deterministic Fallback",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "updated_at": "2026-12-10T03:57:33Z",
+      "hold_comment_id": 7574476046,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "prior_updated_at": "2026-09-10T22:59:27Z"
+    },
+    {
+      "issue": 58,
+      "id": 5414846807,
+      "url": "https://github.com/danielbyon/media-vault/issues/58",
+      "title": "iPad Drag-In and Drag-Out",
+      "state": "open",
+      "labels": [
+        "needs-triage"
+      ],
+      "updated_at": "2026-12-10T03:57:40Z",
+      "hold_comment_id": 7574478047,
+      "prior_labels": [
+        "ready-for-agent"
+      ],
+      "prior_updated_at": "2026-09-10T22:59:35Z"
+    },
+    {
+      "issue": 131,
+      "id": 6752449867,
+      "url": "https://github.com/danielbyon/media-vault/issues/131",
+      "title": "Define and complete the pre-v1 Media Library Experience",
+      "state": "open",
+      "labels": [
+        "needs-info",
+        "needs-triage"
+      ],
+      "updated_at": "2026-12-10T03:57:46Z",
+      "hold_comment_id": 7574479751,
+      "prior_labels": [
+        "needs-info"
+      ],
+      "prior_updated_at": "2026-12-10T02:57:21Z"
+    }
+  ]
+}

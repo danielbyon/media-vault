@@ -1,0 +1,14 @@
+{
+  "purpose": "privacy redaction for public review package",
+  "source_capture_date": "2026-12-10",
+  "source_issue_snapshot_sha256": "5f575e1e3a2d6fbf5abef89e40dc8b94759cf435e187a95b2369dbb4a7e73227",
+  "published_redacted_snapshot": "live-issue-snapshot.json",
+  "published_snapshot_sha256": "543b85a9697db99ff6c8f96e3fae921ea1f768106b43158d82dcc3fd92b71bf4",
+  "redaction_rule": "Replace absolute local home-directory paths in issue body text with [LOCAL_PATH_REDACTED].",
+  "replacement_count": 4,
+  "fields_changed": [
+    "issues[].body"
+  ],
+  "issue_count": 88,
+  "graph_validation": "rerun from this redacted snapshot; blocker identities, labels, states, and dependency relationships are unchanged"
+}

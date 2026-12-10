@@ -1,0 +1,1049 @@
+{
+  "devices" : [
+    {
+      "architecture" : "arm64",
+      "deviceId" : "79C39062-C95E-4A7E-AACE-1D4AE134039F",
+      "deviceName" : "iPhone 17",
+      "modelName" : "iPhone 17",
+      "osBuildNumber" : "24B8117",
+      "osVersion" : "27.2",
+      "platform" : "iOS Simulator"
+    }
+  ],
+  "testNodes" : [
+    {
+      "children" : [
+        {
+          "children" : [
+            {
+              "children" : [
+                {
+                  "children" : [
+                    {
+                      "name" : "The test runner hung before establishing connection.",
+                      "nodeType" : "Failure Message"
+                    }
+                  ],
+                  "name" : "xctest (38705) encountered an error",
+                  "nodeIdentifier" : "xctest (38705) encountered an error",
+                  "nodeType" : "Test Case",
+                  "result" : "Failed"
+                }
+              ],
+              "name" : "System Failures",
+              "nodeType" : "Test Suite",
+              "result" : "Failed"
+            }
+          ],
+          "name" : "AppTests",
+          "nodeIdentifierURL" : "test://com.apple.xcode/App/AppTests",
+          "nodeType" : "Unit test bundle",
+          "result" : "Failed"
+        },
+        {
+          "children" : [
+            {
+              "children" : [
+                {
+                  "children" : [
+                    {
+                      "duration" : "3s",
+                      "durationInSeconds" : 3.46482515335083,
+                      "name" : "Settings initialization survives dismissal and reopening",
+                      "nodeIdentifier" : "AppHostedUITests/AppHostedBrowserProfileTests/settingsInitializationSurvivesDismissalAndReopening()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/AppHostedBrowserProfileTests/settingsInitializationSurvivesDismissalAndReopening()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "1s",
+                      "durationInSeconds" : 1.2269036769866943,
+                      "name" : "Mounting authenticated Browser restores the selected tab and leaves background tabs lazy",
+                      "nodeIdentifier" : "AppHostedUITests/AppHostedBrowserProfileTests/browserMountRestoresSelectedTabAfterEntry()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/AppHostedBrowserProfileTests/browserMountRestoresSelectedTabAfterEntry()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    }
+                  ],
+                  "name" : "Browser profile transitions (window hosted)",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/AppHostedBrowserProfileTests",
+                  "nodeType" : "Test Suite",
+                  "result" : "Passed"
+                },
+                {
+                  "children" : [
+                    {
+                      "duration" : "0.24s",
+                      "durationInSeconds" : 0.2434678077697754,
+                      "name" : "Native preview capture honors draw failure and detachment",
+                      "nodeIdentifier" : "AppHostedUITests/AppHostedBrowserWebKitAdapterTests/nativePreviewCaptureHonorsFailureAndDetachment()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/AppHostedBrowserWebKitAdapterTests/nativePreviewCaptureHonorsFailureAndDetachment()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.24s",
+                      "durationInSeconds" : 0.2360210418701172,
+                      "name" : "Mounted native preview capture includes only the represented surface",
+                      "nodeIdentifier" : "AppHostedUITests/AppHostedBrowserWebKitAdapterTests/mountedNativePreviewCaptureUsesRepresentedSurface()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/AppHostedBrowserWebKitAdapterTests/mountedNativePreviewCaptureUsesRepresentedSurface()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "1s",
+                      "durationInSeconds" : 1.4122748374938965,
+                      "name" : "A mounted refresh control rebinds to the current coordinator after remount",
+                      "nodeIdentifier" : "AppHostedUITests/AppHostedBrowserWebKitAdapterTests/mountedRefreshControlRebindsAfterDismantle()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/AppHostedBrowserWebKitAdapterTests/mountedRefreshControlRebindsAfterDismantle()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.2s",
+                      "durationInSeconds" : 0.19815301895141602,
+                      "name" : "A late coordinator dismantle preserves its successor's active refresh",
+                      "nodeIdentifier" : "AppHostedUITests/AppHostedBrowserWebKitAdapterTests/lateCoordinatorDismantlePreservesSuccessorRefresh()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/AppHostedBrowserWebKitAdapterTests/lateCoordinatorDismantlePreservesSuccessorRefresh()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "1s",
+                      "durationInSeconds" : 1.1895368099212646,
+                      "name" : "Changing Browser tabs ends and unbinds the outgoing refresh control",
+                      "nodeIdentifier" : "AppHostedUITests/AppHostedBrowserWebKitAdapterTests/changingBrowserTabsCleansUpRefreshControl()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/AppHostedBrowserWebKitAdapterTests/changingBrowserTabsCleansUpRefreshControl()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "1s",
+                      "durationInSeconds" : 1.0010042190551758,
+                      "name" : "Updated BrowserWebView values keep the coordinator-owned adapter surface attached",
+                      "nodeIdentifier" : "AppHostedUITests/AppHostedBrowserWebKitAdapterTests/updatedBrowserWebViewUsesCoordinatorAdapter()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/AppHostedBrowserWebKitAdapterTests/updatedBrowserWebViewUsesCoordinatorAdapter()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.03s",
+                      "durationInSeconds" : 0.029768943786621094,
+                      "name" : "Keyboard notification presence is injectable and scoped by local frame",
+                      "nodeIdentifier" : "AppHostedUITests/AppHostedBrowserWebKitAdapterTests/keyboardNotificationObserverUsesInjectedCenterAndWindowFrame()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/AppHostedBrowserWebKitAdapterTests/keyboardNotificationObserverUsesInjectedCenterAndWindowFrame()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.05s",
+                      "durationInSeconds" : 0.04972386360168457,
+                      "name" : "Keyboard will-show is reconciled when the Browser anchor enters its window",
+                      "nodeIdentifier" : "AppHostedUITests/AppHostedBrowserWebKitAdapterTests/keyboardObserverReplaysWillShowAfterAnchorEntersWindow()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/AppHostedBrowserWebKitAdapterTests/keyboardObserverReplaysWillShowAfterAnchorEntersWindow()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.027s",
+                      "durationInSeconds" : 0.027308940887451172,
+                      "name" : "Keyboard did-show is reconciled when the Browser anchor enters its window",
+                      "nodeIdentifier" : "AppHostedUITests/AppHostedBrowserWebKitAdapterTests/keyboardObserverReplaysDidShowAfterAnchorEntersWindow()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/AppHostedBrowserWebKitAdapterTests/keyboardObserverReplaysDidShowAfterAnchorEntersWindow()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.021s",
+                      "durationInSeconds" : 0.021373987197875977,
+                      "name" : "Keyboard did-show establishes presence without an observed will-show",
+                      "nodeIdentifier" : "AppHostedUITests/AppHostedBrowserWebKitAdapterTests/keyboardDidShowEstablishesPresenceWithoutWillShow()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/AppHostedBrowserWebKitAdapterTests/keyboardDidShowEstablishesPresenceWithoutWillShow()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.085s",
+                      "durationInSeconds" : 0.08524894714355469,
+                      "name" : "Off-window keyboard did-show does not establish Browser presence",
+                      "nodeIdentifier" : "AppHostedUITests/AppHostedBrowserWebKitAdapterTests/keyboardDidShowOutsideBrowserWindowDoesNotEstablishPresence()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/AppHostedBrowserWebKitAdapterTests/keyboardDidShowOutsideBrowserWindowDoesNotEstablishPresence()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "1s",
+                      "durationInSeconds" : 1.360152006149292,
+                      "name" : "Pre-window frame changes reconcile their final Browser-window intersection",
+                      "nodeIdentifier" : "AppHostedUITests/AppHostedBrowserWebKitAdapterTests/keyboardObserverReconcilesPreWindowFrameChanges()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/AppHostedBrowserWebKitAdapterTests/keyboardObserverReconcilesPreWindowFrameChanges()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "1s",
+                      "durationInSeconds" : 1.636709213256836,
+                      "name" : "Keyboard observer clears stale state on teardown and window replacement",
+                      "nodeIdentifier" : "AppHostedUITests/AppHostedBrowserWebKitAdapterTests/keyboardObserverClearsStateOnTeardownAndWindowReplacement()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/AppHostedBrowserWebKitAdapterTests/keyboardObserverClearsStateOnTeardownAndWindowReplacement()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.57s",
+                      "durationInSeconds" : 0.5742928981781006,
+                      "name" : "A reconciled off-window keyboard frame makes the next Browser pull eligible",
+                      "nodeIdentifier" : "AppHostedUITests/AppHostedBrowserWebKitAdapterTests/refreshEligibilityUsesReconciledKeyboardPresence()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/AppHostedBrowserWebKitAdapterTests/refreshEligibilityUsesReconciledKeyboardPresence()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.077s",
+                      "durationInSeconds" : 0.07729697227478027,
+                      "name" : "Mounted WebKit keeps native scrolling and gates refresh dispatch per gesture",
+                      "nodeIdentifier" : "AppHostedUITests/AppHostedBrowserWebKitAdapterTests/mountedWebKitRefreshArbitrationPreservesScrollAndControlLifecycle()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/AppHostedBrowserWebKitAdapterTests/mountedWebKitRefreshArbitrationPreservesScrollAndControlLifecycle()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.087s",
+                      "durationInSeconds" : 0.08700799942016602,
+                      "name" : "The WebKit bridge receives the adopting presentation's interactive policy",
+                      "nodeIdentifier" : "AppHostedUITests/AppHostedBrowserWebKitAdapterTests/webKitBridgeReceivesInteractivePolicy()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/AppHostedBrowserWebKitAdapterTests/webKitBridgeReceivesInteractivePolicy()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    }
+                  ],
+                  "name" : "Browser WebKit adapter (window hosted)",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/AppHostedBrowserWebKitAdapterTests",
+                  "nodeType" : "Test Suite",
+                  "result" : "Passed"
+                },
+                {
+                  "children" : [
+                    {
+                      "duration" : "4s",
+                      "durationInSeconds" : 4.557897090911865,
+                      "name" : "The Browser surface is mounted only after authentication and Browser entry",
+                      "nodeIdentifier" : "AppHostedUITests/AppHostedRootFeatureTests/browserSurfaceRespectsTheVaultCompositionBoundary()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/AppHostedRootFeatureTests/browserSurfaceRespectsTheVaultCompositionBoundary()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.92s",
+                      "durationInSeconds" : 0.918956995010376,
+                      "name" : "The Library reloads assets after authentication without reading originals",
+                      "nodeIdentifier" : "AppHostedUITests/AppHostedRootFeatureTests/libraryAssetsReloadAfterAuthenticationRemount()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/AppHostedRootFeatureTests/libraryAssetsReloadAfterAuthenticationRemount()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    }
+                  ],
+                  "name" : "Root feature window mount (app hosted)",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/AppHostedRootFeatureTests",
+                  "nodeType" : "Test Suite",
+                  "result" : "Passed"
+                },
+                {
+                  "children" : [
+                    {
+                      "duration" : "0.0037s",
+                      "durationInSeconds" : 0.003673076629638672,
+                      "name" : "Transition surface roles distinguish exact page and preview boundaries",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/transitionSurfaceRolesAreTabScoped()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/transitionSurfaceRolesAreTabScoped()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.00015s",
+                      "durationInSeconds" : 0.00015497207641601562,
+                      "name" : "Destination layout notifications stay separate from surface lifecycle changes",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/destinationLayoutNotificationDoesNotPublishSurfaceChange()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/destinationLayoutNotificationDoesNotPublishSurfaceChange()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.00024s",
+                      "durationInSeconds" : 0.00023508071899414062,
+                      "name" : "Preview revisions are equality tokens rather than ordered sequence numbers",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/previewRevisionsUseOpaqueEquality()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/previewRevisionsUseOpaqueEquality()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.00014s",
+                      "durationInSeconds" : 0.0001380443572998047,
+                      "name" : "Viewport geometry preserves the measured layout bounds",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/viewportGeometryPreservesMeasuredLayoutBounds()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/viewportGeometryPreservesMeasuredLayoutBounds()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.29s",
+                      "durationInSeconds" : 0.2933969497680664,
+                      "name" : "The registered content boundary reports its actual aspect ratio",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/registeredBoundaryAspectRatioIsAuthoritative()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/registeredBoundaryAspectRatioIsAuthoritative()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.11s",
+                      "durationInSeconds" : 0.1135261058807373,
+                      "name" : "Live boundary registration preserves identity and display-turn readiness",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/liveBoundaryRegistrationPreservesReadiness()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/liveBoundaryRegistrationPreservesReadiness()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.0032s",
+                      "durationInSeconds" : 0.0032300949096679688,
+                      "name" : "Fallback representations remain specific to each logical tab content",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/fallbackRepresentationsAreContentSpecific()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/fallbackRepresentationsAreContentSpecific()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.00044s",
+                      "durationInSeconds" : 0.0004353523254394531,
+                      "name" : "Preview transitions resolve card and viewport corner endpoints",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/transitionCornerEndpoints()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/transitionCornerEndpoints()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "1s",
+                      "durationInSeconds" : 1.1495611667633057,
+                      "name" : "UIKit coordinator clones before state change, parks the same clone, and resizes it",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/uikitCoordinatorUsesOneCloneThroughParkAndResize()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/uikitCoordinatorUsesOneCloneThroughParkAndResize()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.2s",
+                      "durationInSeconds" : 0.19849705696105957,
+                      "name" : "A live content boundary transforms in place without an overlay clone",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/uikitCoordinatorTransformsLiveContentInPlace()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/uikitCoordinatorTransformsLiveContentInPlace()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.12s",
+                      "durationInSeconds" : 0.12130093574523926,
+                      "name" : "Unavailable destination presentation aborts without revealing a blank surface",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/uikitCoordinatorAbortsWhenDestinationPresentationUnavailable()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/uikitCoordinatorAbortsWhenDestinationPresentationUnavailable()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.11s",
+                      "durationInSeconds" : 0.11356282234191895,
+                      "name" : "Destination presentation failure is scoped to the active transition tab",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/destinationPresentationFailureOnlyAbortsTheActiveTabTransition()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/destinationPresentationFailureOnlyAbortsTheActiveTabTransition()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.63s",
+                      "durationInSeconds" : 0.626162052154541,
+                      "name" : "The real property animator keeps one clone between endpoints mid-transition",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/uikitCoordinatorKeepsCloneInOverlayAtMidAnimation()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/uikitCoordinatorKeepsCloneInOverlayAtMidAnimation()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "1s",
+                      "durationInSeconds" : 1.2510099411010742,
+                      "name" : "UIKit coordinator waits for a late destination and rejects material aspect mismatch",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/uikitCoordinatorWaitsAndFallsBackForMismatchedAspect()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/uikitCoordinatorWaitsAndFallsBackForMismatchedAspect()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.63s",
+                      "durationInSeconds" : 0.631354808807373,
+                      "name" : "A frozen browsing aspect mismatch reveals the destination through the opacity handoff",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/frozenBrowsingAspectMismatchUsesOpacityHandoff()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/frozenBrowsingAspectMismatchUsesOpacityHandoff()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.62s",
+                      "durationInSeconds" : 0.6155633926391602,
+                      "name" : "A frozen browsing aspect mismatch does not restart after destination registration changes",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/frozenBrowsingAspectMismatchLatchesDestinationIdentity()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/frozenBrowsingAspectMismatchLatchesDestinationIdentity()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.13s",
+                      "durationInSeconds" : 0.1325700283050537,
+                      "name" : "A live aspect mismatch restores the page and ends the transition",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/liveAspectMismatchRestoresPageAndEndsTransition()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/liveAspectMismatchRestoresPageAndEndsTransition()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.62s",
+                      "durationInSeconds" : 0.6162590980529785,
+                      "name" : "Reduce Motion live overview render failure aborts back to browsing",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/reduceMotionLiveOverviewRenderFailureAbortsToBrowsing()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/reduceMotionLiveOverviewRenderFailureAbortsToBrowsing()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.13s",
+                      "durationInSeconds" : 0.1304609775543213,
+                      "name" : "A live surface failure restores the page and ends the transition",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/liveSurfaceFailureRestoresPageAndEndsTransition()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/liveSurfaceFailureRestoresPageAndEndsTransition()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.28s",
+                      "durationInSeconds" : 0.28333020210266113,
+                      "name" : "A missing destination aborts after the bounded handoff window",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/uikitCoordinatorAbortsWhenDestinationNeverMounts()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/uikitCoordinatorAbortsWhenDestinationNeverMounts()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.28s",
+                      "durationInSeconds" : 0.2813563346862793,
+                      "name" : "A mounted overview card that never becomes ready falls back within the bounded wait",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/uikitCoordinatorAbortsWhenOverviewCardNeverBecomesReady()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/uikitCoordinatorAbortsWhenOverviewCardNeverBecomesReady()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.95s",
+                      "durationInSeconds" : 0.9530959129333496,
+                      "name" : "A logical overview target receives one bounded readiness window",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/uikitCoordinatorBoundsWaitAfterOverviewTargetRequest()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/uikitCoordinatorBoundsWaitAfterOverviewTargetRequest()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.16s",
+                      "durationInSeconds" : 0.16429519653320312,
+                      "name" : "A destination that becomes ready before the bounded wait animates from real geometry",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/uikitCoordinatorBeginsWhenOverviewCardBecomesReady()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/uikitCoordinatorBeginsWhenOverviewCardBecomesReady()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.11s",
+                      "durationInSeconds" : 0.10927081108093262,
+                      "name" : "A missing source changes presentation without hiding the live surface",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/uikitCoordinatorDoesNotStartACloneWhenSourceIsMissing()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/uikitCoordinatorDoesNotStartACloneWhenSourceIsMissing()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.29s",
+                      "durationInSeconds" : 0.286466121673584,
+                      "name" : "A missing browsing destination aborts safely instead of retaining a fallback",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/uikitCoordinatorAbortsWhenBrowsingDestinationNeverMounts()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/uikitCoordinatorAbortsWhenBrowsingDestinationNeverMounts()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "1s",
+                      "durationInSeconds" : 1.116302728652954,
+                      "name" : "Reduce Motion keeps the exact parked clone for overview and fades it only on exit",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/reduceMotionPreservesExactOverviewClone()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/reduceMotionPreservesExactOverviewClone()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.65s",
+                      "durationInSeconds" : 0.6469628810882568,
+                      "name" : "Reduce Motion parks a live page clone before revealing overview",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/reduceMotionParksLivePageBeforeOverviewReveal()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/reduceMotionParksLivePageBeforeOverviewReveal()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.63s",
+                      "durationInSeconds" : 0.6334030628204346,
+                      "name" : "A stale UIKit completion cannot finish a retargeted presentation",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserTabTransitionTests/staleUIKitCompletionIsIgnoredAfterRetarget()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests/staleUIKitCompletionIsIgnoredAfterRetarget()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    }
+                  ],
+                  "name" : "Browser tab preview transitions",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserTabTransitionTests",
+                  "nodeType" : "Test Suite",
+                  "result" : "Passed"
+                },
+                {
+                  "children" : [
+                    {
+                      "duration" : "0.22s",
+                      "durationInSeconds" : 0.22244858741760254,
+                      "name" : "Browsing a web tab mounts one interactive omnibox owner",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserViewInteractionTests/browsingWebTabMountsOneOmnibox()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserViewInteractionTests/browsingWebTabMountsOneOmnibox()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.74s",
+                      "durationInSeconds" : 0.7418627738952637,
+                      "name" : "Mounted card surface is inside an enabled overflowing Tab Overview scroll surface",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserViewInteractionTests/mountedCardSurfaceIsInsideEnabledOverflowingTabOverviewScrollSurface()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserViewInteractionTests/mountedCardSurfaceIsInsideEnabledOverflowingTabOverviewScrollSurface()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "40s",
+                      "durationInSeconds" : 40.528520822525024,
+                      "name" : "Scene deactivation commits the latest overview position and cancels its fallback",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserViewInteractionTests/sceneDeactivationCommitsLatestOverviewPosition()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserViewInteractionTests/sceneDeactivationCommitsLatestOverviewPosition()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.32s",
+                      "durationInSeconds" : 0.3181328773498535,
+                      "name" : "Browsing dismissal scope contains the page surface and Browser chrome",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserViewInteractionTests/browsingDismissalScopeContainsPageAndChrome()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserViewInteractionTests/browsingDismissalScopeContainsPageAndChrome()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.097s",
+                      "durationInSeconds" : 0.09711909294128418,
+                      "name" : "Start Page native host receives interactive keyboard dismissal",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserViewInteractionTests/startPageNativeHostReceivesInteractiveDismissal()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserViewInteractionTests/startPageNativeHostReceivesInteractiveDismissal()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "2s",
+                      "durationInSeconds" : 2.2305209636688232,
+                      "name" : "WebKit presentation readiness requires two stable display turns",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserViewInteractionTests/webKitPresentationReadinessRequiresTwoStableDisplayTurns()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserViewInteractionTests/webKitPresentationReadinessRequiresTwoStableDisplayTurns()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "7s",
+                      "durationInSeconds" : 7.994150161743164,
+                      "name" : "Presentation readiness resets its stable-turn barrier when an opaque cover appears",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserViewInteractionTests/presentationReadinessResetsAfterOpaqueCover()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserViewInteractionTests/presentationReadinessResetsAfterOpaqueCover()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "1s",
+                      "durationInSeconds" : 1.4537582397460938,
+                      "name" : "A fresh-commit requirement prevents a previously committed document from becoming ready",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserViewInteractionTests/freshCommitRequirementBlocksPreviouslyCommittedDocument()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserViewInteractionTests/freshCommitRequirementBlocksPreviouslyCommittedDocument()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.065s",
+                      "durationInSeconds" : 0.06485104560852051,
+                      "name" : "A WebView with the wrong adapter identity becomes unavailable",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserViewInteractionTests/wrongAdapterIdentityBecomesUnavailable()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserViewInteractionTests/wrongAdapterIdentityBecomesUnavailable()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "3s",
+                      "durationInSeconds" : 3.391779661178589,
+                      "name" : "An invalid WebKit destination becomes unavailable once",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserViewInteractionTests/invalidWebKitDestinationBecomesUnavailableOnce()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserViewInteractionTests/invalidWebKitDestinationBecomesUnavailableOnce()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "1s",
+                      "durationInSeconds" : 1.346632957458496,
+                      "name" : "Canceling presentation readiness invalidates a pending probe and permits rescheduling",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserViewInteractionTests/cancelingPresentationReadinessPermitsRescheduling()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserViewInteractionTests/cancelingPresentationReadinessPermitsRescheduling()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "1s",
+                      "durationInSeconds" : 1.5709812641143799,
+                      "name" : "Loaded WebKit transitions use the actual page surface and preserve its pixels",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserViewInteractionTests/loadedWebKitTransitionUsesActualPageSurface()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserViewInteractionTests/loadedWebKitTransitionUsesActualPageSurface()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "16s",
+                      "durationInSeconds" : 16.06473684310913,
+                      "name" : "Switching two loaded WebKit tabs survives twenty display-turn cycles",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserViewInteractionTests/switchingLoadedWebKitTabsSurvivesTwentyCycles()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserViewInteractionTests/switchingLoadedWebKitTabsSurvivesTwentyCycles()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.26s",
+                      "durationInSeconds" : 0.2582509517669678,
+                      "name" : "Real compact layout drives the normal geometry handoff in both directions",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserViewInteractionTests/realLayoutTabOverviewUsesMountedContentRatio()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserViewInteractionTests/realLayoutTabOverviewUsesMountedContentRatio()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "1s",
+                      "durationInSeconds" : 1.9763929843902588,
+                      "name" : "Offscreen selected cards become settled transition destinations in compact and regular layouts",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserViewInteractionTests/mountedOffscreenSelectedCardsBecomeUsableTransitionDestinations()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserViewInteractionTests/mountedOffscreenSelectedCardsBecomeUsableTransitionDestinations()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.37s",
+                      "durationInSeconds" : 0.37432384490966797,
+                      "name" : "Mounted destination evidence accepts measured repositioning and rejects incomplete witnesses",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserViewInteractionTests/overviewDestinationWitnessControls()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserViewInteractionTests/overviewDestinationWitnessControls()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.0029s",
+                      "durationInSeconds" : 0.0029020309448242188,
+                      "name" : "Mounted destination evidence rejects missing registry readiness and interrupted ownership",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserViewInteractionTests/overviewDestinationLifecycleControls()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserViewInteractionTests/overviewDestinationLifecycleControls()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.47s",
+                      "durationInSeconds" : 0.4684739112854004,
+                      "name" : "A mounted BrowserView observes a replacement injected scroll adapter",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserViewInteractionTests/mountedBrowserViewUsesReplacementScrollPosition()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserViewInteractionTests/mountedBrowserViewUsesReplacementScrollPosition()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.64s",
+                      "durationInSeconds" : 0.6367719173431396,
+                      "name" : "Canceling a mounted overview handoff releases its pending scroll target",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserViewInteractionTests/mountedOverviewCancellationReleasesPendingScrollTarget()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserViewInteractionTests/mountedOverviewCancellationReleasesPendingScrollTarget()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "1s",
+                      "durationInSeconds" : 1.30281400680542,
+                      "name" : "Mounted Tab Overview restores its logical anchor across transitions and layouts",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserViewInteractionTests/mountedTabOverviewRestoresLogicalAnchorAcrossTransitionsAndLayouts()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserViewInteractionTests/mountedTabOverviewRestoresLogicalAnchorAcrossTransitionsAndLayouts()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.58s",
+                      "durationInSeconds" : 0.5821151733398438,
+                      "name" : "Settled Tab Overview cards follow the resizable layout probe",
+                      "nodeIdentifier" : "AppHostedUITests/BrowserViewInteractionTests/settledOverviewResizesEveryCardFromTheCurrentProbe()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserViewInteractionTests/settledOverviewResizesEveryCardFromTheCurrentProbe()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    }
+                  ],
+                  "name" : "Browser view interaction boundaries",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/BrowserViewInteractionTests",
+                  "nodeType" : "Test Suite",
+                  "result" : "Passed"
+                },
+                {
+                  "children" : [
+                    {
+                      "duration" : "10s",
+                      "durationInSeconds" : 10.091471195220947,
+                      "name" : "A covered scene receives a transparent interaction and accessibility barrier",
+                      "nodeIdentifier" : "AppHostedUITests/ScenePrivacyCoverTests/coveredSceneInstallsSceneBoundBarrier()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/coveredSceneInstallsSceneBoundBarrier()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "10s",
+                      "durationInSeconds" : 10.100762128829956,
+                      "name" : "The hidden cover is laid out before the first scene deactivation",
+                      "nodeIdentifier" : "AppHostedUITests/ScenePrivacyCoverTests/hiddenCoverIsLaidOutBeforeFirstDeactivation()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/hiddenCoverIsLaidOutBeforeFirstDeactivation()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "20s",
+                      "durationInSeconds" : 20.377679347991943,
+                      "name" : "willDeactivate immediately shows a decoy over the primary Library and Browser windows",
+                      "nodeIdentifier" : "AppHostedUITests/ScenePrivacyCoverTests/sceneWillDeactivateImmediatelyShowsPrimaryDecoy()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/sceneWillDeactivateImmediatelyShowsPrimaryDecoy()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "20s",
+                      "durationInSeconds" : 20.221322774887085,
+                      "name" : "didEnterBackground immediately shows a decoy over the primary Library and Browser windows",
+                      "nodeIdentifier" : "AppHostedUITests/ScenePrivacyCoverTests/sceneDidEnterBackgroundImmediatelyShowsPrimaryDecoy()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/sceneDidEnterBackgroundImmediatelyShowsPrimaryDecoy()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "20s",
+                      "durationInSeconds" : 20.173782110214233,
+                      "name" : "The calculator face fits compact phone and wide iPad layouts",
+                      "nodeIdentifier" : "AppHostedUITests/ScenePrivacyCoverTests/calculatorFaceFitsCompactPhoneAndWideIPadLayouts()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/calculatorFaceFitsCompactPhoneAndWideIPadLayouts()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "10s",
+                      "durationInSeconds" : 10.203387260437012,
+                      "name" : "A validated caller update reveals only after inactive coverage is confirmed",
+                      "nodeIdentifier" : "AppHostedUITests/ScenePrivacyCoverTests/validatedCallerUpdateRevealsAfterInactiveCoverage()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/validatedCallerUpdateRevealsAfterInactiveCoverage()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "10s",
+                      "durationInSeconds" : 10.145981788635254,
+                      "name" : "A covered caller update before willDeactivate remains acknowledged",
+                      "nodeIdentifier" : "AppHostedUITests/ScenePrivacyCoverTests/coveredCallerUpdateBeforeWillDeactivateRemainsAcknowledged()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/coveredCallerUpdateBeforeWillDeactivateRemainsAcknowledged()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "10s",
+                      "durationInSeconds" : 10.144896984100342,
+                      "name" : "A stale uncovered value cannot reveal without post-deactivation confirmation",
+                      "nodeIdentifier" : "AppHostedUITests/ScenePrivacyCoverTests/staleUncoveredUpdateDoesNotRevealAfterActivation()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/staleUncoveredUpdateDoesNotRevealAfterActivation()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "10s",
+                      "durationInSeconds" : 10.147223949432373,
+                      "name" : "A validated false update before activation reveals only after activation",
+                      "nodeIdentifier" : "AppHostedUITests/ScenePrivacyCoverTests/validatedCallerUpdateBeforeActivationRevealsAfterActivation()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/validatedCallerUpdateBeforeActivationRevealsAfterActivation()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "10s",
+                      "durationInSeconds" : 10.112965106964111,
+                      "name" : "An initially covered inactive scene waits for activation",
+                      "nodeIdentifier" : "AppHostedUITests/ScenePrivacyCoverTests/initiallyCoveredInactiveSceneWaitsForActivation()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/initiallyCoveredInactiveSceneWaitsForActivation()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "children" : [
+                        {
+                          "duration" : "4s",
+                          "durationInSeconds" : 4.261263132095337,
+                          "name" : ".compactIPhone",
+                          "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/rootPrivacyCoverSynchronouslyOccludesPrivateSentinel(_:)?args=2e636f6d706163744950686f6e65",
+                          "nodeType" : "Arguments",
+                          "result" : "Passed"
+                        }
+                      ],
+                      "duration" : "4s",
+                      "durationInSeconds" : 4.261263132095337,
+                      "name" : "The real root decoy occludes private pixels when the cover window becomes key",
+                      "nodeIdentifier" : "AppHostedUITests/ScenePrivacyCoverTests/rootPrivacyCoverSynchronouslyOccludesPrivateSentinel(_:)",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/rootPrivacyCoverSynchronouslyOccludesPrivateSentinel(_:)",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "children" : [
+                        {
+                          "duration" : "0.59s",
+                          "durationInSeconds" : 0.5920958518981934,
+                          "name" : ".compactIPhone",
+                          "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/rootPrivacyReturnAndExpiryOrdering(_:)?args=2e636f6d706163744950686f6e65",
+                          "nodeType" : "Arguments",
+                          "result" : "Passed"
+                        },
+                        {
+                          "duration" : "0.54s",
+                          "durationInSeconds" : 0.5357840061187744,
+                          "name" : ".regularWidthIPad",
+                          "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/rootPrivacyReturnAndExpiryOrdering(_:)?args=2e726567756c6172576964746849506164",
+                          "nodeType" : "Arguments",
+                          "result" : "Passed"
+                        }
+                      ],
+                      "duration" : "0.56s",
+                      "durationInSeconds" : 0.5639399290084839,
+                      "name" : "An authenticated root stays protected until activation and locks before an expired return is revealed",
+                      "nodeIdentifier" : "AppHostedUITests/ScenePrivacyCoverTests/rootPrivacyReturnAndExpiryOrdering(_:)",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/rootPrivacyReturnAndExpiryOrdering(_:)",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "duration" : "0.59s",
+                      "durationInSeconds" : 0.5912268161773682,
+                      "name" : "Deactivation occludes an authenticated collection and Lock discards its projection",
+                      "nodeIdentifier" : "AppHostedUITests/ScenePrivacyCoverTests/privateCollectionIsOccludedAndClearedOnLock()",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/privateCollectionIsOccludedAndClearedOnLock()",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "children" : [
+                        {
+                          "duration" : "1s",
+                          "durationInSeconds" : 1.6125478744506836,
+                          "name" : ".deletion",
+                          "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/presentedAlbumEditorDuringManualLock(_:)?args=2e64656c6574696f6e",
+                          "nodeType" : "Arguments",
+                          "result" : "Passed"
+                        },
+                        {
+                          "duration" : "1s",
+                          "durationInSeconds" : 1.7316160202026367,
+                          "name" : ".name",
+                          "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/presentedAlbumEditorDuringManualLock(_:)?args=2e6e616d65",
+                          "nodeType" : "Arguments",
+                          "result" : "Passed"
+                        },
+                        {
+                          "duration" : "1s",
+                          "durationInSeconds" : 1.8682968616485596,
+                          "name" : ".picker",
+                          "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/presentedAlbumEditorDuringManualLock(_:)?args=2e7069636b6572",
+                          "nodeType" : "Arguments",
+                          "result" : "Passed"
+                        }
+                      ],
+                      "duration" : "1s",
+                      "durationInSeconds" : 1.7374869187672932,
+                      "name" : "Manual Lock dismisses each open album editor",
+                      "nodeIdentifier" : "AppHostedUITests/ScenePrivacyCoverTests/presentedAlbumEditorDuringManualLock(_:)",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/presentedAlbumEditorDuringManualLock(_:)",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "children" : [
+                        {
+                          "duration" : "1s",
+                          "durationInSeconds" : 1.60286283493042,
+                          "name" : ".deletion",
+                          "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/presentedAlbumEditorDuringAutoLock(_:)?args=2e64656c6574696f6e",
+                          "nodeType" : "Arguments",
+                          "result" : "Passed"
+                        },
+                        {
+                          "duration" : "1s",
+                          "durationInSeconds" : 1.5964269638061523,
+                          "name" : ".name",
+                          "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/presentedAlbumEditorDuringAutoLock(_:)?args=2e6e616d65",
+                          "nodeType" : "Arguments",
+                          "result" : "Passed"
+                        },
+                        {
+                          "duration" : "1s",
+                          "durationInSeconds" : 1.5694670677185059,
+                          "name" : ".picker",
+                          "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/presentedAlbumEditorDuringAutoLock(_:)?args=2e7069636b6572",
+                          "nodeType" : "Arguments",
+                          "result" : "Passed"
+                        }
+                      ],
+                      "duration" : "1s",
+                      "durationInSeconds" : 1.5895856221516926,
+                      "name" : "Auto-lock expiry dismisses each open album editor",
+                      "nodeIdentifier" : "AppHostedUITests/ScenePrivacyCoverTests/presentedAlbumEditorDuringAutoLock(_:)",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/presentedAlbumEditorDuringAutoLock(_:)",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "children" : [
+                        {
+                          "duration" : "0.68s",
+                          "durationInSeconds" : 0.6810510158538818,
+                          "name" : ".compactIPhone",
+                          "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/nativeConcealmentRetiresViewerToken(_:)?args=2e636f6d706163744950686f6e65",
+                          "nodeType" : "Arguments",
+                          "result" : "Passed"
+                        },
+                        {
+                          "duration" : "0.38s",
+                          "durationInSeconds" : 0.3839550018310547,
+                          "name" : ".regularWidthIPad",
+                          "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/nativeConcealmentRetiresViewerToken(_:)?args=2e726567756c6172576964746849506164",
+                          "nodeType" : "Arguments",
+                          "result" : "Passed"
+                        }
+                      ],
+                      "duration" : "0.53s",
+                      "durationInSeconds" : 0.5325030088424683,
+                      "name" : "Native concealment retires the viewer token without locking",
+                      "nodeIdentifier" : "AppHostedUITests/ScenePrivacyCoverTests/nativeConcealmentRetiresViewerToken(_:)",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/nativeConcealmentRetiresViewerToken(_:)",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    },
+                    {
+                      "children" : [
+                        {
+                          "duration" : "1s",
+                          "durationInSeconds" : 1.448897123336792,
+                          "name" : ".albumEditor, .compactIPhone",
+                          "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/nativeConcealmentOccludesLoadedViewer(_:_:)?args=bf05ae3afdc62ad2407238b8e9c1686a0ec5d946c5d1b0e81c1ffb2cc4febdaa",
+                          "nodeType" : "Arguments",
+                          "result" : "Passed"
+                        },
+                        {
+                          "duration" : "1s",
+                          "durationInSeconds" : 1.3266057968139648,
+                          "name" : ".dismissal, .compactIPhone",
+                          "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/nativeConcealmentOccludesLoadedViewer(_:_:)?args=98080b2a2b2411331a8b6c9295d058017342a2bed3b76491759bfa66c00e20cc",
+                          "nodeType" : "Arguments",
+                          "result" : "Passed"
+                        },
+                        {
+                          "duration" : "2s",
+                          "durationInSeconds" : 2.2059950828552246,
+                          "name" : ".dismissalInterruptedByPanel, .compactIPhone",
+                          "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/nativeConcealmentOccludesLoadedViewer(_:_:)?args=e9e154c06e0298744ee520a7e4e03e905e4dcafbe72a50a36279546283056c79",
+                          "nodeType" : "Arguments",
+                          "result" : "Passed"
+                        },
+                        {
+                          "duration" : "1s",
+                          "durationInSeconds" : 1.046302080154419,
+                          "name" : ".finishingDismissal, .compactIPhone",
+                          "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/nativeConcealmentOccludesLoadedViewer(_:_:)?args=49e41bcc2ef6f0deb8f71267fc749c4467d787dcffbbff341d0413ec1098bc37",
+                          "nodeType" : "Arguments",
+                          "result" : "Passed"
+                        },
+                        {
+                          "duration" : "1s",
+                          "durationInSeconds" : 1.338404893875122,
+                          "name" : ".info, .compactIPhone",
+                          "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/nativeConcealmentOccludesLoadedViewer(_:_:)?args=a690821516124ecbf2164d92ed31829655355c0f884abd57d20e6315cb77b77b",
+                          "nodeType" : "Arguments",
+                          "result" : "Passed"
+                        },
+                        {
+                          "duration" : "1s",
+                          "durationInSeconds" : 1.2435250282287598,
+                          "name" : ".loaded, .compactIPhone",
+                          "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/nativeConcealmentOccludesLoadedViewer(_:_:)?args=a12309e7a41ae2048bb29dd6f4871d37685a6771e8e6b749f813f5953181ed1d",
+                          "nodeType" : "Arguments",
+                          "result" : "Passed"
+                        },
+                        {
+                          "duration" : "1s",
+                          "durationInSeconds" : 1.3346641063690186,
+                          "name" : ".zoomed, .compactIPhone",
+                          "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/nativeConcealmentOccludesLoadedViewer(_:_:)?args=7067568d93748ec37e2e80b03b66b02963b4ba13a5b624763429695860a8d878",
+                          "nodeType" : "Arguments",
+                          "result" : "Passed"
+                        }
+                      ],
+                      "duration" : "1s",
+                      "durationInSeconds" : 1.4206277302333288,
+                      "name" : "Native concealment occludes decoded viewer pixels",
+                      "nodeIdentifier" : "AppHostedUITests/ScenePrivacyCoverTests/nativeConcealmentOccludesLoadedViewer(_:_:)",
+                      "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/nativeConcealmentOccludesLoadedViewer(_:_:)",
+                      "nodeType" : "Test Case",
+                      "result" : "Passed"
+                    }
+                  ],
+                  "name" : "Scene privacy cover",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests",
+                  "nodeType" : "Test Suite",
+                  "result" : "Passed"
+                }
+              ],
+              "name" : "App-hosted UI tests",
+              "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests/AppHostedUITests",
+              "nodeType" : "Test Suite",
+              "result" : "Passed"
+            }
+          ],
+          "name" : "AppHostedTests",
+          "nodeIdentifierURL" : "test://com.apple.xcode/App/AppHostedTests",
+          "nodeType" : "Unit test bundle",
+          "result" : "Passed"
+        }
+      ],
+      "name" : "App",
+      "nodeType" : "Test Plan",
+      "result" : "Failed"
+    }
+  ],
+  "testPlanConfigurations" : [
+    {
+      "configurationId" : "1",
+      "configurationName" : "Test Scheme Action"
+    }
+  ]
+}

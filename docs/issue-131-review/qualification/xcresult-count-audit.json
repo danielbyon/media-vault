@@ -1,0 +1,41 @@
+{
+  "tested_candidate": "c461d7adcdc361f6adef885842faef2727e50daa",
+  "result_bundle_artifact": "16369821545",
+  "summary_sha256": "25977ae12a8f1c2be2a7835a480c6a0b51a4f23f24d066602aa38a2c8730eaa6",
+  "test_tree_sha256": "c0511718f8f9324a497a17c3701419bf3e6f7f7f5a739c05d186e2b21ff3be79",
+  "aggregate_summary": {
+    "total": 87,
+    "passed": 86,
+    "failed": 1,
+    "skipped": 0
+  },
+  "device_configuration_summary": [
+    {
+      "device": "iPhone 17",
+      "passed": 98,
+      "failed": 1,
+      "skipped": 0
+    }
+  ],
+  "test_tree_case_nodes": {
+    "total": 87,
+    "passed": 86,
+    "failed": 1,
+    "skipped": 0,
+    "by_bundle": {
+      "AppTests": {
+        "Failed": 1
+      },
+      "AppHostedTests": {
+        "Passed": 86
+      }
+    }
+  },
+  "count_disposition": "The aggregate summary and recursive test-case tree agree: 86 passed, 1 failed, 0 skipped (87 test-case nodes). The device-configuration summary reports 98 passed and 1 failed, which exceeds the aggregate and detailed tree. The retained bundle does not establish why this counter differs; preserve it as an unresolved xcresult summary inconsistency and do not substitute it for the case-tree count.",
+  "failure": {
+    "target": "AppTests",
+    "identifier": "xctest (38705) encountered an error",
+    "message": "The test runner hung before establishing connection.",
+    "classification": "test-runner infrastructure; no application assertion"
+  }
+}

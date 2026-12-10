@@ -1,0 +1,58 @@
+{
+  "devicesAndConfigurations" : [
+    {
+      "device" : {
+        "architecture" : "arm64",
+        "deviceId" : "79C39062-C95E-4A7E-AACE-1D4AE134039F",
+        "deviceName" : "iPhone 17",
+        "modelName" : "iPhone 17",
+        "osBuildNumber" : "24B8117",
+        "osVersion" : "27.2",
+        "platform" : "iOS Simulator"
+      },
+      "expectedFailures" : 0,
+      "failedTests" : 1,
+      "passedTests" : 98,
+      "skippedTests" : 0,
+      "testPlanConfiguration" : {
+        "configurationId" : "1",
+        "configurationName" : "Test Scheme Action"
+      }
+    }
+  ],
+  "environmentDescription" : "App · Built with macOS 27.0.1",
+  "expectedFailures" : 0,
+  "failedTests" : 1,
+  "finishTime" : 1796880560.266,
+  "passedTests" : 86,
+  "result" : "Failed",
+  "runtimeWarnings" : [
+
+  ],
+  "skippedTests" : 0,
+  "startTime" : 1796879490.568,
+  "statistics" : [
+    {
+      "subtitle" : "18 test runs",
+      "title" : "6 tests ran with dynamic parameters"
+    }
+  ],
+  "testFailures" : [
+    {
+      "failureText" : "The test runner hung before establishing connection.",
+      "targetName" : "AppTests",
+      "testIdentifier" : 1,
+      "testIdentifierString" : "xctest (38705) encountered an error",
+      "testName" : "xctest (38705) encountered an error"
+    }
+  ],
+  "title" : "Test - App",
+  "topInsights" : [
+    {
+      "category" : "Longest Test Runs",
+      "impact" : "30% of duration",
+      "text" : "3 longest test runs with outlier durations exceeding 20.18s (three standard deviations)"
+    }
+  ],
+  "totalTestCount" : 87
+}

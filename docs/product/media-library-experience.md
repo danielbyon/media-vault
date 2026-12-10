@@ -65,14 +65,14 @@ Structured filters include media type, Favorites, Album, Date Added, Date Captur
 
 1. Keep an explicit temporary sort and direction when they are valid for the current result scope.
 2. With a text or semantic query and no compatible explicit temporary sort, use Relevance without date grouping.
-3. For filter-only search, preserve a compatible inherited or temporary sort. If the inherited or selected sort is incompatible, use temporary Date Added newest first.
+3. For filter-only search, use a compatible explicit temporary sort first. If none is compatible, preserve a compatible inherited sort. Use temporary Date Added newest first only when neither is compatible.
 4. Manual and Date Added to Album are not valid sorts for All Library results.
 5. When narrowing scope, keep the current temporary sort if it remains valid; otherwise apply the same fallback rules.
 6. Display the actual active order in sort controls.
 7. Closing search restores the base destination’s saved preferences exactly. Search never writes a temporary override back to the base destination and never creates query- or scope-specific preference records.
 8. A viewer opened from search captures the accepted ordered result IDs and returns to that search result grid. All Library scope does not become album membership. Lock clears temporary search state and returns to the valid base destination, with a safe fallback if that destination was removed.
 
-For example, filter-only All Library search without a compatible explicit override uses Date Added newest first. Text or semantic search without a compatible explicit override uses Relevance. This ordering rule is specific to widened search.
+For example, when an album’s filter-only search widens to All Library and its inherited Manual or Date Added to Album sort is incompatible, use Date Added newest first if there is no compatible explicit temporary override. A compatible explicit temporary override takes precedence, and a compatible inherited sort is retained when no compatible explicit override exists. Text or semantic search without a compatible explicit temporary sort uses Relevance without date grouping.
 
 Search Intelligence defaults On and uses supported Apple on-device capabilities for OCR, local visual semantics, and sampled-video visual semantics where available. Metadata search remains available when Search Intelligence is Off. Turning it Off requires confirmation, stops future intelligence generation, and deletes generated intelligence. Generated intelligence is disposable and excluded from backup. V1 has no facial clustering or audio transcription and adds no cloud or bundled custom model. A fresh process does not begin vault indexing until the user has authenticated at least once. The app does not index vault content through Spotlight or Siri.
 
@@ -116,7 +116,7 @@ The normal viewer follows the effective app light or dark appearance. Immersive 
 
 Still images open at Fit. Double-tap around the tapped point toggles Fit and a useful magnification. Pinch zoom is continuous and pan is constrained to the image. Maximum magnification respects the source and safe rendering resolution. A higher-quality rendition may replace a lower-quality one without shifting the viewport.
 
-Ordinary organization edits preserve the current asset, zoom, focal point, pan, chrome visibility, and captured sequence unless the asset’s actual eligibility or resources change. The known Favorite-refresh viewport defect remains a separate active issue and is not evidence that this requirement has passed.
+Ordinary organization edits preserve the current asset, zoom, focal point, pan, chrome visibility, and captured sequence unless the asset’s actual eligibility or resources change. Favorite viewport preservation is implemented and integrated under Issue #23, which is closed under its accepted foundation disposition. Preserve its original failure and retry evidence in the #23 history; it records qualification history, not a current viewport defect. Remaining #131 rotation refinements must preserve focal position and magnification and eliminate transient double-image overlap on iPhone and iPad. Issue #133’s iPhone memory attribution remains UNVERIFIED and separate.
 
 ### Video
 
@@ -192,15 +192,29 @@ The system Share Sheet and Save to Photos use the appropriate current visible re
 
 Location and Other Metadata options default On where supported. Location controls optional location-bearing metadata; Other Metadata controls other optional descriptive metadata. Retain fields needed for correct decoding, orientation, color reproduction, and association of compound resources. Apply the selected options to every component of the exported representation. If the requested options cannot be met, stop before handoff and require cancellation, a separately selected supported representation, or explicit authorization of revised privacy options. Do not silently export an unstripped representation. Export Original preserves the complete originals and ignores stripping options; it is never an automatic fallback for a failed sanitized export.
 
-Identify unavailable assets and require explicit confirmation before a bulk export that will be partial. Do not silently omit assets or substitute a representation that violates the requested export contract. Outbound preparation, handoff, delayed providers, Lock cancellation, cleanup, and reported outcomes must preserve explicit user intent and current resource authority. Do not expose canonical files through unrestricted provider access. Report actual prepared, handed-off, saved, failed, or unknown outcomes; do not claim an atomic result when only part succeeded or blindly repeat a successful save.
+Identify unavailable assets and require explicit confirmation before a bulk export that will be partial. Do not silently omit assets or substitute a representation that violates the requested export contract. Outbound preparation and handoff, delayed-provider access, interruption and cancellation requests at Lock, cleanup, and outcome reporting must preserve explicit user intent and current resource authority. Do not expose canonical files through unrestricted provider access. Report actual prepared, handed-off, saved, failed, partial, or unknown outcomes; do not claim an atomic result when only part succeeded or blindly repeat a successful save.
 
 Permanent deletion requires native destructive confirmation that identifies the count and impact across all albums. Confirmed scope is fixed to the accepted result snapshot and target identities, not a live query that may expand. Revalidate authority and target scope before admitting the operation. A newly included descendant in recursive folder deletion requires renewed confirmation. Confirmation expires on concealment. Distinguish confirmed-but-not-admitted from admitted or committed work. Permanent media deletion never silently expands, resurrects, or exposes deleted pixels through a return animation. After viewer deletion, advance to the next eligible captured item, then the previous, or dismiss if none remain.
+
+### Consent, admission, and commit
+
+Bind confirmation to the explicit operation, target identities, relevant destination, authorization context, and user-visible scope. Outbound consent also binds the representation and privacy choices. Revalidate targets and authority before admission. Never silently expand confirmed scope; new targets require renewed consent.
+
+| State when concealment or Lock occurs | Required outcome |
+| --- | --- |
+| Confirmation pending | Dismiss it; perform no mutation. |
+| Confirmed but not admitted | Expire consent; perform no mutation; require renewed explicit consent before admission. |
+| Admitted or executing | Follow established cancellation and commit boundaries. A cancellation request is not a cancellation result: report cancelled only if the operation stops before commit, committed if commit wins, and unknown if settlement cannot determine the outcome. |
+| Committed | Preserve the committed outcome and do not report the operation as cancelled. |
+| Failed or partially completed | Report the actual outcome and applicable recovery; do not claim atomic success. |
+
+Concealment or Lock must not cause unadmitted work to execute later. Internal settlement authority is limited to an already admitted operation and never grants private presentation authority. Use existing writer and transaction boundaries; do not introduce a generalized transaction framework.
 
 ## 10. Lifecycle, privacy, and failure states
 
 Lock preserves the valid underlying Library or Collections destination and its scroll position. It clears transient viewer, slideshow, search, and selection state and does not reopen a viewer after reauthentication. Temporary concealment is different from Lock: it may restore a valid same-session asset and presentation only after renewed session and resource-eligibility checks. Remove or conceal private pixels during interruption; saved presentation state is not display authority.
 
-On concealment or Lock, dismiss menus, Info sheets, album pickers, uncommitted destructive confirmations, and app-owned outbound presentations as required to prevent further resource access. Do not reopen them automatically or execute an interrupted confirmation without renewed intent. An operation already committed retains its outcome. Lock cannot retract data already handed to an external app.
+Immediately conceal private pixels and cancel private transitions. On concealment or Lock, dismiss menus, Info sheets, album pickers, uncommitted destructive confirmations, and app-owned outbound presentations as required to prevent further resource access. Do not reopen them automatically. Pending confirmation is dismissed; consent confirmed but not admitted expires without mutation and requires renewed intent. Admitted or executing work follows its established cancellation and commit boundaries. Preserve committed outcomes and report actual committed, failed, or partial results; never call committed work cancelled. Internal settlement authority does not restore access to private presentation state or authorize new reads, renders, or handoffs. Lock cannot retract data already handed to an external app.
 
 Distinguish routine loading from genuine media damage. Use an authorized thumbnail or preview and progressively upgrade it without flashing routine loading text. Keep a still-authorized usable rendition if a quality upgrade fails. Show a genuine error with Retry when no usable rendition remains. For a damaged compound asset, state clearly which component is unavailable; do not automatically delete the asset record.
 
@@ -218,7 +232,7 @@ Use native adaptive navigation. On regular-width iPad layouts, provide the appro
 
 Support contextual keyboard input: arrows navigate a focused grid, viewer, or slideshow; arrows pan a zoomed image; Shift-arrow extends selection; Command-A selects all in Select mode; Command-F searches; Command-N creates an album; Space toggles applicable playback; Delete asks for confirmation; Escape dismisses or exits Select. Delete while editing text must not trigger media deletion. Resolve gesture priority across selection and scroll, context menu and drag, Fit paging and zoomed pan, video seeking and item paging, and tap and double-tap. Lock takes priority once recognized and retires pending private actions.
 
-Provide accessible alternatives for swipe slideshow navigation, pinch and double-tap zoom, drag gestures, and press-and-hold playback. Lock remains reachable through accessible controls and keyboard navigation in immersive mode. App-owned panels and sheets retain an actionable Lock path. A system-owned presentation may use a dismiss-then-Lock path only where separately qualified; do not infer that exception for other interfaces.
+Provide accessible alternatives for swipe slideshow navigation, pinch and double-tap zoom, drag gestures, and press-and-hold playback. Lock remains reachable through accessible controls and keyboard navigation in immersive mode. App-owned panels, sheets, and controls always provide an actionable Lock path. A required system-owned presentation may use dismiss-then-Lock only when focused native integration evidence establishes that a continuously visible Lock cannot coexist with that specific interface. For each exception, record the concrete platform limitation and its scope, and verify dismissal, the path to Lock, concealment, auto-lock, and resource-authority behavior throughout the presentation and dismissal. This exception does not change the existing background-only auto-lock contract. Native UI preference or immersive-mode settings do not create blanket exceptions. Emergency-lock behavior remains available where the platform permits and is never the sole required path.
 
 Keep three iPad drag-and-drop paths distinct:
 
@@ -240,7 +254,7 @@ Preserve Issue #53’s restore acceptance and evidence. Restored vault content s
 
 Keep the existing backup prerequisite chain in blocker-to-target direction: #39 → #52, with Integrated Acceptance still transitively dependent on #39 through #52. The grid-preference backup classification remains unresolved and must be decided before affected persistence implementation.
 
-Keep Issue #23’s Favorite/viewer-context defect and its existing qualification as separate active obligations. This document does not claim that issue’s implementation or physical acceptance has passed. Browser work, including Issue #42, remains separate and unchanged.
+The still-image foundation, including Favorite viewport preservation, is implemented and integrated under the accepted Issue #23 disposition; #23 is closed. Preserve its original failure and later retry evidence in the issue history. The remaining #131 rotation refinements include preserving focal position and magnification and eliminating transient double-image overlap on iPhone and iPad. #133 remains UNVERIFIED for iPhone memory attribution and is mandatory before public v1. Browser work, including Issue #42, remains separate and unchanged.
 
 ## 13. Domain vocabulary and traceability
 
