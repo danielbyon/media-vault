@@ -4,6 +4,7 @@
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -321,11 +322,11 @@ class DestinationTests(unittest.TestCase):
         (self.root / "runtimes.json").write_text(json.dumps(self.runtimes))
         (self.root / "destinations.txt").write_text("\n".join(self.destinations))
 
-    def verify(self, expected="", destination=NAME, execute=False):
+    def verify(self, expected="", destination=NAME, execute=False, flags=(), actions=("test",)):
         self.write_inventory()
         command = ["bash", str(ROOT / "Scripts/verify-xcode-27.2-destination.sh"), destination, expected]
         if execute:
-            command += ["--", "xcodebuild", "-workspace", "App.xcworkspace", "-scheme", "App", "test"]
+            command += ["--", "xcodebuild", *flags, "-workspace", "App.xcworkspace", "-scheme", "App", *actions]
         return subprocess.run(command, env=self.env, cwd=ROOT, text=True, capture_output=True)
 
     def executions(self):
@@ -428,6 +429,28 @@ class DestinationTests(unittest.TestCase):
         self.assertEqual(executed[executed.index("-destination") + 1],
                          "platform=iOS Simulator,id=11111111-1111-4111-8111-111111111111")
 
+    def test_normalized_flags_match_the_execution_log(self):
+        macro = "-skipMacroValidation"
+        plugin = "-skipPackagePluginValidation"
+        for flags in ((), (macro,), (plugin,), (macro, plugin, macro, plugin)):
+            with self.subTest(flags=flags):
+                result = self.verify(execute=True, flags=flags, actions=("test", "-quiet"))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                args = self.executions()[-1]
+                self.assertEqual(args.count(macro), 1)
+                self.assertEqual(args.count(plugin), int(plugin in flags))
+                logged, = [line for line in result.stderr.splitlines() if line.startswith("Executing: ")]
+                self.assertEqual(shlex.split(logged[len("Executing: "):]), ["xcodebuild", *args])
+
+    def test_combined_default_and_inspection_commands(self):
+        for actions, expected in [((), 1), (("clean", "build"), 1), (("build-for-testing",), 1),
+                                  (("test-without-building",), 1), (("clean",), 0),
+                                  (("-showBuildSettings",), 0), (("test", "-enumerate-tests"), 0)]:
+            with self.subTest(actions=actions):
+                result = self.verify(execute=True, actions=actions)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.executions()[-1].count("-skipMacroValidation"), expected)
+
     def test_make_binds_each_invocation_to_its_expected_destination(self):
         checkout = self.root / "checkout"
         checkout.mkdir()
@@ -457,12 +480,21 @@ class DestinationTests(unittest.TestCase):
                 self.write_inventory()
                 (self.root / "executed.jsonl").unlink(missing_ok=True)
                 evidence = self.root / ("retained-" + target)
-                result = subprocess.run([MAKE, target, f"XCODE_WRAPPER={self.wrapper}",
+                options = ("XCODEBUILD_OPTIONS=-skipPackagePluginValidation -skipPackagePluginValidation"
+                           if target == "test-snapshots" else "XCODEBUILD_OPTIONS=-skipMacroValidation")
+                result = subprocess.run([MAKE, target, options, f"XCODE_WRAPPER={self.wrapper}",
                                          f"TEST_RESULTS_DIRECTORY={evidence}",
                                          f"VERIFIED_SIMULATOR_UDID={UDID}", f"PATH={self.env['PATH']}"],
                                         cwd=checkout, env=self.env, text=True, capture_output=True)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 commands = self.executions()
+                for args in commands:
+                    self.assertEqual(args.count("-skipMacroValidation"), 1)
+                    self.assertEqual(args.count("-skipPackagePluginValidation"), int(target == "test-snapshots"))
+                    if "-resultBundlePath" in args:
+                        bundle = Path(args[args.index("-resultBundlePath") + 1])
+                        launch = json.loads(bundle.with_suffix(".launch.json").read_text())
+                        self.assertEqual(launch["argv"], ["xcodebuild", *args])
                 check = (["bash", "Scripts/tests/test-evidence-retention.sh", str(evidence), UDID, ipad_udid]
                          if target == "test" else
                          ["python3", "-B", "Scripts/test_evidence.py", "retained", target, str(evidence), UDID])

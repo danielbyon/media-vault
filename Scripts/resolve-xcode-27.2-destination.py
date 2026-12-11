@@ -151,6 +151,19 @@ def main(arguments):
     if command:
         # Re-read availability after scheme discovery, immediately before exec.
         resolve_device(name, device["udid"])
+        # Pilot callers opt into plugin validation skipping by passing its flag.
+        # Normalize once so the execution log and launch record describe the same process.
+        actions = {"build", "build-for-testing", "test", "test-without-building", "analyze"}
+        other_actions = {"clean", "archive", "install", "installhdrs", "installsrc", "docbuild"}
+        inspection = any(arg.startswith("-show") or arg in {
+            "-list", "-version", "-help", "-enumerate-tests", "-resolvePackageDependencies"
+        } for arg in command)
+        # Xcode builds by default when the caller specifies only workspace and options.
+        if not inspection and (actions.intersection(command) or not other_actions.intersection(command)):
+            flags = ["-skipMacroValidation"]
+            if "-skipPackagePluginValidation" in command:
+                flags.append("-skipPackagePluginValidation")
+            command = [command[0], *flags, *(arg for arg in command[1:] if arg not in flags)]
         command[1:1] = ["-destination", destination]
         print(f"Executing: {shlex.join(command)}", file=sys.stderr, flush=True)
         if os.getenv("TEST_EVIDENCE_COMMAND") and "-resultBundlePath" in command:

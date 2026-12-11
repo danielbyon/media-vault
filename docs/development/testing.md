@@ -541,6 +541,11 @@ and rechecks simulator availability, then executes
 the expected and resolved names, runtime identifier and build, UDID, and executed
 command. A device that becomes unavailable causes that invocation to fail.
 
+Verified builds and tests pass `-skipMacroValidation` once. The Prefire pilot
+also passes `-skipPackagePluginValidation` explicitly. The helper removes duplicate
+flags before logging the command or writing the launch record. Destination and
+version checks use their usual read-only commands.
+
 Run `make destination-test` for the host regression suite. It uses synthetic
 inventories and records the commands received at the execution boundary for
 all three Make test targets. CI also runs `make clean-test` against disposable
