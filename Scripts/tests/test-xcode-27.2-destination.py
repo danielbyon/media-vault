@@ -448,11 +448,35 @@ class DestinationTests(unittest.TestCase):
                                   (("-derivedDataPath", "archive"), 1),
                                   (("-derivedDataPath", "build", "clean"), 0), (("build-for-testing",), 1),
                                   (("test-without-building",), 1), (("clean",), 0),
-                                  (("-showBuildSettings",), 0), (("test", "-enumerate-tests"), 0)]:
+                                  (("-showBuildSettings",), 0), (("test", "-enumerate-tests"), 1)]:
             with self.subTest(actions=actions):
                 result = self.verify(execute=True, actions=actions)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(self.executions()[-1].count("-skipMacroValidation"), expected)
+
+    def test_building_enumeration_records_the_effective_command(self):
+        self.env["TEST_EVIDENCE_COMMAND"] = "test"
+        for flags in ((), ("-skipMacroValidation", "-skipMacroValidation",
+                           "-skipPackagePluginValidation", "-skipPackagePluginValidation")):
+            with self.subTest(flags=flags):
+                directory = self.root / ("explicit-flags" if flags else "default-flags")
+                directory.mkdir()
+                subprocess.run(["python3", "-B", "Scripts/test_evidence.py", "start", "test", str(directory)],
+                               cwd=ROOT, env=self.env, check=True)
+                bundle = directory / "App.xcresult"
+                result = self.verify(execute=True, flags=flags, actions=(
+                    "-resultBundlePath", str(bundle), "-only-testing:AppTests", "test", "-enumerate-tests",
+                ))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                args = self.executions()[-1]
+                self.assertEqual(args[-3:], ["-only-testing:AppTests", "test", "-enumerate-tests"])
+                self.assertEqual(args.count("-skipMacroValidation"), 1)
+                self.assertEqual(args.count("-skipPackagePluginValidation"), int(bool(flags)))
+                logged, = [line.removeprefix("Executing: ") for line in result.stderr.splitlines()
+                           if line.startswith("Executing: ")]
+                launch = json.loads(bundle.with_suffix(".launch.json").read_text())
+                self.assertEqual(launch["argv"], ["xcodebuild", *args])
+                self.assertEqual(shlex.split(logged), launch["argv"])
 
     def test_make_binds_each_invocation_to_its_expected_destination(self):
         checkout = self.root / "checkout"

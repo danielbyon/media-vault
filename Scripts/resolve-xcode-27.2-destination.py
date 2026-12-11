@@ -149,9 +149,11 @@ def is_build_or_test(arguments):
             standalone.add(token)
     inspection = {"-showdestinations", "-showBuildSettings", "-showBuildSettingsForIndex",
                   "-showTestPlans", "-showsdks", "-list", "-version", "-help",
-                  "-enumerate-tests", "-resolvePackageDependencies"}
+                  "-resolvePackageDependencies"}
     if inspection & standalone:
         return False
+    if "-enumerate-tests" in standalone:
+        return "test" in standalone
     build_actions = {"build", "build-for-testing", "test", "test-without-building", "analyze"}
     other_actions = {"clean", "archive", "install", "installhdrs", "installsrc", "docbuild"}
     return bool(build_actions & standalone) or not (other_actions & standalone)
