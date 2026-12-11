@@ -443,7 +443,10 @@ class DestinationTests(unittest.TestCase):
                 self.assertEqual(shlex.split(logged[len("Executing: "):]), ["xcodebuild", *args])
 
     def test_combined_default_and_inspection_commands(self):
-        for actions, expected in [((), 1), (("clean", "build"), 1), (("build-for-testing",), 1),
+        for actions, expected in [((), 1), (("clean", "build"), 1),
+                                  (("build", "-showBuildTimingSummary"), 1),
+                                  (("-derivedDataPath", "archive"), 1),
+                                  (("-derivedDataPath", "build", "clean"), 0), (("build-for-testing",), 1),
                                   (("test-without-building",), 1), (("clean",), 0),
                                   (("-showBuildSettings",), 0), (("test", "-enumerate-tests"), 0)]:
             with self.subTest(actions=actions):

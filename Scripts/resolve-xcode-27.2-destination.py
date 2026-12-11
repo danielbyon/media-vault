@@ -131,6 +131,32 @@ def verify_scheme(device, arguments):
     raise ValueError(f"Verified UDID {device['udid']} is absent from scheme {scheme!r}'s available destinations.")
 
 
+def is_build_or_test(arguments):
+    """Identify actions separately from workspace names, paths and other Xcode option values."""
+    options_with_values = {
+        "-workspace", "-project", "-scheme", "-target", "-configuration", "-sdk", "-arch",
+        "-derivedDataPath", "-clonedSourcePackagesDirPath", "-resultBundlePath", "-resultBundleVersion",
+        "-parallel-testing-enabled", "-parallel-testing-worker-count", "-maximum-parallel-testing-workers",
+        "-testPlan", "-testLanguage", "-testRegion", "-testProductsPath", "-xctestrun", "-xcconfig",
+        "-jobs", "-destination-timeout", "-toolchain", "-archivePath", "-packageCachePath",
+    }
+    tokens = iter(arguments)
+    standalone = set()
+    for token in tokens:
+        if token in options_with_values:
+            next(tokens, None)
+        else:
+            standalone.add(token)
+    inspection = {"-showdestinations", "-showBuildSettings", "-showBuildSettingsForIndex",
+                  "-showTestPlans", "-showsdks", "-list", "-version", "-help",
+                  "-enumerate-tests", "-resolvePackageDependencies"}
+    if inspection & standalone:
+        return False
+    build_actions = {"build", "build-for-testing", "test", "test-without-building", "analyze"}
+    other_actions = {"clean", "archive", "install", "installhdrs", "installsrc", "docbuild"}
+    return bool(build_actions & standalone) or not (other_actions & standalone)
+
+
 def main(arguments):
     """Print a resolved UDID, or recheck and exec one command with that identity."""
     separator = arguments.index("--") if "--" in arguments else len(arguments)
@@ -153,13 +179,7 @@ def main(arguments):
         resolve_device(name, device["udid"])
         # Pilot callers opt into plugin validation skipping by passing its flag.
         # Normalize once so the execution log and launch record describe the same process.
-        actions = {"build", "build-for-testing", "test", "test-without-building", "analyze"}
-        other_actions = {"clean", "archive", "install", "installhdrs", "installsrc", "docbuild"}
-        inspection = any(arg.startswith("-show") or arg in {
-            "-list", "-version", "-help", "-enumerate-tests", "-resolvePackageDependencies"
-        } for arg in command)
-        # Xcode builds by default when the caller specifies only workspace and options.
-        if not inspection and (actions.intersection(command) or not other_actions.intersection(command)):
+        if is_build_or_test(command[1:]):
             flags = ["-skipMacroValidation"]
             if "-skipPackagePluginValidation" in command:
                 flags.append("-skipPackagePluginValidation")
