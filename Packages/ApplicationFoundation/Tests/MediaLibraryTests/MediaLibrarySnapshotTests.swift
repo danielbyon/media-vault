@@ -82,7 +82,7 @@ struct MediaLibrarySnapshotTests {
                 onAction: { _, _ in },
                 onLock: {},
             )
-            assertSnapshot(
+            assertSnapshotComparison(
                 of: view,
                 as: .image(layout: .device(config: config), traits: config.traits),
                 named: scale.referenceName(name),
@@ -115,10 +115,18 @@ struct MediaLibrarySnapshotTests {
             rasterBytes: MediaViewerImageRequest.currentRasterBytes,
         ))
         let traits = scale.configuration(DeterministicTestSupport.compactPhone).traits
-        assertSnapshot(of: cell as UIView, as: .image(size: size, traits: traits), named: scale.referenceName("fit"))
+        assertSnapshotComparison(
+            of: cell as UIView,
+            as: .image(size: size, traits: traits),
+            named: scale.referenceName("fit"),
+        )
         UIView.performWithoutAnimation { cell.toggleCenteredZoom() }
         #expect(cell.zoomScale == 2)
-        assertSnapshot(of: cell as UIView, as: .image(size: size, traits: traits), named: scale.referenceName("zoomed"))
+        assertSnapshotComparison(
+            of: cell as UIView,
+            as: .image(size: size, traits: traits),
+            named: scale.referenceName("zoomed"),
+        )
     }
 
     @Test("Decoded photos are visible in the phone and iPad viewer layouts")
@@ -186,7 +194,7 @@ struct MediaLibrarySnapshotTests {
             let image = UIGraphicsImageRenderer(size: size, format: snapshotFormat).image { canvas in
                 view.layer.render(in: canvas.cgContext)
             }
-            assertSnapshot(of: image, as: .image, named: scale.referenceName(name))
+            assertSnapshotComparison(of: image, as: .image, named: scale.referenceName(name))
         }
     }
 
@@ -221,7 +229,7 @@ struct MediaLibrarySnapshotTests {
         )
         let asset = try await importer.importFile(at: sourceURL)
 
-        assertSnapshot(
+        assertSnapshotComparison(
             of: asset,
             as: .customDump,
         )
@@ -266,7 +274,7 @@ struct MediaLibrarySnapshotTests {
             .init(role: MediaResourceRole.original.rawValue, sha256: digestB),
         ])
 
-        assertSnapshot(
+        assertSnapshotComparison(
             of: identity,
             as: .customDump,
         )
@@ -279,7 +287,7 @@ struct MediaLibrarySnapshotTests {
         try await store.commit(SnapshotFixtures.asset)
         let assets = try await store.loadAssets()
 
-        assertSnapshot(
+        assertSnapshotComparison(
             of: assets,
             as: .customDump,
         )
@@ -316,7 +324,7 @@ struct MediaLibrarySnapshotTests {
         )
         let persisted = try #require(try await store.ingestionJournal.snapshot().entries.first)
 
-        assertSnapshot(
+        assertSnapshotComparison(
             of: persisted,
             as: .customDump,
         )
@@ -327,7 +335,7 @@ struct MediaLibrarySnapshotTests {
     func emptyLibraryCompactPhone() throws {
         let scale = try NativeSnapshotScale.current(capture: #function, target: "ApplicationFoundation")
         let configuration = scale.configuration(DeterministicTestSupport.compactPhone)
-        assertSnapshot(
+        assertSnapshotComparison(
             of: view(state: .init()),
             as: .image(layout: .device(config: configuration), traits: configuration.traits),
             named: scale.referenceName(nil),
@@ -370,7 +378,7 @@ struct MediaLibrarySnapshotTests {
         for (widthName, originalConfiguration) in layouts {
             let configuration = scale.configuration(originalConfiguration)
             for density in MediaGridDensity.allCases {
-                assertSnapshot(
+                assertSnapshotComparison(
                     of: view(state: state, density: density, pipeline: imagePipeline),
                     as: .image(layout: .device(config: configuration), traits: configuration.traits),
                     named: scale.referenceName("library-grid-\(widthName)-\(density.rawValue)"),
@@ -384,7 +392,7 @@ struct MediaLibrarySnapshotTests {
         let scale = try NativeSnapshotScale.current(capture: #function, target: "ApplicationFoundation")
         let configuration = scale.configuration(DeterministicTestSupport.regularWidthIPad)
         let state = MediaLibraryFeature.State(assets: [SnapshotFixtures.asset])
-        assertSnapshot(
+        assertSnapshotComparison(
             of: view(state: state),
             as: .image(layout: .device(config: configuration), traits: configuration.traits),
             named: scale.referenceName(nil),
@@ -398,7 +406,7 @@ struct MediaLibrarySnapshotTests {
         var state = MediaLibraryFeature.State()
         state.error = .unsupportedMedia
 
-        assertSnapshot(
+        assertSnapshotComparison(
             of: view(state: state),
             as: .image(layout: .device(config: configuration), traits: configuration.traits),
             named: scale.referenceName(nil),
@@ -455,7 +463,7 @@ struct MediaLibrarySnapshotTests {
             contents: contents,
             revision: 1,
         )
-        assertSnapshot(of: projection, as: .customDump)
+        assertSnapshotComparison(of: projection, as: .customDump)
     }
 
     @Test("Collections shows a favorite and a named album on a compact phone")
@@ -466,7 +474,7 @@ struct MediaLibrarySnapshotTests {
             MediaCollectionsView(store: collectionStore(), onLock: {})
                 .navigationTitle("Collections")
         }
-        assertSnapshot(
+        assertSnapshotComparison(
             of: view,
             as: .image(layout: .device(config: configuration), traits: configuration.traits),
             named: scale.referenceName(nil),
@@ -488,7 +496,7 @@ struct MediaLibrarySnapshotTests {
         .environment(\.locale, DeterministicTestSupport.referenceLocale)
         .environment(\.calendar, DeterministicTestSupport.referenceCalendar)
         .environment(\.timeZone, DeterministicTestSupport.referenceTimeZone)
-        assertSnapshot(
+        assertSnapshotComparison(
             of: view,
             as: .image(layout: .device(config: configuration), traits: configuration.traits),
             named: scale.referenceName(nil),
@@ -507,7 +515,7 @@ struct MediaLibrarySnapshotTests {
                 onLock: {},
             )
         }
-        assertSnapshot(
+        assertSnapshotComparison(
             of: view,
             as: .image(layout: .device(config: configuration), traits: configuration.traits),
             named: scale.referenceName(nil),
@@ -518,7 +526,7 @@ struct MediaLibrarySnapshotTests {
     func newAlbumFromSelectionCompactPhone() throws {
         let scale = try NativeSnapshotScale.current(capture: #function, target: "ApplicationFoundation")
         let configuration = scale.configuration(DeterministicTestSupport.compactPhone)
-        assertSnapshot(
+        assertSnapshotComparison(
             of: editor(.fromSelection),
             as: .image(layout: .device(config: configuration), traits: configuration.traits),
             named: scale.referenceName(nil),
@@ -529,7 +537,7 @@ struct MediaLibrarySnapshotTests {
     func addToAlbumCompactPhone() throws {
         let scale = try NativeSnapshotScale.current(capture: #function, target: "ApplicationFoundation")
         let configuration = scale.configuration(DeterministicTestSupport.compactPhone)
-        assertSnapshot(
+        assertSnapshotComparison(
             of: editor(.addToAlbum([SnapshotFixtures.assetID])),
             as: .image(layout: .device(config: configuration), traits: configuration.traits),
             named: scale.referenceName(nil),
@@ -540,7 +548,7 @@ struct MediaLibrarySnapshotTests {
     func deleteAlbumConfirmationCompactPhone() throws {
         let scale = try NativeSnapshotScale.current(capture: #function, target: "ApplicationFoundation")
         let configuration = scale.configuration(DeterministicTestSupport.compactPhone)
-        assertSnapshot(
+        assertSnapshotComparison(
             of: editor(.delete(SnapshotFixtures.album.id)),
             as: .image(layout: .device(config: configuration), traits: configuration.traits),
             named: scale.referenceName(nil),
@@ -559,7 +567,7 @@ struct MediaLibrarySnapshotTests {
             namingInline: true,
             close: {},
         )
-        assertSnapshot(
+        assertSnapshotComparison(
             of: view,
             as: .image(layout: .device(config: configuration), traits: configuration.traits),
             named: scale.referenceName(nil),

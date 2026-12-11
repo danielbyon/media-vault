@@ -1017,7 +1017,6 @@ extension AppHostedUITests {
                     store: lockedStore,
                     layout: layout,
                     phase: .locked,
-                    name: "root-content-v1-calculator",
                     calculatorPersistenceLoad: lockedPersistenceLoad,
                 )
 
@@ -1030,7 +1029,6 @@ extension AppHostedUITests {
                     store: authenticatedStore,
                     layout: layout,
                     phase: .authenticated,
-                    name: "root-content-v1-library",
                 )
 
                 let resumedStart = ContinuousClock.now
@@ -1049,8 +1047,7 @@ extension AppHostedUITests {
                 try await assertRootPresentationSnapshotState(
                     store: resumedStore,
                     layout: layout,
-                    phase: .authenticated,
-                    name: "root-content-v1-library",
+                    phase: .resumed,
                 )
 
                 let expiredStart = ContinuousClock.now
@@ -1071,8 +1068,7 @@ extension AppHostedUITests {
                 try await assertRootPresentationSnapshotState(
                     store: expiredStore,
                     layout: layout,
-                    phase: .locked,
-                    name: "root-content-v1-calculator",
+                    phase: .expired,
                     calculatorPersistenceLoad: expiredPersistenceLoad,
                 )
             }
@@ -1454,18 +1450,12 @@ extension AppHostedUITests {
         private func assertRootPresentationSnapshotState(
             store: StoreOf<RootFeature>,
             layout: RootPrivacySnapshotLayout,
-            phase: VaultFeaturePhase,
-            name: String,
+            phase: RootPresentationSnapshotPhase,
             calculatorPersistenceLoad: CalculatorPersistenceLoadSignal? = nil,
         ) async throws {
             await prepareRootSnapshotLibrary(store)
-            guard phase == .locked || phase == .authenticated else {
-                Issue.record("Root content snapshots require a locked or authenticated vault")
-                return
-            }
-
-            #expect(store.state.vault.phase == phase)
-            if phase == .authenticated {
+            #expect(store.state.vault.phase == phase.vaultPhase)
+            if phase.vaultPhase == .authenticated {
                 #expect(store.state.vault.shell.selectedTab == .library)
                 #expect(store.state.vault.shell.library.assets.isEmpty)
                 #expect(!store.state.vault.shell.library.isLoading)
@@ -1498,17 +1488,16 @@ extension AppHostedUITests {
                 }
                 try expectRootPrivacyState(
                     host,
-                    phase: phase,
+                    phase: phase.vaultPhase,
                     returnPending: false,
                     coverVisible: false,
                 )
                 try await awaitCoreAnimationCommit()
-                let snapshotName = "\(name)-\(layout.snapshotName)"
-                if phase == .locked {
+                if phase.vaultPhase == .locked {
                     try assertRootPresentationContentSnapshot(
                         of: store.decoySession.rootView,
                         layout: layout,
-                        name: snapshotName,
+                        phase: phase,
                     )
                 } else {
                     try assertRootPresentationContentSnapshot(
@@ -1519,7 +1508,7 @@ extension AppHostedUITests {
                             ),
                         ),
                         layout: layout,
-                        name: snapshotName,
+                        phase: phase,
                     )
                 }
             } catch {
@@ -1532,11 +1521,13 @@ extension AppHostedUITests {
         private func assertRootPresentationContentSnapshot(
             of content: some View,
             layout: RootPrivacySnapshotLayout,
-            name: String,
+            phase: RootPresentationSnapshotPhase,
         ) throws {
+            let surface = phase.vaultPhase == .locked ? "calculator" : "library"
+            let name = "root-content-v1-\(surface)-\(layout.snapshotName)"
             let scale = try NativeSnapshotScale.current(capture: name, target: "AppHostedTests")
             let configuration = scale.configuration(layout.imageConfiguration)
-            assertSnapshot(
+            assertSnapshotComparison(
                 of: content
                     .environment(\.scenePhase, .active)
                     .environment(\.horizontalSizeClass, layout.horizontalSizeClass)
@@ -1546,6 +1537,8 @@ extension AppHostedUITests {
                     traits: configuration.traits,
                 ),
                 named: scale.referenceName(name),
+                phase: phase.rawValue,
+                testName: "assertRootPresentationContentSnapshot-of-layout-name",
             )
         }
 
@@ -2405,6 +2398,25 @@ private final class ScenePrivacyCoverTestModel {
     func recordCoverageUpdate(_ isCovered: Bool) {
         receivedUpdates.append(isCovered)
         onCoverageUpdate?(isCovered)
+    }
+}
+
+/// Identifies the lifecycle transition that produced each hosted content comparison.
+private enum RootPresentationSnapshotPhase: String {
+    case locked
+    case authenticated
+    case resumed
+    case expired
+
+    var vaultPhase: VaultFeaturePhase {
+        switch self {
+        case .locked,
+             .expired:
+            .locked
+        case .authenticated,
+             .resumed:
+            .authenticated
+        }
     }
 }
 

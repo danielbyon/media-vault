@@ -17,6 +17,12 @@ public struct NativeSnapshotScale: Sendable {
     /// The native pixels rendered per point.
     public let value: CGFloat
 
+    /// Reads the destination display independently of the traits supplied by a snapshot fixture.
+    @MainActor
+    static var destinationScale: CGFloat {
+        UIScreen.main.scale
+    }
+
     /// Validates explicit qualification settings without changing the native scale.
     public static func resolve(
         nativeScale: CGFloat,
@@ -48,7 +54,7 @@ public struct NativeSnapshotScale: Sendable {
     @MainActor
     public static func current(capture: String, target: String) throws -> Self {
         let environment = ProcessInfo.processInfo.environment
-        let nativeScale = UIScreen.main.scale
+        let nativeScale = destinationScale
         let result = Result { try resolve(nativeScale: nativeScale, environment: environment) }
         let validationError: String? =
             switch result {

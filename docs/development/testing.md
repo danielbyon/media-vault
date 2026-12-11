@@ -1,5 +1,10 @@
 # Test Gates
 
+Use the [testing architecture](../adr/0001-testing-architecture.md) when choosing
+a test. The [test and qualification audit](../testing-audit.md) identifies the
+test families, their required arguments and captures, and the checks that run
+separately from CI.
+
 Local and CI test gates require Xcode 27.2 release build `27B52` and the iOS
 27.2 simulator runtime build `24B8117`. The toolchain wrapper checks both before
 running a command and stops if either is missing. It does not download simulator
@@ -7,7 +12,7 @@ runtimes. CI also records the runner image, source revision, and selected
 simulator UDID.
 
 Three test commands run as blocking CI gates. `make test` checks functional
-behavior on iPhone and the hosted privacy sentinel on iPad.
+behavior on iPhone and hosted privacy behavior on iPad.
 `make test-snapshots` compares visual snapshots against the canonical 2x iPad
 baseline. `make test-native-snapshots` qualifies the focused root and hosted
 snapshots at the destination's native scale, defaulting to the 3x iPhone.
@@ -34,8 +39,8 @@ pixel-perfect full-window images.
 `make test` runs Layer A and the app-hosted part of Layer B. The iPhone
 invocations skip root-surface snapshots, hosted presentation snapshots, and
 the five package snapshot suites. A separate App invocation on the canonical
-iPad runs `rootPrivacyCoverSynchronouslyOccludesPrivateSentinel`; on iPad that
-test exercises both the compact and regular fixtures. Shell navigation and
+iPad runs sentinel occlusion, viewer-token retirement and loaded-viewer pixel
+occlusion with both compact and regular fixtures. Shell navigation and
 Lock-control UI tests run separately in the `BrowserTabOverviewUITests`
 scheme. `make test-snapshots` runs Layer C and the repository's other exact
 visual suites. UIKit protection is checked through state, accessibility,
@@ -122,15 +127,21 @@ are:
 - `-skip-testing:'AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/rootPresentationSnapshotsCoverPrimaryShellStates()'`
 - `-skip-testing:'AppHostedTests/AppHostedUITests/MediaGridPreferencesProtectionTests/atomicPublicationPreservesVaultProtection()'`
 
-The package atomic-publication test must pass. It checks successful initial
-and replacement writes, the published file attributes and backup exclusion,
-changed archive bytes, and reload. The hosted test is still directly selectable
-for device qualification. On a physical device it requires `.complete` after
-both writes and attaches the observed attributes. Reassess the
-[recorded device evidence](https://github.com/danielbyon/media-vault/pull/129)
-if publication or replacement changes, the protection or backup policy changes,
-or the supported device configuration changes in a way that affects those
-guarantees.
+The package atomic-publication test must pass. Both the initial write and the
+replacement must succeed. Check the published file's protection and backup
+exclusion **before reload** because loading reapplies protection. Verify
+changed bytes and the reloaded value. On a failed replacement, the predecessor
+must remain intact and stale writes must stay fenced. The simulator may
+return `nil` for the protection attribute. Check the app's request for
+`.complete` and its failure handling whenever the writer changes.
+
+The hosted method remains directly selectable for investigating an observed
+protection failure. On hardware it requires `.complete` after both writes and
+attaches the observed attributes. Its earlier iPhone result remains evidence
+for `ce404947`. The approved file-protection boundary retires the dedicated
+device gate for proving iOS lock-state or encryption enforcement. Changes to
+the writer still require evidence for first-party publication, protection
+requests, backup exclusion and integrity. [Historical device result](https://github.com/danielbyon/media-vault/pull/129) · [Approved boundary](https://github.com/danielbyon/media-vault/issues/143#issuecomment-7606663117)
 
 The ApplicationFoundation package scheme runs every test target except these
 five snapshot suites:
@@ -169,9 +180,11 @@ stored metadata. Earlier process-memory measurements remain in
 That measurement had no enforced threshold. Physical iPhone viewer retention
 is tracked in [Issue #133](https://github.com/danielbyon/media-vault/issues/133).
 
-`make all` runs `lint`, `build`, and `test`, including the iPad sentinel test.
-It does not run snapshot suites. Snapshot evidence comes from
-`make test-snapshots`.
+`make all` runs `lint`, `build`, and the functional gate. Lint includes
+release-identity and whitespace checks and compiler-backed SwiftLint analysis.
+Build covers Debug and Release on iPhone and Debug on iPad. Run
+`make test-snapshots` and `make test-native-snapshots` separately for the
+two required snapshot gates.
 
 ## 2. Two-times iPad snapshot gate
 
@@ -242,17 +255,21 @@ The ApplicationFoundation scheme runs these five package snapshot suites:
 
 The historical privacy migration went from 32 to 34 package snapshot tests
 and kept 5 App snapshot tests.
-Both result bundles must contain passing results for their required
-selections. The App result checks the three root image methods, the root
-structural method and the hosted presentation method by identity. The package
-result checks each selected suite and the required adaptive grid, still-image
-viewer and privacy-cover calculator methods.
+Match both bundles to the required methods and comparisons. The App selection
+includes three root image methods, the root structural method and the hosted
+presentation method. For the package selection, the adaptive grid alone has
+12 comparisons across three layouts and four densities. Each needs a match
+even when the containing method passes.
 
-Baseline HEAD contains 37 snapshot methods and 65 reference files: 61 PNG
-files and 4 text files. The canonical 2x baseline contains 39 methods and 55 reference
-files: 51 PNG files and 4 text files. It adds one hosted root-presentation
-method, a two-case calculator suite, four hosted content references, and two
-calculator references, and retires the 16 full-window lifecycle images.
+Before the privacy migration, the snapshot suites contained 37 methods and
+65 references (61 PNGs and four text files). The migration produced the
+39-method, 55-reference canonical baseline below. It added the hosted root
+presentation method and two calculator methods, added six content and
+calculator references, and retired 16 full-window lifecycle images. At the
+audited revision `d32411e`, 52 handwritten methods made 87 canonical
+comparisons against 83 files (77 PNGs and six text references). The four
+extra comparisons are the hosted phases that share reference files. The
+audited cases and paths are in the [qualification audit](../testing-audit.md).
 
 | Suite | Snapshot methods | PNG references | Text references |
 | --- | ---: | ---: | ---: |
@@ -322,13 +339,12 @@ and Library content through SnapshotTesting's native SwiftUI strategy. The
 separate calculator suite tests the production UIKit calculator view. Snapshot
 comparisons remain exact.
 
-The tests post `UIScene` lifecycle notifications through `NotificationCenter`
-and use an injected clock for expiry cases. These notifications are synthetic:
-they do not exercise the operating system's background and suspension path or
-qualify physical-device lifecycle behavior. TAC-3 and TAC-4 still require
-separate device evidence. A background notification or observed process
-identifier does not establish OS suspension. Accessibility qualification is
-tracked separately under Issue #59.
+The hosted tests post `UIScene` notifications and use an injected clock for
+expiry. Physical lifecycle acceptance has its own evidence. The owner observed
+real iPhone expiry/return and single-scene iPad transitions. The iPhone record
+also includes same-process suspension/resumption evidence. Preserve those
+results at their recorded revisions. The accessibility portions of PAC-1 and
+TAC-5 remain with the pre-launch audit. [Lifecycle disposition](https://github.com/danielbyon/media-vault/issues/9) · [Accessibility audit](https://github.com/danielbyon/media-vault/issues/59)
 
 Snapshot recording remains disabled by
 `TEST_RUNNER_SNAPSHOT_TESTING_RECORD=never`; a missing reference fails the
@@ -339,11 +355,13 @@ comparison evidence.
 
 ### 2a. Focused native-scale qualification
 
-The 55 canonical reference files remain unchanged: 51 PNGs and four text files.
-Seven additional 3x PNGs bring the reference inventory to 62 files without adding
-snapshot methods. At 2x, root and hosted content assertions retain their existing
-reference identities. At 3x, root image names use `.3x.png`, and hosted content
-names end in `-3x.png`. The five package snapshot suites remain qualified at 2x.
+When native-scale qualification was introduced, seven 3x PNGs supplemented
+the 55 canonical references. The focused gate uses three root image references
+ending in `.3x.png` and four hosted references ending in `-3x.png`. It also
+runs the root structural comparison. The five package snapshot suites run in
+the canonical 2x gate. At `d32411e`, a further 24 Media Library 3x PNGs
+belonged to direct selections, bringing the tracked inventory to 114 files.
+Their selection and owning methods are in the [audit](../testing-audit.md).
 
 `make test-native-snapshots` uses `NATIVE_SNAPSHOT_DESTINATION`, which defaults
 to `IPHONE_DESTINATION`, and `NATIVE_SNAPSHOT_EXPECTED_SCALE=3`. An explicit 2x
@@ -381,7 +399,7 @@ validation are attempted even if the first selection fails.
 
 Each summary must report the exact total and passed counts, zero failed tests,
 and zero skipped tests. The target exports all attachments for each bundle.
-The inline Python standard-library validator reads `manifest.json`, resolves
+The native environment validator reads `manifest.json`, resolves
 receipt files through `exportedFileName`, and recognizes their
 `native-snapshot-environment` prefix through either that name or
 `suggestedHumanReadableName`. Exporter suffixes do not change receipt identity.
@@ -400,7 +418,9 @@ The Make invocation clears ambient `NATIVE_SNAPSHOT_QUALIFICATION`,
 passes `TEST_RUNNER_NATIVE_SNAPSHOT_QUALIFICATION=1`,
 `TEST_RUNNER_NATIVE_SNAPSHOT_EXPECTED_SCALE=2` or `3`, and
 `TEST_RUNNER_SNAPSHOT_TESTING_RECORD=never` through Xcode's runner transport.
-The receipts prove what the test process received and which scale it used.
+The environment receipts establish what the test process received and which
+scale it used. Use the successful comparison evidence to identify each
+reference and, for the hosted method, each lifecycle phase that used it.
 Direct Xcode runs without these overrides are allowed for development; their
 receipts do not qualify the run.
 
@@ -409,101 +429,98 @@ top inset on iPhone. These are accepted native test-host geometries. They do
 not establish physical-device layout or lifecycle behavior, and the two scales
 need not produce identical point geometry.
 
-Every invocation creates a fresh evidence directory below
-`TEST_RESULTS_DIRECTORY`, or below
-`NATIVE_SNAPSHOT_BUILD_DIRECTORY/TestResults` when that option is unset.
-Both bundles, all attachment exports, summaries, Xcode logs, export logs, and
-validation logs remain there after build cleanup, including on failure.
-Interrupted runs can leave partial evidence; partial evidence does not qualify.
+When a native selection fails, start with `AppTests-xcodebuild.log` or
+`AppHostedTests-xcodebuild.log` beside the bundle. The corresponding
+`-export.log` and `-validation.log` record the attachment export and the
+native environment checks.
 
 ## 3. Result bundles and failure handling
 
-`make test` and `make test-snapshots` treat `TEST_RESULTS_DIRECTORY` as optional.
-When set, each test invocation writes an `xcresult` bundle below the temporary
-test root and copies it into the external directory before the temporary root is removed. When unset, result bundles stay
-inside the temporary root and are deleted with the rest of the build artifacts.
+Set `TEST_RESULTS_DIRECTORY` to keep the results of a local run. Each of the
+three Make commands creates a fresh subdirectory there. Xcode writes every
+`.xcresult` directly into it. Build cleanup removes the temporary DerivedData
+and leaves the evidence written so far. With the variable unset, the functional
+and canonical commands keep their results in the temporary build directory and
+remove them on exit. The native command retains results by default under
+`NATIVE_SNAPSHOT_BUILD_DIRECTORY/TestResults`. [Makefile](../../Makefile)
 
-After each `xcodebuild test` invocation, the Makefile reads that scheme's own
-bundle with `xcresulttool get test-results summary --path <bundle> --compact`.
-A missing or unreadable bundle, a summary without `totalTestCount`, and a zero
-count each produce a distinct explicit diagnostic and mark the command as
-failed. `make test` stops at its first failure.
+To trace `App.xcresult` to its source and simulator, read the records beside
+it. The other bundles follow the same naming convention.
 
-`make test-snapshots` runs both schemes even when the first scheme fails. It
-records each scheme's `xcodebuild` status and result-bundle validation status
-independently, attempts validation for both bundles regardless of either
-`xcodebuild` result, and reports every failure category it observed. The target
-exits nonzero when any status fails; a later passing scheme cannot clear an
-earlier failure. Preserved `xcresult` bundles remain the source for the
-per-scheme executed counts.
+1. Make writes one `run.json` per command. It records `command`, a fresh `runID`,
+   `commit`, `tree` and `candidate`. A clean checkout uses its commit SHA
+   as the candidate. A local run with uncommitted changes uses a digest of
+   the commit and edits. CI requires the event SHA and records the GitHub run
+   ID, attempt and job under `workflow`.
+2. `App.launch.json` records the actual `xcodebuild` arguments (`argv`), the
+   verified simulator name and UDID, and the runtime version and build. Its
+   invocation UUID identifies this Xcode call within the Make run.
+   After Xcode succeeds, `App.result.json` pairs that UUID with the bundle's
+   root object ID (`rootID`) from `Info.plist`.
+3. `App-summary.json` reports the result and destination.
+   `App.xcresult.selection.json` contains the detailed test tree. Make checks
+   the summary against the launch and the executed methods and arguments
+   against the expected selection. Snapshot commands also check the required
+   comparisons using the receipts in `App-attachments/`.
+4. After these checks pass, `App.validated.json` records SHA-256 digests for
+   the bundle, the launch and result records, and the required exports and
+   logs. The bundle digest covers the path and contents of every file,
+   including every XCResult `Data` object. For snapshots the attachment digest
+   also covers the manifest and exported files. [Result exporter](../../Scripts/export-test-result.sh) · [Evidence checks](../../Scripts/test_evidence.py)
 
-`make test` validates each bundle immediately after that scheme's test
-command, so a validation failure stops the target before the second scheme
-starts. `make test-snapshots` also validates each bundle immediately after its
-scheme's test command, but a validation failure does not stop the second scheme;
-it records the failure and continues. The target reports every failure it
-observed.
+`make test` stops at the first failed invocation or evidence check. Each
+snapshot command continues to the second selection if the first fails.
+It attempts to validate both bundles and exits nonzero on any Xcode or
+validation failure.
 
-Both snapshot `xcodebuild test` commands set
-`TEST_RUNNER_SNAPSHOT_TESTING_RECORD=never`. `TEST_RUNNER_` is Xcode's
-test-runner environment propagation prefix, and the test process receives the
-suffix as `SNAPSHOT_TESTING_RECORD=never`. SnapshotTesting therefore fails when
-an expected reference is missing instead of creating one. A comparison failure
-against an existing reference still fails and still attaches its actual,
-reference, and difference artifacts to the result bundle. Neither behavior
-replaces a tracked reference.
+The snapshot commands pass `TEST_RUNNER_SNAPSHOT_TESTING_RECORD=never` through
+Xcode. The test process receives `SNAPSHOT_TESTING_RECORD=never`. A required
+comparison must fail on a missing reference or a mismatch. For an image
+mismatch, inspect the actual, reference and difference attachments. A test or
+preview can have its own recording policy, so also check its effective
+configuration and the reference files after the run.
 
 ## 4. Continuous integration
 
-`.github/workflows/tests.yml` defines three jobs.
+The Tests workflow requires all three jobs. Use the artifact for the attempt
+you are investigating. [Tests workflow](../../.github/workflows/tests.yml)
 
-1. `test`, named `iOS tests`, is the blocking gate. It runs `make test` on the
-   iPhone destination and has no `continue-on-error` setting.
-2. `snapshot-qualification`, named
-   `Snapshot qualification (2x iPad)`, runs `make test-snapshots` on the 2x iPad
-   destination. It has no `continue-on-error` setting, so a snapshot mismatch,
-   build failure, simulator failure, or timeout fails the job and the `Tests`
-   workflow.
+| Actions job | Make command | Required `.xcresult` bundles |
+| --- | --- | --- |
+| `test` · iOS tests | `make test` | `App`, `ApplicationFoundation` and `ViewerInteraction` on iPhone, `App-iPadPrivacy` on iPad |
+| `snapshot-qualification` · Snapshot qualification (2x iPad) | `make test-snapshots` | `App` and `ApplicationFoundation` on iPad |
+| `native-snapshot-qualification` · Native snapshot qualification (3x iPhone) | `make test-native-snapshots` | `AppTests` and `AppHostedTests` on iPhone |
 
-3. `native-snapshot-qualification`, named
-   `Native snapshot qualification (3x iPhone)`, runs the focused native target
-   with a 60-minute job timeout and a 45-minute test-step timeout. It uses the
-   same pinned `xcode-27` runner, Xcode/runtime preflight, and package cache.
-   A failed command blocks the workflow. An `always()` upload preserves the
-   bundles and exported evidence under
-   `native-3x-iphone-snapshot-evidence-run-<run>-attempt-<attempt>`.
+On attempt 1, download `iphone-test-evidence` for the functional job or
+`2x-ipad-snapshot-evidence` for the canonical job. Reruns append `-attempt-N`
+to those names. Native runs always use
+`native-3x-iphone-snapshot-evidence-run-<run-id>-attempt-N`.
 
-The functional job passes `TEST_RESULTS_DIRECTORY` so both iPhone bundles survive
-the run, and an `if: always()` step uploads them as the `iphone-test-evidence`
-artifact. A missing bundle is reported as a warning, and an upload failure does
-not change the test step outcome or the blocking gate.
+Each job tees the Make command's output and errors to `command.log` in its
+`run-<run-id>-attempt-N` directory. The step uses `pipefail` so a failing
+Make command still fails the step.
 
-The jobs are separate so their time budgets are independent. The snapshot
-job has a 60-minute job timeout and a 45-minute timeout on the test step, so a
-hung snapshot run cannot consume the iPhone job's time budget, and the snapshot
-outcome is visible on its own job. The snapshot job is also a required gate. A
-failed command can mean a reference mismatch, a build error, an unavailable
-simulator destination, or a timeout; inspect its artifact or job log before
-attributing a cause. The job's final step reports the observed step outcomes to
-the workflow run summary and deliberately stays cause-neutral.
+Before upload, the retention action requires a nonempty `command.log`, one
+Make run for this candidate, job and attempt, and the exact bundle set for
+the command. It checks each bundle against its launch and the independently
+verified destination, then recomputes the digests in its `.validated.json`.
+For the functional job, `App-iPadPrivacy` must match the separately verified
+iPad UDID. The three other bundles must match the iPhone UDID.
 
-A passing snapshot command confirms that the committed 2x references match in
-the automated run and that both schemes recorded positive test counts. It does
-not constitute final owner visual approval; that approval is a separate
-acceptance decision.
+Validation, upload and reporting each use `always()` so a failed test or
+validation can still leave an artifact for diagnosis. The job summary records
+the test, validation and upload outcomes. Qualification requires all three to
+succeed and the upload to return a positive numeric artifact ID, a URL and a
+SHA-256 digest (64 hexadecimal characters). Preserve the original failed,
+skipped or cancelled attempt and its available diagnostics when a rerun
+succeeds. [Retention action](../../.github/actions/retain-test-evidence/action.yml)
 
-The snapshot job preserves evidence on failure. The test step passes
-`TEST_RESULTS_DIRECTORY` so each `xcresult` bundle is copied out of the
-temporary test root, and the upload step runs with `if: always()` to publish the
-`2x-ipad-snapshot-evidence` artifact. The step timeout is shorter than the job
-timeout so a hung test run still reaches that upload step. A missing artifact is
-reported as a warning, and a skipped job or missing artifact must not be read as
-snapshot qualification.
-
-If the `xcode-27` runner does not have the iPad Pro 11-inch (M5) iOS 27.2
-destination, the snapshot job fails and therefore the `Tests` workflow fails.
-The preflight also requires Xcode 27.2 build `27B52` and runtime build
-`24B8117`. Its logs and result bundle are preserved for diagnosis.
+The functional job has an 80-minute budget. Both snapshot jobs allow 45
+minutes for Make within a 60-minute job, leaving time to upload after a test
+step timeout. If preflight fails before any tests start, use the job log to
+check the destination, Xcode 27.2 build `27B52` and runtime build `24B8117`.
+A successful automated comparison establishes agreement with the reviewed
+reference. The owner decides whether that reference depicts the intended appearance.
 
 Each CI job resolves its own simulator UDID through `make verify-test-destination`
 or `make verify-snapshot-destination`. The Makefile owns the expected device names
@@ -512,28 +529,119 @@ available device with the complete expected name in the pinned runtime and build
 and checks that the App scheme lists its UDID as an available destination. Duplicate
 names fail unless `VERIFIED_SIMULATOR_UDID` selects one valid device explicitly.
 
-For `make test`, CI passes the preflight iPhone UDID as `VERIFIED_SIMULATOR_UDID`.
-The iPad privacy sentinel resolves separately using `IPAD_DESTINATION`, which
-defaults to the canonical iPad. `VERIFIED_IPAD_SIMULATOR_UDID` can pin a specific
-eligible device. Local runs resolve both destinations at the start of the target.
-The snapshot target uses `VERIFIED_SIMULATOR_UDID` for its canonical iPad
-destination.
+For `make test`, CI passes the iPhone and iPad preflight results as
+`VERIFIED_SIMULATOR_UDID` and `VERIFIED_IPAD_SIMULATOR_UDID`, respectively.
+Local runs resolve `IPHONE_DESTINATION` and `IPAD_DESTINATION` at the start
+of the target. The canonical snapshot job passes the iPad UDID as
+`VERIFIED_SIMULATOR_UDID`.
+
 Before each test invocation, the helper checks the intended scheme's destinations
 and rechecks simulator availability, then executes
 `xcodebuild -destination 'platform=iOS Simulator,id=<verified-UDID>'`. Its log records
 the expected and resolved names, runtime identifier and build, UDID, and executed
 command. A device that becomes unavailable causes that invocation to fail.
 
+Verified builds and tests pass `-skipMacroValidation` once. The Prefire pilot
+also passes `-skipPackagePluginValidation` explicitly. The helper removes duplicate
+flags before logging the command or writing the launch record. Destination and
+version checks use their usual read-only commands.
+
 Run `make destination-test` for the host regression suite. It uses synthetic
-inventories and records the commands received at the execution boundary, including
-all three Make test targets. It does not create, erase, or modify simulators.
+inventories and records the commands received at the execution boundary for
+all three Make test targets. CI also runs `make clean-test` against disposable
+Git checkouts and `make tools` to bootstrap pinned Swift tools.
 
 ## 5. Changing the selection
 
-The suite selectors and canonical destination are defined once near the top of
-the Makefile. When adding or removing a snapshot suite, update both the Makefile
-selector and this document, then verify executed and skipped counts from a fresh
-`xcresult` bundle.
+1. Identify the claim, owning target and suite in the [audit](../testing-audit.md).
+   For a new parameter or snapshot, name the required argument, presentation
+   state or lifecycle phase, reference path, destination and expected number
+   of comparisons. Record why an intentionally repeated execution belongs on
+   each destination. Keep separately scheduled checks with their existing gate.
+2. Review the method and argument expectations and the list of comparisons
+   independently of runner output. Check the scheme or package target membership
+   and the selectors in the Makefile. A file can contain a snapshot suite and
+   a separately selected behavior suite. [Method and argument roster](../../Scripts/test-selections.json) · [Capture expectations](../../Scripts/snapshot_capture_expectations.py)
+3. Match the detailed result tree and comparison evidence to the expectations
+   for that command. Include the candidate revision, destination model and UDID,
+   runtime/build, native scale where relevant, run attempt and result bundle.
+   Count a capture after its exact comparison succeeds. An environment receipt
+   taken before comparison only identifies the rendering conditions. Reject
+   missing, unreadable, skipped, failed, duplicate or ambiguously attributed evidence.
+   When locked and expired share a calculator reference, both phases must
+   perform their own comparison on each required layout.
+4. Exercise a passing control and then omit one method with its siblings still
+   passing. Also remove one parameter and one comparison from a surviving
+   method. Check that duplicating one phase, substituting another bundle, and
+   withholding an artifact each fail for the intended reason. Use the existing
+   harness for result-format cases and an actual run for discovery, comparison
+   and destination behavior.
+
+### 5a. Fixtures and reference changes
+
+Use `FoundationTestSupport` for reusable clocks, IDs, dates and device
+configurations. The feature owns its synthetic media, resource authority,
+state and store. Give previews and snapshots the same nonshipping fixture
+builder for the production view. Fix locale, calendar and time zone when
+formatting matters. Preserve Los Angeles chronology where the fixture calls
+for it and UTC for the adaptive grid. Wait for the observable load or
+transition. Each test target owns its references under
+`__Snapshots__`. The two existing Calculator canvas previews are development
+fixtures. [Shared support](../../Packages/ApplicationFoundation/Sources/FoundationTestSupport/DeterministicTestSupport.swift) · [Calculator previews](../../Packages/ApplicationFoundation/Sources/CalculatorFeature/CalculatorView.swift)
+
+1. For an intended visual change, identify the affected states and paths and
+   inspect the old reference, actual render and difference. In a separate
+   local run, enable recording only for the intended tests on the matching
+   toolchain, device and scale. Review the changed PNGs or text and their
+   file list. Keep the temporary recording override out of the submitted diff.
+2. Restore comparison-only settings and rerun the affected qualification
+   commands. Compare reference paths and content hashes before and after
+   qualifying, including on failure. A newly written file is a change even
+   when all tracked files have the same hashes. CI must never record to pass.
+3. The proposed Prefire pilot uses `preview_default_enabled: false` and
+   explicitly includes each qualification preview. Require comparison mode,
+   `.never` recording, precision `1` and perceptual precision `1`.
+   Reject preview-level recording or precision overrides and `PREFIRE_RENDER`.
+   Exercise missing-reference and changed-pixel failures. Bind each successful
+   capture to its real screen scale, pixel dimensions and reviewed path. Inspect
+   Release link inputs, embedded products and resources for preview fixtures,
+   the generator, test libraries and Playbook. The executable pilot requires
+   its own approval. [SnapshotTesting recording precedence](https://github.com/pointfreeco/swift-snapshot-testing/blob/59a99c458de4d2dee580529b61b4f78dca7b7fa6/Sources/SnapshotTesting/AssertSnapshot.swift#L300-L305)
+
+### 5b. Exceptions and inherited acceptance
+
+For a material replacement or exclusion, obtain approval for the proposed
+scope before changing the test. Record the original identity, unique claim,
+proposed substitute or exclusion, failure modes and remaining risk. Keep the
+old gate through qualification. Retire it only under the applicable disposition.
+For a transfer, name the owner, dependencies, due gate and acceptance criteria.
+A later pass leaves a prior failure or inconclusive result in its original record.
+For integration, give a non-authoring reviewer the approved contract, policy
+pin, baseline-to-candidate diff, source, tests and audit dispositions. Review
+corrections against the cumulative change. The orchestrator inspects the
+source, tests, actual integration revision and applicable CI evidence.
+
+| Obligation | Timing and evidence |
+| --- | --- |
+| Accessibility and system preferences | Use inexpensive feature checks for first-party labels, values, traits, actions and reading order. Pre-launch acceptance includes VoiceOver, Voice Control, Switch Control, focus, Lock across five destinations, Dynamic Type and system preferences. [Accessibility audit](https://github.com/danielbyon/media-vault/issues/59) |
+| Privacy, release identity and exceptional UI interactions | The release audits cover privacy manifests, system exposure and outbound data, release configuration and production logging, and exceptional cold launch, credentials/permissions, import/share/export, lock/resume, icon and browser interactions. Each keeps its own schedule. [Privacy](https://github.com/danielbyon/media-vault/issues/60) · [Release identity](https://github.com/danielbyon/media-vault/issues/61) · [XCUITest](https://github.com/danielbyon/media-vault/issues/62) |
+| Still-image viewer memory | Physical iPhone memory attribution remains **UNVERIFIED** before v1. The earlier integration exception applies to the viewer foundation. Preserve the accepted iPad evidence and its candidate. [Device qualification](https://github.com/danielbyon/media-vault/issues/133) |
+| Integrated Media Library acceptance | The 22 reconciliation holds were released. Shared authority, viewer, grid and integrated acceptance keep their individual prerequisites. The grid-preference backup decision stays with its owner before affected persistence work. Integrated iPhone/iPad acceptance remains a release obligation. [Consolidation closeout](https://github.com/danielbyon/media-vault/issues/131#issuecomment-7603803696) · [Acceptance and dependencies](https://github.com/danielbyon/media-vault/issues/142) |
+
+The earlier grid device result and its physical rerun trigger are historical.
+The current first-party checks are described under the functional gate. The
+same boundary applies to protection requests before reading or publishing
+Browser sessions, vault resources and import staging. Preserve atomic promotion,
+rollback, byte/hash integrity and recovery. [Grid closeout](https://github.com/danielbyon/media-vault/issues/21#issuecomment-7321471638) · [Prior adjudication](https://github.com/danielbyon/media-vault/issues/132#issuecomment-7537565406) · [Prior approval](https://github.com/danielbyon/media-vault/issues/132#issuecomment-7537653993) · [Publication correction](https://github.com/danielbyon/media-vault/pull/135#issuecomment-7540499338)
+
+Downloads remain suspended. The frozen candidate's locked-read observation,
+failed sentinel, inconclusive protected-data result and allowlisted simulator
+skip keep their recorded status. The replacement candidate still has distinct
+WebKit handoff, scratch ownership, re-protection and recovery obligations.
+Reconcile its physical-gate wording when that work resumes. Any change to
+the default `.complete` class needs its own security disposition. The
+historical audit retains its original policy, failures and corrections.
+[Frozen contract](https://github.com/danielbyon/media-vault/issues/42#issuecomment-7172138528) · [Current downloads contract](https://github.com/danielbyon/media-vault/issues/42) · [Prior audit closeout](https://github.com/danielbyon/media-vault/issues/132#issuecomment-7570798417)
 
 ## 6. Baseline local qualification (2026-11-09)
 

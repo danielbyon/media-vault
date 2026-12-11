@@ -60,6 +60,20 @@ if ! rg -q '<string>\$\(APP_DISPLAY_NAME\)</string>' App/Resources/Info.plist \
   exit 1
 fi
 
+# The published issue snapshot quotes the release identity. Verify its original
+# bytes and location before excluding it from the text scan.
+readonly review_archive="docs/issue-131-review/publication-evidence/live-issue-snapshot.json"
+readonly review_sha256="543b85a9697db99ff6c8f96e3fae921ea1f768106b43158d82dcc3fd92b71bf4"
+if [[ ! -f "$review_archive" || -L "$review_archive" ||
+      "$(realpath "$review_archive")" != "$(pwd -P)/$review_archive" ]]; then
+  printf 'Expected regular, non-symlink review archive at %s.\n' "$review_archive" >&2
+  exit 1
+fi
+if ! printf '%s *%s\n' "$review_sha256" "$review_archive" | shasum -a 256 --check --status; then
+  printf 'Review archive SHA-256 mismatch at %s.\n' "$review_archive" >&2
+  exit 1
+fi
+
 assert_identity_isolated() {
   local value="$1"
   local description="$2"
@@ -74,6 +88,7 @@ assert_identity_isolated() {
     --glob '!.serena/**' \
     --glob '!App/Configuration/**' \
     --glob '!App/Resources/**' \
+    --glob "!/$review_archive" \
     --glob '!docs/design/icon-family/artwork/**' \
     --glob '!.build/**' \
     --glob '!.swiftpm/**'); then

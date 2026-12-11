@@ -4,10 +4,12 @@
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -45,103 +47,125 @@ elif tool == "xcrun":
     elif args[:4] == ["xcresulttool", "get", "test-results", "summary"]:
         bundle = pathlib.Path(args[args.index("--path") + 1])
         summary = bundle / "summary.json"
-        print(summary.read_text() if summary.exists() else '{"totalTestCount": 3}')
+        print(summary.read_text())
         if os.environ.get("SCENARIO") == "summary-error": sys.exit(2)
     elif args[:4] == ["xcresulttool", "get", "test-results", "tests"]:
-        bundle = pathlib.Path(args[args.index("--path") + 1]).stem
+        bundle = pathlib.Path(args[args.index("--path") + 1])
         scenario = os.environ.get("SCENARIO", "")
+        executions = [json.loads(line) for line in (root / "executed.jsonl").read_text().splitlines()]
+        command = next(cmd for cmd in reversed(executions) if "-resultBundlePath" in cmd and
+                       pathlib.Path(cmd[cmd.index("-resultBundlePath") + 1]) == bundle)
+        scheme = command[command.index("-scheme") + 1]
+        udid = command[command.index("-destination") + 1].rsplit("=", 1)[-1]
+        devices = json.loads((root / "devices.json").read_text())["devices"]
+        device = next(item for items in devices.values() for item in items if item["udid"] == udid)
 
-        def test(identifier, arguments=()):
-            return dict(nodeType="Test Case", nodeIdentifier=identifier, name=identifier,
-                        result="Passed", children=[dict(nodeType="Arguments", name=value,
-                                                         result="Passed") for value in arguments])
+        # Apply the recorded xcodebuild selectors to the source inventory. The mock exporter
+        # must also expose an accidentally added method when a recipe drops a skip or filter.
+        inventory = json.loads(pathlib.Path("Scripts/test-selections.json").read_text())
+        catalog = {}
+        profiles = ["functional-app", "functional-package", "viewer-ui", "canonical-app", "canonical-package"]
+        if device["name"].startswith("iPad"):
+            profiles.append("ipad-privacy")
+        for name in profiles:
+            profile = inventory["profiles"][name]
+            if profile["scheme"] == scheme:
+                for suite, methods in profile["suites"].items():
+                    catalog.update({suite + "/" + method: rows for method, rows in methods.items()})
+        for method in inventory["separatelySelectable"]:
+            if scheme == ("BrowserTabOverviewUITests" if method.startswith("BrowserTabOverviewUITests/") else "App"):
+                catalog[method] = {}
 
-        def group(name, tests, kind="Unit test bundle"):
-            return dict(nodeType=kind, name=name, children=tests)
+        def matches(selector, method):
+            return method == selector or method.removesuffix("()") == selector or method.startswith(selector + "/")
 
-        layouts = (".compactIPhone", ".regularWidthIPad")
-        surfaces = (".loaded", ".zoomed", ".info", ".albumEditor", ".dismissal",
-                    ".finishingDismissal", ".dismissalInterruptedByPanel")
-        pixels = [f"{surface}, {layout}" for surface in surfaces for layout in layouts]
-        prefix = "AppHostedUITests/ScenePrivacyCoverTests/"
-        app = [
-            group("AppTests", [test("RootSurfaceSnapshotTests/" + method + "()")
-                              for method in ("compactPhoneSnapshot", "largePhoneSnapshot",
-                                             "regularWidthIPadSnapshot", "rootStateSnapshot")]),
-            group("AppHostedTests", [test(prefix + "rootPresentationSnapshotsCoverPrimaryShellStates()")]),
-        ]
-        packages = [
-            group("AppFeatureTests", [test("VaultFeatureViewSnapshotTests/setupCompactPhone()")]),
-            group("CalculatorFeatureTests", [test("CalculatorViewSnapshotTests/initialCompactPhone()")]),
-            group("BrowserFeatureTests", [test("BrowserViewSnapshotTests/freshStartPage()")]),
-            group("MediaLibraryTests", [
-                test("MediaLibrarySnapshotTests/" + method + "()")
-                for method in ("adaptiveLibraryGridSnapshots", "committedStillRegularWidthIPad", "favoritesCompactPhone",
-                               "stillImageViewer",
-                               "stillImageViewerZoom", "populatedStillImageViewer")
-            ] + [test("MediaGridPreferencesStoreTests/atomicPublicationPreservesVaultProtection()")]),
-            group("PresentationSupportTests", [
-                test("ScenePrivacyCoverCalculatorSnapshotTests/compactPhoneSnapshot()"),
-                test("ScenePrivacyCoverCalculatorSnapshotTests/regularIPadSnapshot()"),
-            ]),
-        ]
-        privacy = [group("AppHostedTests", [
-            test(prefix + "rootPrivacyCoverSynchronouslyOccludesPrivateSentinel(_:)", layouts),
-            test(prefix + "nativeConcealmentRetiresViewerToken(_:)", layouts),
-            test(prefix + "nativeConcealmentOccludesLoadedViewer(_:_:)", pixels),
-        ])]
-        view = [group("BrowserTabOverviewUITests", [
-            test("BrowserTabOverviewScrollUITests/testMediaViewerNativeGesturesAndChrome()"),
-            test("BrowserTabOverviewScrollUITests/testGridPreferenceAlertWaitsForViewerDismissal()"),
-        ], kind="UI test bundle")]
-        repetitions = [dict(nodeType="Repetition", name=str(index), result="Passed") for index in (1, 2)]
-        if scenario == "duplicate-viewer-run":
-            view[0]["children"][0]["children"] = repetitions
-        if scenario == "nested-duplicate-viewer-run":
-            configuration = group("Debug", repetitions, "Test Plan Configuration")
-            view[0]["children"][0]["children"] = [group("iPhone", [configuration], "Device")]
-        if scenario == "failed-nested-wrapper":
-            wrapper = group("Wrapper", [repetitions[0]], "Test Suite")
-            wrapper["result"] = "Failed"
-            view[0]["children"][0]["children"] = [wrapper]
-        if scenario == "missing-run-result":
-            view[0]["children"][0]["children"] = [group("Run", [], "Test Case Run")]
-        if scenario == "nested-privacy-argument":
-            argument = privacy[0]["children"][2]["children"][0]
-            argument["children"] = [dict(nodeType="Arguments", name=argument["name"], result="Passed")]
-        if scenario == "duplicate-privacy-run":
-            privacy[0]["children"][2]["children"][0]["children"] = repetitions
-        if scenario == "missing-regular-ipad-image":
-            packages[3]["children"].pop(1)
-        if scenario == "missing-viewer-case":
-            privacy[0]["children"][2]["children"].pop()
-        if scenario == "duplicate-case":
-            cases = privacy[0]["children"][2]["children"]
-            cases[-1] = cases[0]
-        if scenario == "skip-layout":
-            privacy[0]["children"][0]["children"][1]["result"] = "Skipped"
-        if scenario == "fail-retirement":
-            privacy[0]["children"][1]["children"][1]["result"] = "Failed"
-        if scenario == "missing-root-method":
-            app[0]["children"].pop(0)
-        if scenario == "duplicate-root-method":
-            app[0]["children"].append(app[0]["children"][0])
+        only = [arg.split(":", 1)[1] for arg in command if arg.startswith("-only-testing:")]
+        skip = [arg.split(":", 1)[1] for arg in command if arg.startswith("-skip-testing:")]
+        project = "ApplicationFoundation" if scheme == "ApplicationFoundation-Package" else "App"
+        base_url = "test://com.apple.xcode/" + project + "/"
+        selected = {}
+        for method, rows in catalog.items():
+            if (only and not any(matches(s, method) for s in only)) or any(matches(s, method) for s in skip):
+                continue
+            url = base_url + method
+            selected[method] = dict(nodeType="Test Case", nodeIdentifier=method.split("/", 1)[1],
+                                    nodeIdentifierURL=url, result="Passed",
+                                    children=[dict(nodeType="Arguments", name=row, result="Passed",
+                                                   nodeIdentifierURL=url + "?args=" + token) for row, token in rows.items()])
+
+        root_image = "AppTests/RootSurfaceSnapshotTests/compactPhoneSnapshot()"
+        host = "AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/"
+        snapshots = "MediaLibraryTests/MediaLibrarySnapshotTests/"
+        viewer = "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testMediaViewerNativeGesturesAndChrome()"
+        omissions = {
+            "missing-root-method": root_image,
+            "missing-hosted-snapshot-method": host + "rootPresentationSnapshotsCoverPrimaryShellStates()",
+            "missing-regular-ipad-image": snapshots + "committedStillRegularWidthIPad()",
+            "missing-snapshot-sibling": "AppFeatureTests/VaultFeatureViewSnapshotTests/authenticationLargePhone()",
+            "missing-protection": "MediaLibraryTests/MediaGridPreferencesStoreTests/atomicPublicationPreservesVaultProtection()",
+            "missing-functional-hosted-method": "AppHostedTests/AppHostedUITests/AppHostedBrowserProfileTests/browserMountRestoresSelectedTabAfterEntry()",
+            "missing-native-gesture": viewer,
+        }
+        if scenario in omissions:
+            selected.pop(omissions[scenario], None)
         if scenario == "missing-snapshot-family":
-            packages.pop(0)
-        if scenario == "missing-protection":
-            packages[3]["children"].pop()
-        groups = {"App": app, "AppTests": app[:1], "App-iPadPrivacy": privacy,
-                  "ApplicationFoundation": packages, "ViewerInteraction": view}[bundle]
-        if scenario == "unreadable-selection":
-            print("{")
-        else:
-            print(json.dumps({"testNodes": [group("Scheme", groups, "Test Plan")]}))
-        failed_bundles = {"selection-command-failed": "App",
-                          "package-selection-command-failed": "ApplicationFoundation",
-                          "privacy-selection-command-failed": "App-iPadPrivacy",
-                          "viewer-selection-command-failed": "ViewerInteraction"}
-        if failed_bundles.get(scenario) == bundle:
-            sys.exit(2)
+            selected = {k: v for k, v in selected.items() if not k.startswith("AppFeatureTests/VaultFeatureViewSnapshotTests/")}
+        if scenario == "duplicate-root-method" and root_image in selected:
+            selected[root_image + "#duplicate"] = selected[root_image]
+        repetitions = [dict(nodeType="Repetition", name=str(n), result="Passed") for n in (1, 2)]
+        if viewer in selected:
+            runs = selected[viewer]["children"]
+            if scenario == "duplicate-viewer-run":
+                runs.extend(repetitions)
+            if scenario == "nested-duplicate-viewer-run":
+                runs.append(dict(nodeType="Device", children=[dict(nodeType="Test Plan Configuration", children=repetitions)]))
+            if scenario == "failed-nested-wrapper":
+                runs.append(dict(nodeType="Test Suite", result="Failed", children=repetitions[:1]))
+            if scenario == "missing-run-result":
+                runs.append(dict(nodeType="Test Case Run"))
+        if bundle.stem == "App-iPadPrivacy":
+            pixels = selected[host + "nativeConcealmentOccludesLoadedViewer(_:_:)"]["children"]
+            if scenario == "nested-privacy-argument":
+                pixels[0]["children"] = [pixels[0].copy()]
+            if scenario == "duplicate-privacy-run":
+                pixels[0]["children"] = repetitions
+            if scenario == "missing-viewer-case":
+                pixels.pop()
+            if scenario == "duplicate-case":
+                pixels[-1] = pixels[0]
+            if scenario == "skip-layout":
+                selected[host + "rootPrivacyCoverSynchronouslyOccludesPrivateSentinel(_:)"]["children"][1]["result"] = "Skipped"
+            if scenario == "fail-retirement":
+                selected[host + "nativeConcealmentRetiresViewerToken(_:)"]["children"][1]["result"] = "Failed"
+        package_case = "FoundationTestSupportTests/NativeSnapshotScaleTests/unsupportedScale(_:)"
+        if scenario == "missing-package-argument" and package_case in selected:
+            selected[package_case]["children"].pop()
+
+        bundles, suites = {}, {}
+        for method, case in selected.items():
+            suite = method.rsplit("/", 1)[0]
+            target = suite.split("/", 1)[0]
+            if target not in bundles:
+                kind = "UI test bundle" if target == "BrowserTabOverviewUITests" else "Unit test bundle"
+                bundles[target] = dict(nodeType=kind, name=target, result="Passed",
+                                       nodeIdentifierURL=base_url + target, children=[])
+            if suite not in suites:
+                suites[suite] = dict(nodeType="Test Suite", name=suite, result="Passed",
+                                     nodeIdentifierURL=base_url + suite, children=[])
+                bundles[target]["children"].append(suites[suite])
+            suites[suite]["children"].append(case)
+        result_device = dict(deviceId=udid, osVersion="27.2", platform="iOS Simulator")
+        if scenario == "wrong-selection-device":
+            result_device["deviceId"] = "33333333-3333-4333-8333-333333333333"
+        if scenario == "wrong-selection-runtime":
+            result_device["osVersion"] = "27.1"
+        plan = dict(nodeType="Test Plan", name=scheme, result="Passed", children=list(bundles.values()))
+        print("{" if scenario == "unreadable-selection" else json.dumps(dict(testNodes=[plan], devices=[result_device])))
+        failed_bundles = {"selection-command-failed": "App", "package-selection-command-failed": "ApplicationFoundation",
+                          "privacy-selection-command-failed": "App-iPadPrivacy", "viewer-selection-command-failed": "ViewerInteraction",
+                          "native-root-selection-command-failed": "AppTests", "native-hosted-selection-command-failed": "AppHostedTests"}
+        if failed_bundles.get(scenario) == bundle.stem:
+            sys.exit("fixture could not export selection for " + bundle.stem)
     elif args[:3] == ["xcresulttool", "export", "attachments"]:
         bundle = pathlib.Path(args[args.index("--path") + 1])
         output = pathlib.Path(args[args.index("--output-path") + 1])
@@ -165,13 +189,38 @@ elif tool == "xcodebuild":
             if os.environ.get("SCENARIO") == "missing-bundle": sys.exit(0)
             bundle = pathlib.Path(args[args.index("-resultBundlePath") + 1])
             bundle.mkdir(parents=True)
+            import plistlib, uuid
+            (bundle / "Info.plist").write_bytes(plistlib.dumps({"rootId": {"hash": str(uuid.uuid4())}}))
+            (bundle / "Data").mkdir()
+            (bundle / "Data" / "test-object").write_bytes(b"fixture payload")
+            udid = args[args.index("-destination") + 1].split("id=")[1]
+            devices = json.loads((root / "devices.json").read_text())["devices"]
+            device = next(d for entries in devices.values() for d in entries if d["udid"] == udid)
+            result_device = {"deviceId": udid, "deviceName": device["name"], "osVersion": "27.2",
+                             "osBuildNumber": "24B8117", "platform": "iOS Simulator"}
+            if os.environ.get("SCENARIO") == "wrong-result-runtime":
+                result_device["osBuildNumber"] = "wrong"
+            # Xcode 27.2 counts test methods overall and expanded parameter cases per device.
+            method_count, case_count = {
+                "test": {"App": (86, 98), "ApplicationFoundation": (665, 744),
+                         "App-iPadPrivacy": (3, 18), "ViewerInteraction": (2, 2)},
+                "test-snapshots": {"App": (5, 5), "ApplicationFoundation": (47, 47)},
+                "test-native-snapshots": {"AppTests": (4, 4), "AppHostedTests": (1, 1)},
+            }[os.environ["TEST_EVIDENCE_COMMAND"]][bundle.stem]
+            passing = {"failedTests": 0, "skippedTests": 0, "expectedFailures": 0}
+            config = dict(passing, device=result_device, passedTests=case_count)
+            summary = dict(passing, devicesAndConfigurations=[config], result="Passed", testFailures=[],
+                           totalTestCount=method_count, passedTests=method_count)
+            scenario = os.environ.get("SCENARIO", "")
+            if scenario == "inconsistent-summary-total" and bundle.stem == "ApplicationFoundation":
+                summary.update(totalTestCount=3, passedTests=3)
+            if scenario == "inconsistent-device-total" and bundle.stem == "App":
+                config["passedTests"] = method_count
+            (bundle / "summary.json").write_text(json.dumps(summary))
             if os.environ.get("TEST_RUNNER_NATIVE_SNAPSHOT_QUALIFICATION") == "1":
                 with (root / "environment.jsonl").open("a") as stream:
                     stream.write(json.dumps(dict(os.environ)) + "\n")
                 hosted = "Hosted" in bundle.name
-                scenario = os.environ.get("SCENARIO", "")
-                summary = dict(totalTestCount=1 if hosted else 4, passedTests=1 if hosted else 4,
-                               failedTests=0, skippedTests=0)
                 if scenario == "zero": summary["totalTestCount"] = 0
                 if scenario == "bad-summary": summary = "not a summary"
                 if scenario == "boolean-count": summary["skippedTests"] = False
@@ -217,17 +266,37 @@ elif tool == "xcodebuild":
                 (exports / "manifest.json").write_text("{" if scenario == "bad-manifest" else json.dumps(manifest))
                 if scenario == "no-manifest": (exports / "manifest.json").unlink()
                 if scenario == "xcode-failure" and not hosted: sys.exit(65)
+            if os.environ.get("TEST_RUNNER_SNAPSHOT_EVIDENCE_COMMAND") in ("test-snapshots", "test-native-snapshots"):
+                sys.path.insert(0, str(pathlib.Path.cwd() / "Scripts/tests"))
+                from snapshot_capture_fixture import append_snapshot_captures
+                scale = int(os.environ.get("TEST_RUNNER_NATIVE_SNAPSHOT_EXPECTED_SCALE", "2"))
+                append_snapshot_captures(bundle, os.environ, scale, os.environ.get("SCENARIO", ""))
 else:
     sys.exit("Unexpected tool: " + tool)
 '''
 
 
 class DestinationTests(unittest.TestCase):
+    def fixture_environment(self):
+        # Nested Make and Git processes must write only into this disposable fixture.
+        return {
+            "PATH": f"{self.bin}:{os.environ['PATH']}", "HOME": str(self.root), "TMPDIR": str(self.root),
+            "DEVELOPER_DIR": "/fixture/Xcode", "FIXTURE_ROOT": str(self.root),
+            "GITHUB_OUTPUT": str(self.root / "outputs"), "PYTHONDONTWRITEBYTECODE": "1",
+        }
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         self.bin = self.root / "bin"
+        self.env = self.fixture_environment()
+        # The recipes verify the source revision before running the simulated Xcode commands.
+        subprocess.run(["git", "init", "-q", str(self.root)], env=self.env, check=True)
+        (self.root / ".git" / "info" / "exclude").write_text("*\n")
+        subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                        "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false",
+                        "commit", "--allow-empty", "-qm", "fixture"], cwd=self.root, env=self.env, check=True)
         self.bin.mkdir()
         for name in ("xcrun", "xcodebuild", "swift"):
             path = self.bin / name
@@ -236,9 +305,6 @@ class DestinationTests(unittest.TestCase):
         self.wrapper = self.bin / "wrapper"
         self.wrapper.write_text('#!/usr/bin/env bash\nexec "$@"\n')
         self.wrapper.chmod(0o755)
-        self.env = dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}",
-                        DEVELOPER_DIR="/fixture/Xcode", FIXTURE_ROOT=str(self.root),
-                        GITHUB_OUTPUT=str(self.root / "outputs"), PYTHONDONTWRITEBYTECODE="1")
         self.devices = {"devices": {RUNTIME: [self.device()]}}
         self.runtimes = {"runtimes": [{"identifier": RUNTIME, "version": "27.2",
                                       "buildversion": "24B8117", "isAvailable": True}]}
@@ -256,11 +322,11 @@ class DestinationTests(unittest.TestCase):
         (self.root / "runtimes.json").write_text(json.dumps(self.runtimes))
         (self.root / "destinations.txt").write_text("\n".join(self.destinations))
 
-    def verify(self, expected="", destination=NAME, execute=False):
+    def verify(self, expected="", destination=NAME, execute=False, flags=(), actions=("test",)):
         self.write_inventory()
         command = ["bash", str(ROOT / "Scripts/verify-xcode-27.2-destination.sh"), destination, expected]
         if execute:
-            command += ["--", "xcodebuild", "-workspace", "App.xcworkspace", "-scheme", "App", "test"]
+            command += ["--", "xcodebuild", *flags, "-workspace", "App.xcworkspace", "-scheme", "App", *actions]
         return subprocess.run(command, env=self.env, cwd=ROOT, text=True, capture_output=True)
 
     def executions(self):
@@ -363,6 +429,70 @@ class DestinationTests(unittest.TestCase):
         self.assertEqual(executed[executed.index("-destination") + 1],
                          "platform=iOS Simulator,id=11111111-1111-4111-8111-111111111111")
 
+    def test_normalized_flags_match_the_execution_log(self):
+        macro = "-skipMacroValidation"
+        plugin = "-skipPackagePluginValidation"
+        for flags in ((), (macro,), (plugin,), (macro, plugin, macro, plugin)):
+            with self.subTest(flags=flags):
+                result = self.verify(execute=True, flags=flags, actions=("test", "-quiet"))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                args = self.executions()[-1]
+                self.assertEqual(args.count(macro), 1)
+                self.assertEqual(args.count(plugin), int(plugin in flags))
+                logged, = [line for line in result.stderr.splitlines() if line.startswith("Executing: ")]
+                self.assertEqual(shlex.split(logged[len("Executing: "):]), ["xcodebuild", *args])
+
+    def test_combined_default_and_inspection_commands(self):
+        for actions, expected in [((), 1), (("clean", "build"), 1),
+                                  (("build", "-showBuildTimingSummary"), 1),
+                                  (("-derivedDataPath", "archive"), 1),
+                                  (("-derivedDataPath", "build", "clean"), 0), (("build-for-testing",), 1),
+                                  (("test-without-building",), 1), (("clean",), 0),
+                                  (("-showBuildSettings",), 0), (("test", "-enumerate-tests"), 1),
+                                  (("test-without-building", "-enumerate-tests",
+                                    "-test-enumeration-output-path", "summary"), 0),
+                                  (("test-without-building", "-enumerate-tests",
+                                    "-test-enumeration-output-path", "test"), 0)]:
+            with self.subTest(actions=actions):
+                result = self.verify(execute=True, actions=actions)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.executions()[-1].count("-skipMacroValidation"), expected)
+
+    def test_enumeration_preserves_flag_shaped_output_filenames(self):
+        for filename in ("-skipMacroValidation", "-skipPackagePluginValidation"):
+            with self.subTest(filename=filename):
+                result = self.verify(execute=True, actions=("test", "-enumerate-tests",
+                                                            "-test-enumeration-output-path", filename))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                args = self.executions()[-1]
+                self.assertEqual(args[-2:], ["-test-enumeration-output-path", filename])
+                self.assertEqual(args[:-2].count("-skipMacroValidation"), 1)
+                self.assertNotIn("-skipPackagePluginValidation", args[:-2])
+
+    def test_building_enumeration_records_the_effective_command(self):
+        self.env["TEST_EVIDENCE_COMMAND"] = "test"
+        for flags in ((), ("-skipMacroValidation", "-skipMacroValidation",
+                           "-skipPackagePluginValidation", "-skipPackagePluginValidation")):
+            with self.subTest(flags=flags):
+                directory = self.root / ("explicit-flags" if flags else "default-flags")
+                directory.mkdir()
+                subprocess.run(["python3", "-B", "Scripts/test_evidence.py", "start", "test", str(directory)],
+                               cwd=ROOT, env=self.env, check=True)
+                bundle = directory / "App.xcresult"
+                result = self.verify(execute=True, flags=flags, actions=(
+                    "-resultBundlePath", str(bundle), "-only-testing:AppTests", "test", "-enumerate-tests",
+                ))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                args = self.executions()[-1]
+                self.assertEqual(args[-3:], ["-only-testing:AppTests", "test", "-enumerate-tests"])
+                self.assertEqual(args.count("-skipMacroValidation"), 1)
+                self.assertEqual(args.count("-skipPackagePluginValidation"), int(bool(flags)))
+                logged, = [line.removeprefix("Executing: ") for line in result.stderr.splitlines()
+                           if line.startswith("Executing: ")]
+                launch = json.loads(bundle.with_suffix(".launch.json").read_text())
+                self.assertEqual(launch["argv"], ["xcodebuild", *args])
+                self.assertEqual(shlex.split(logged), launch["argv"])
+
     def test_make_binds_each_invocation_to_its_expected_destination(self):
         checkout = self.root / "checkout"
         checkout.mkdir()
@@ -391,11 +521,27 @@ class DestinationTests(unittest.TestCase):
                     expected_udids = [UDID, UDID]
                 self.write_inventory()
                 (self.root / "executed.jsonl").unlink(missing_ok=True)
-                result = subprocess.run([MAKE, target, f"XCODE_WRAPPER={self.wrapper}",
+                evidence = self.root / ("retained-" + target)
+                options = ("XCODEBUILD_OPTIONS=-skipPackagePluginValidation -skipPackagePluginValidation"
+                           if target == "test-snapshots" else "XCODEBUILD_OPTIONS=-skipMacroValidation")
+                result = subprocess.run([MAKE, target, options, f"XCODE_WRAPPER={self.wrapper}",
+                                         f"TEST_RESULTS_DIRECTORY={evidence}",
                                          f"VERIFIED_SIMULATOR_UDID={UDID}", f"PATH={self.env['PATH']}"],
                                         cwd=checkout, env=self.env, text=True, capture_output=True)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 commands = self.executions()
+                for args in commands:
+                    self.assertEqual(args.count("-skipMacroValidation"), 1)
+                    self.assertEqual(args.count("-skipPackagePluginValidation"), int(target == "test-snapshots"))
+                    if "-resultBundlePath" in args:
+                        bundle = Path(args[args.index("-resultBundlePath") + 1])
+                        launch = json.loads(bundle.with_suffix(".launch.json").read_text())
+                        self.assertEqual(launch["argv"], ["xcodebuild", *args])
+                check = (["bash", "Scripts/tests/test-evidence-retention.sh", str(evidence), UDID, ipad_udid]
+                         if target == "test" else
+                         ["python3", "-B", "Scripts/test_evidence.py", "retained", target, str(evidence), UDID])
+                retained = subprocess.run(check, cwd=checkout, env=self.env, text=True, capture_output=True)
+                self.assertEqual(retained.returncode, 0, retained.stdout + retained.stderr)
                 self.assertEqual([args[args.index("-scheme") + 1] for args in commands],
                                  expected_schemes)
                 self.assertEqual([args[args.index("-destination") + 1].rsplit("=", 1)[-1]
@@ -437,6 +583,26 @@ class DestinationTests(unittest.TestCase):
                     self.assertIn("expected 14 distinct passing cases", missing_viewer.stderr)
 
 
+    def test_make_leaves_callers_ci_evidence_directory_empty(self):
+        caller = self.root / "real-job-evidence"
+        caller.mkdir()
+        with patch.dict(os.environ, TEST_RESULTS_DIRECTORY=str(caller), GITHUB_ACTIONS="true",
+                        GITHUB_SHA="a" * 40, GITHUB_RUN_ID="123", GITHUB_RUN_ATTEMPT="2", GITHUB_JOB="test",
+                        GITHUB_OUTPUT=str(caller / "outputs"), MAKEFLAGS=f" -- TEST_RESULTS_DIRECTORY={caller}"):
+            env = self.fixture_environment()
+        checkout = self.root / "checkout"
+        checkout.mkdir()
+        shutil.copy2(ROOT / "Makefile", checkout / "Makefile")
+        (checkout / "Scripts").symlink_to(ROOT / "Scripts", target_is_directory=True)
+        ipad = "iPad Pro 11-inch (M5)"
+        self.devices = {"devices": {RUNTIME: [self.device(name=ipad)]}}
+        self.destinations = [self.destination(name=ipad)]
+        self.write_inventory()
+        result = subprocess.run([MAKE, "test-snapshots", f"XCODE_WRAPPER={self.wrapper}"],
+                                cwd=checkout, env=env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(list(caller.iterdir()), [])
+
     def test_make_rejects_incomplete_required_selections(self):
         checkout = self.root / "selection-checkout"
         checkout.mkdir()
@@ -458,12 +624,33 @@ class DestinationTests(unittest.TestCase):
             ("test", "duplicate-privacy-run"), ("test", "nested-duplicate-viewer-run"),
             ("test", "nested-privacy-argument"), ("test", "missing-run-result"),
             ("test", "failed-nested-wrapper"),
+            ("test", "missing-functional-hosted-method"), ("test", "missing-package-argument"),
+            ("test", "missing-native-gesture"), ("test", "wrong-selection-device"),
+            ("test", "wrong-selection-runtime"),
             ("test", "viewer-selection-command-failed"), ("test", "package-selection-command-failed"),
             ("test", "privacy-selection-command-failed"), ("test-snapshots", "missing-root-method"),
             ("test-snapshots", "missing-regular-ipad-image"),
+            ("test-snapshots", "missing-comparison"), ("test-snapshots", "duplicate-comparison-phase"),
+            ("test", "wrong-result-runtime"), ("test-snapshots", "inconsistent-summary-total"),
+            ("test", "inconsistent-device-total"),
             ("test-snapshots", "duplicate-root-method"), ("test-snapshots", "missing-snapshot-family"),
+            ("test-snapshots", "missing-snapshot-sibling"),
             ("test-snapshots", "unreadable-selection"), ("test-snapshots", "selection-command-failed"),
         )
+        hosted_snapshot = "AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/rootPresentationSnapshotsCoverPrimaryShellStates()"
+        required_stderr = {
+            "missing-comparison": (
+                f"missing comparison: {hosted_snapshot} [expired]",
+                "missing comparison: MediaLibraryTests/MediaLibrarySnapshotTests/adaptiveLibraryGridSnapshots() [comparison]",
+            ),
+            "duplicate-comparison-phase": (
+                f"missing comparison: {hosted_snapshot} [resumed]",
+                f"unexpected or duplicated comparison: {hosted_snapshot} [authenticated]",
+            ),
+            "wrong-result-runtime": ("Test evidence invalid: App.xcresult: summary destination/runtime differs from launch",),
+            "inconsistent-summary-total": ("summary totalTestCount: expected 47, found 3",),
+            "inconsistent-device-total": ("device configuration passedTests: expected 98, found 86",),
+        }
         for target, scenario in environments:
             with self.subTest(scenario=scenario):
                 (self.root / "executed.jsonl").unlink(missing_ok=True)
@@ -473,6 +660,18 @@ class DestinationTests(unittest.TestCase):
                     cwd=checkout, env=dict(self.env, SCENARIO=scenario), text=True, capture_output=True,
                 )
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                if scenario in required_stderr:
+                    for message in required_stderr[scenario]:
+                        self.assertIn(message, result.stderr)
+                else:
+                    diagnostic = {
+                        "missing-functional-hosted-method": "missing required methods (1): AppHostedTests",
+                        "missing-package-argument": "distinct passing cases for FoundationTestSupportTests/NativeSnapshotScaleTests/unsupportedScale",
+                        "missing-native-gesture": "missing required methods (1): BrowserTabOverviewUITests",
+                        "missing-snapshot-sibling": "missing required methods (1): AppFeatureTests/VaultFeatureViewSnapshotTests/authenticationLargePhone",
+                    }.get(scenario, "fixture could not export selection" if scenario.endswith("command-failed")
+                          else "Required test selection invalid")
+                    self.assertIn(diagnostic, result.stdout + result.stderr)
                 if target == "test-snapshots":
                     self.assertEqual(len(self.executions()), 2, result.stdout + result.stderr)
 
@@ -520,6 +719,10 @@ class DestinationTests(unittest.TestCase):
             self.assertEqual(env["TEST_RUNNER_SNAPSHOT_TESTING_RECORD"], "never")
         self.assertEqual(len(list((self.root / "evidence").glob("*/*.xcresult"))), 2)
         self.assertEqual(len(list((self.root / "evidence").glob("*/*-attachments/manifest.json"))), 2)
+        retained = subprocess.run(["python3", "-B", "Scripts/test_evidence.py", "retained", "test-native-snapshots",
+                                   str(self.root / "evidence"), UDID], cwd=self.root / "native-checkout",
+                                  env=self.env, text=True, capture_output=True)
+        self.assertEqual(retained.returncode, 0, retained.stdout + retained.stderr)
 
     def test_native_recipe_accepts_explicit_2x_destination(self):
         name = "iPad Pro 11-inch (M5)"
@@ -546,6 +749,21 @@ class DestinationTests(unittest.TestCase):
         result = self.native_run("opaque-filenames")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_both_native_commands_require_their_own_method_export(self):
+        for scenario, diagnostic in (
+            ("missing-root-method", "compactPhoneSnapshot"),
+            ("missing-hosted-snapshot-method", "rootPresentationSnapshotsCoverPrimaryShellStates"),
+            ("native-root-selection-command-failed", "fixture could not export selection for AppTests"),
+            ("native-hosted-selection-command-failed", "fixture could not export selection for AppHostedTests"),
+        ):
+            with self.subTest(scenario=scenario):
+                (self.root / "executed.jsonl").unlink(missing_ok=True)
+                result = self.native_run(scenario)
+                output = result.stdout + result.stderr
+                self.assertNotEqual(result.returncode, 0, output)
+                self.assertIn(diagnostic, output)
+                self.assertEqual(len(self.executions()), 2, output)
+
     def test_native_recipe_keeps_fresh_evidence_for_each_run(self):
         for _ in range(2):
             result = self.native_run()
@@ -570,7 +788,7 @@ class DestinationTests(unittest.TestCase):
                          "qualification", "expected", "record", "validation", "schema", "pid", "process",
                          "target", "capture", "missing", "duplicate", "attribution", "bad-json",
                          "missing-file", "bad-manifest", "no-manifest", "xcode-failure",
-                         "missing-bundle", "summary-error", "export-error"):
+                         "missing-bundle", "summary-error", "export-error", "misattributed-comparison"):
             with self.subTest(scenario=scenario):
                 (self.root / "executed.jsonl").unlink(missing_ok=True)
                 result = self.native_run(scenario)

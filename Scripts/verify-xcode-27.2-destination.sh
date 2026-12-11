@@ -22,4 +22,4 @@ if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
 fi
 
 script_directory=$(cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-exec python3 "$script_directory/resolve-xcode-27.2-destination.py" "$@"
+exec python3 -B "$script_directory/resolve-xcode-27.2-destination.py" "$@"
