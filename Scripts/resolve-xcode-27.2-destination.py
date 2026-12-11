@@ -131,22 +131,27 @@ def verify_scheme(device, arguments):
     raise ValueError(f"Verified UDID {device['udid']} is absent from scheme {scheme!r}'s available destinations.")
 
 
-def is_build_or_test(arguments):
-    """Identify actions separately from workspace names, paths and other Xcode option values."""
+def xcode_argument_groups(arguments):
+    """Keep known option operands with their option during classification and normalization."""
     options_with_values = {
         "-workspace", "-project", "-scheme", "-target", "-configuration", "-sdk", "-arch",
         "-derivedDataPath", "-clonedSourcePackagesDirPath", "-resultBundlePath", "-resultBundleVersion",
         "-parallel-testing-enabled", "-parallel-testing-worker-count", "-maximum-parallel-testing-workers",
         "-testPlan", "-testLanguage", "-testRegion", "-testProductsPath", "-xctestrun", "-xcconfig",
+        "-test-enumeration-output-path", "-test-enumeration-format", "-test-enumeration-style",
         "-jobs", "-destination-timeout", "-toolchain", "-archivePath", "-packageCachePath",
     }
     tokens = iter(arguments)
-    standalone = set()
     for token in tokens:
         if token in options_with_values:
-            next(tokens, None)
-        else:
-            standalone.add(token)
+            operand = next(tokens, None)
+            if operand is not None:
+                yield (token, operand)
+                continue
+        yield (token,)
+
+
+def is_build_or_test(standalone):
     inspection = {"-showdestinations", "-showBuildSettings", "-showBuildSettingsForIndex",
                   "-showTestPlans", "-showsdks", "-list", "-version", "-help",
                   "-resolvePackageDependencies"}
@@ -181,11 +186,14 @@ def main(arguments):
         resolve_device(name, device["udid"])
         # Pilot callers opt into plugin validation skipping by passing its flag.
         # Normalize once so the execution log and launch record describe the same process.
-        if is_build_or_test(command[1:]):
-            flags = ["-skipMacroValidation"]
-            if "-skipPackagePluginValidation" in command:
-                flags.append("-skipPackagePluginValidation")
-            command = [command[0], *flags, *(arg for arg in command[1:] if arg not in flags)]
+        groups = list(xcode_argument_groups(command[1:]))
+        standalone = {group[0] for group in groups if len(group) == 1}
+        if is_build_or_test(standalone):
+            flags = [("-skipMacroValidation",)]
+            if "-skipPackagePluginValidation" in standalone:
+                flags.append(("-skipPackagePluginValidation",))
+            groups = flags + [group for group in groups if group not in flags]
+            command = [command[0], *(arg for group in groups for arg in group)]
         command[1:1] = ["-destination", destination]
         print(f"Executing: {shlex.join(command)}", file=sys.stderr, flush=True)
         if os.getenv("TEST_EVIDENCE_COMMAND") and "-resultBundlePath" in command:

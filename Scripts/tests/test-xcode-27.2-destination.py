@@ -448,11 +448,26 @@ class DestinationTests(unittest.TestCase):
                                   (("-derivedDataPath", "archive"), 1),
                                   (("-derivedDataPath", "build", "clean"), 0), (("build-for-testing",), 1),
                                   (("test-without-building",), 1), (("clean",), 0),
-                                  (("-showBuildSettings",), 0), (("test", "-enumerate-tests"), 1)]:
+                                  (("-showBuildSettings",), 0), (("test", "-enumerate-tests"), 1),
+                                  (("test-without-building", "-enumerate-tests",
+                                    "-test-enumeration-output-path", "summary"), 0),
+                                  (("test-without-building", "-enumerate-tests",
+                                    "-test-enumeration-output-path", "test"), 0)]:
             with self.subTest(actions=actions):
                 result = self.verify(execute=True, actions=actions)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(self.executions()[-1].count("-skipMacroValidation"), expected)
+
+    def test_enumeration_preserves_flag_shaped_output_filenames(self):
+        for filename in ("-skipMacroValidation", "-skipPackagePluginValidation"):
+            with self.subTest(filename=filename):
+                result = self.verify(execute=True, actions=("test", "-enumerate-tests",
+                                                            "-test-enumeration-output-path", filename))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                args = self.executions()[-1]
+                self.assertEqual(args[-2:], ["-test-enumeration-output-path", filename])
+                self.assertEqual(args[:-2].count("-skipMacroValidation"), 1)
+                self.assertNotIn("-skipPackagePluginValidation", args[:-2])
 
     def test_building_enumeration_records_the_effective_command(self):
         self.env["TEST_EVIDENCE_COMMAND"] = "test"
