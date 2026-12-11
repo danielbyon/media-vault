@@ -21,14 +21,14 @@ struct RootSurfaceSnapshotTests {
     @Test("The root state has a stable structural snapshot")
     func rootStateSnapshot() {
         let store = makeRootStore()
-        assertSnapshot(of: store.state, as: .dump)
+        assertSnapshotComparison(of: store.state, as: .dump)
     }
 
     @Test("The root surface is stable on a compact iPhone")
     func compactPhoneSnapshot() throws {
         let scale = try NativeSnapshotScale.current(capture: #function, target: "AppTests")
         let configuration = scale.configuration(DeterministicTestSupport.compactPhone)
-        assertSnapshot(
+        assertSnapshotComparison(
             of: rootView(horizontalSizeClass: .compact),
             as: .image(layout: .device(config: configuration), traits: configuration.traits),
             named: scale.referenceName(nil),
@@ -39,7 +39,7 @@ struct RootSurfaceSnapshotTests {
     func largePhoneSnapshot() throws {
         let scale = try NativeSnapshotScale.current(capture: #function, target: "AppTests")
         let configuration = scale.configuration(DeterministicTestSupport.largePhone)
-        assertSnapshot(
+        assertSnapshotComparison(
             of: rootView(horizontalSizeClass: .compact),
             as: .image(layout: .device(config: configuration), traits: configuration.traits),
             named: scale.referenceName(nil),
@@ -50,7 +50,7 @@ struct RootSurfaceSnapshotTests {
     func regularWidthIPadSnapshot() throws {
         let scale = try NativeSnapshotScale.current(capture: #function, target: "AppTests")
         let configuration = scale.configuration(DeterministicTestSupport.regularWidthIPad)
-        assertSnapshot(
+        assertSnapshotComparison(
             of: rootView(horizontalSizeClass: .regular),
             as: .image(layout: .device(config: configuration), traits: configuration.traits),
             named: scale.referenceName(nil),

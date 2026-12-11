@@ -3,6 +3,7 @@
 
 import json
 import os
+from pathlib import Path
 import re
 import shlex
 import subprocess
@@ -152,6 +153,11 @@ def main(arguments):
         resolve_device(name, device["udid"])
         command[1:1] = ["-destination", destination]
         print(f"Executing: {shlex.join(command)}", file=sys.stderr, flush=True)
+        if os.getenv("TEST_EVIDENCE_COMMAND") and "-resultBundlePath" in command:
+            # Keep test-runner provenance on the same boundary that supplies Xcode's verified UDID.
+            from test_evidence import run_xcodebuild
+            bundle = Path(option(command, "-resultBundlePath", ""))
+            sys.exit(run_xcodebuild(command, bundle, device, RUNTIME_VERSION, RUNTIME_BUILD))
         os.execvp(command[0], command)
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:

@@ -38,7 +38,7 @@ struct ScenePrivacyCoverCalculatorSnapshotTests {
             frame: CGRect(origin: .zero, size: size),
         )
 
-        assertSnapshot(
+        assertSnapshotComparison(
             of: calculator,
             as: .image(
                 drawHierarchyInKeyWindow: false,

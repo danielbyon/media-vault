@@ -20,7 +20,7 @@ import Testing
 struct CalculatorViewSnapshotTests {
     @Test("The initial calculator fits the compact phone configuration")
     func initialCompactPhone() {
-        assertSnapshot(
+        assertSnapshotComparison(
             of: view(state: CalculatorFeature.State(), horizontalSizeClass: .compact),
             as: .image(layout: .device(config: DeterministicTestSupport.compactPhone)),
         )
@@ -28,7 +28,7 @@ struct CalculatorViewSnapshotTests {
 
     @Test("Regular width places calculator controls beside supporting content")
     func initialRegularWidthLayout() {
-        assertSnapshot(
+        assertSnapshotComparison(
             of: view(state: CalculatorFeature.State(), horizontalSizeClass: .regular),
             as: .image(layout: .device(config: DeterministicTestSupport.regularWidthIPad)),
         )
@@ -36,7 +36,7 @@ struct CalculatorViewSnapshotTests {
 
     @Test("A regular size class falls back to vertical layout when the available width is narrow")
     func narrowRegularWidthLayout() {
-        assertSnapshot(
+        assertSnapshotComparison(
             of: view(state: CalculatorFeature.State(), horizontalSizeClass: .regular),
             as: .image(layout: .device(config: DeterministicTestSupport.largePhone)),
         )
@@ -44,7 +44,7 @@ struct CalculatorViewSnapshotTests {
 
     @Test("Accessibility Dynamic Type keeps calculator content in the vertical layout")
     func accessibilityDynamicTypeUsesVerticalLayout() throws {
-        try assertSnapshot(
+        try assertSnapshotComparison(
             of: view(
                 state: completedState(),
                 horizontalSizeClass: .regular,
@@ -56,7 +56,7 @@ struct CalculatorViewSnapshotTests {
 
     @Test("A completed calculation and history fit the large phone configuration")
     func completedLargePhone() throws {
-        try assertSnapshot(
+        try assertSnapshotComparison(
             of: view(state: completedState(), horizontalSizeClass: .compact),
             as: .image(layout: .device(config: DeterministicTestSupport.largePhone)),
         )
@@ -66,7 +66,7 @@ struct CalculatorViewSnapshotTests {
     func errorRegularWidthIPad() {
         var state = CalculatorFeature.State(snapshot: CalculatorSnapshot(display: "7", expression: "7"))
         state.error = .invalidExpression
-        assertSnapshot(
+        assertSnapshotComparison(
             of: view(state: state, horizontalSizeClass: .regular),
             as: .image(layout: .device(config: DeterministicTestSupport.regularWidthIPad)),
         )
@@ -89,7 +89,7 @@ struct CalculatorViewSnapshotTests {
         )
 
         #expect(store.presentation.display == "1234")
-        assertSnapshot(
+        assertSnapshotComparison(
             of: decoyView(store: store, horizontalSizeClass: .regular),
             as: .image(layout: .device(config: DeterministicTestSupport.regularWidthIPad)),
         )
@@ -115,7 +115,7 @@ struct CalculatorViewSnapshotTests {
         calculator.isLoading = true
         let store = adapterStore(state: CalculatorDecoyAdapter.State(calculator: calculator))
 
-        assertSnapshot(
+        assertSnapshotComparison(
             of: decoyView(store: store, horizontalSizeClass: .regular),
             as: .image(layout: .device(config: DeterministicTestSupport.regularWidthIPad)),
         )

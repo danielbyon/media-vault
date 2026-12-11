@@ -1,0 +1,74 @@
+name: Retain test evidence
+description: Verify the result bundles and publish the available evidence for this job attempt.
+inputs:
+  command:
+    description: Make test target
+    required: true
+  directory:
+    description: Evidence directory for this attempt
+    required: true
+  device:
+    description: Verified primary simulator UDID
+    required: true
+  ipad-device:
+    description: Verified privacy simulator UDID for the functional command
+    required: false
+  name:
+    description: Artifact name
+    required: true
+  outcome:
+    description: Outcome of the test step
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Validate retained results
+      id: validate
+      if: always()
+      shell: bash
+      env:
+        COMMAND: ${{ inputs.command }}
+        DIRECTORY: ${{ inputs.directory }}
+        DEVICE: ${{ inputs.device }}
+        IPAD: ${{ inputs.ipad-device }}
+      run: python3 -B Scripts/test_evidence.py retained "$COMMAND" "$DIRECTORY" "$DEVICE" --ipad-device "$IPAD"
+
+    - name: Upload available results and diagnostics
+      id: upload
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.directory }}
+        if-no-files-found: error
+        include-hidden-files: true
+
+    - name: Report qualification and artifact identity
+      if: always()
+      shell: bash
+      env:
+        COMMAND: ${{ inputs.command }}
+        TEST: ${{ inputs.outcome }}
+        VALIDATION: ${{ steps.validate.outcome }}
+        UPLOAD: ${{ steps.upload.outcome }}
+        ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+        ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+        DIGEST: ${{ steps.upload.outputs.artifact-digest }}
+      run: |
+        {
+          printf '### `make %s`\n\n' "$COMMAND"
+          printf 'Candidate `%s`, run `%s`, attempt `%s`.\n\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+          printf 'Test command **%s**. Evidence validation **%s**. Upload **%s**.\n\n' "$TEST" "$VALIDATION" "$UPLOAD"
+          if [[ "$UPLOAD" != success || ! "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ || ! "$DIGEST" =~ ^[[:xdigit:]]{64}$ || -z "$ARTIFACT_URL" ]]; then
+            echo 'Missing artifact ID, URL or SHA-256 digest.'
+            exit 1
+          fi
+          printf '[Artifact %s](%s) · SHA-256 `%s`\n' "$ARTIFACT_ID" "$ARTIFACT_URL" "$DIGEST"
+          if [[ "$TEST" != success || "$VALIDATION" != success ]]; then
+            echo 'The artifact contains diagnostic evidence. Qualification did not complete successfully.'
+            exit 1
+          fi
+          if [[ "$COMMAND" == test-snapshots ]]; then
+            echo 'Automated reference comparisons passed. Final owner visual approval remains separate.'
+          fi
+        } >> "$GITHUB_STEP_SUMMARY"

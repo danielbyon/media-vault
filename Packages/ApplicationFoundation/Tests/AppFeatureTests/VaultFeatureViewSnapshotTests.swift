@@ -23,7 +23,7 @@ import VaultFeature
 struct VaultFeatureViewSnapshotTests {
     @Test("Setup fits the compact phone configuration")
     func setupCompactPhone() {
-        assertSnapshot(
+        assertSnapshotComparison(
             of: credentialView(state: VaultFeature.State(phase: .setup)),
             as: .image(layout: .device(config: DeterministicTestSupport.compactPhone)),
         )
@@ -31,7 +31,7 @@ struct VaultFeatureViewSnapshotTests {
 
     @Test("Password authentication fits the large phone configuration")
     func authenticationLargePhone() {
-        assertSnapshot(
+        assertSnapshotComparison(
             of: credentialView(
                 state: VaultFeature.State(
                     phase: .authentication,
@@ -44,7 +44,7 @@ struct VaultFeatureViewSnapshotTests {
 
     @Test("The authenticated shell exposes its initial library destination")
     func authenticatedShellRegularWidthIPad() {
-        assertSnapshot(
+        assertSnapshotComparison(
             of: rootView(
                 vault: VaultFeature.State(
                     phase: .authenticated,
@@ -58,7 +58,7 @@ struct VaultFeatureViewSnapshotTests {
 
     @Test("The authenticated shell fits a compact phone")
     func authenticatedShellCompactPhone() {
-        assertSnapshot(
+        assertSnapshotComparison(
             of: rootView(vault: authenticatedShellState()),
             as: .image(layout: .device(config: DeterministicTestSupport.compactPhone)),
         )
@@ -73,7 +73,7 @@ struct VaultFeatureViewSnapshotTests {
             contents: .init(),
             revision: 0,
         ))
-        assertSnapshot(
+        assertSnapshotComparison(
             of: rootView(vault: state),
             as: .image(layout: .device(config: DeterministicTestSupport.regularWidthIPad)),
         )
@@ -81,7 +81,7 @@ struct VaultFeatureViewSnapshotTests {
 
     @Test("The authenticated shell renders its browser destination")
     func authenticatedShellBrowserRegularWidthIPad() {
-        assertSnapshot(
+        assertSnapshotComparison(
             of: rootView(vault: authenticatedShellState(selectedTab: .browser)),
             as: .image(layout: .device(config: DeterministicTestSupport.regularWidthIPad)),
         )
@@ -105,7 +105,7 @@ struct VaultFeatureViewSnapshotTests {
             presentation: .tabOverview,
         )
 
-        assertSnapshot(
+        assertSnapshotComparison(
             of: rootView(vault: state),
             as: .image(layout: .device(config: DeterministicTestSupport.regularWidthIPad)),
         )

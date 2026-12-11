@@ -1,0 +1,1217 @@
+{
+  "baselineRun": "https://github.com/danielbyon/media-vault/actions/runs/48630765784",
+  "argumentIdentityComparisonRun": "https://github.com/danielbyon/media-vault/actions/runs/48429071996",
+  "profiles": {
+    "functional-app": {
+      "scheme": "App",
+      "suites": {
+        "AppHostedTests/AppHostedUITests/AppHostedBrowserProfileTests": {
+          "browserMountRestoresSelectedTabAfterEntry()": {},
+          "settingsInitializationSurvivesDismissalAndReopening()": {}
+        },
+        "AppHostedTests/AppHostedUITests/AppHostedBrowserWebKitAdapterTests": {
+          "changingBrowserTabsCleansUpRefreshControl()": {},
+          "keyboardDidShowEstablishesPresenceWithoutWillShow()": {},
+          "keyboardDidShowOutsideBrowserWindowDoesNotEstablishPresence()": {},
+          "keyboardNotificationObserverUsesInjectedCenterAndWindowFrame()": {},
+          "keyboardObserverClearsStateOnTeardownAndWindowReplacement()": {},
+          "keyboardObserverReconcilesPreWindowFrameChanges()": {},
+          "keyboardObserverReplaysDidShowAfterAnchorEntersWindow()": {},
+          "keyboardObserverReplaysWillShowAfterAnchorEntersWindow()": {},
+          "lateCoordinatorDismantlePreservesSuccessorRefresh()": {},
+          "mountedNativePreviewCaptureUsesRepresentedSurface()": {},
+          "mountedRefreshControlRebindsAfterDismantle()": {},
+          "mountedWebKitRefreshArbitrationPreservesScrollAndControlLifecycle()": {},
+          "nativePreviewCaptureHonorsFailureAndDetachment()": {},
+          "refreshEligibilityUsesReconciledKeyboardPresence()": {},
+          "updatedBrowserWebViewUsesCoordinatorAdapter()": {},
+          "webKitBridgeReceivesInteractivePolicy()": {}
+        },
+        "AppHostedTests/AppHostedUITests/AppHostedRootFeatureTests": {
+          "browserSurfaceRespectsTheVaultCompositionBoundary()": {},
+          "libraryAssetsReloadAfterAuthenticationRemount()": {}
+        },
+        "AppHostedTests/AppHostedUITests/BrowserTabTransitionTests": {
+          "destinationLayoutNotificationDoesNotPublishSurfaceChange()": {},
+          "destinationPresentationFailureOnlyAbortsTheActiveTabTransition()": {},
+          "fallbackRepresentationsAreContentSpecific()": {},
+          "frozenBrowsingAspectMismatchLatchesDestinationIdentity()": {},
+          "frozenBrowsingAspectMismatchUsesOpacityHandoff()": {},
+          "liveAspectMismatchRestoresPageAndEndsTransition()": {},
+          "liveBoundaryRegistrationPreservesReadiness()": {},
+          "liveSurfaceFailureRestoresPageAndEndsTransition()": {},
+          "previewRevisionsUseOpaqueEquality()": {},
+          "reduceMotionLiveOverviewRenderFailureAbortsToBrowsing()": {},
+          "reduceMotionParksLivePageBeforeOverviewReveal()": {},
+          "reduceMotionPreservesExactOverviewClone()": {},
+          "registeredBoundaryAspectRatioIsAuthoritative()": {},
+          "staleUIKitCompletionIsIgnoredAfterRetarget()": {},
+          "transitionCornerEndpoints()": {},
+          "transitionSurfaceRolesAreTabScoped()": {},
+          "uikitCoordinatorAbortsWhenBrowsingDestinationNeverMounts()": {},
+          "uikitCoordinatorAbortsWhenDestinationNeverMounts()": {},
+          "uikitCoordinatorAbortsWhenDestinationPresentationUnavailable()": {},
+          "uikitCoordinatorAbortsWhenOverviewCardNeverBecomesReady()": {},
+          "uikitCoordinatorBeginsWhenOverviewCardBecomesReady()": {},
+          "uikitCoordinatorBoundsWaitAfterOverviewTargetRequest()": {},
+          "uikitCoordinatorDoesNotStartACloneWhenSourceIsMissing()": {},
+          "uikitCoordinatorKeepsCloneInOverlayAtMidAnimation()": {},
+          "uikitCoordinatorTransformsLiveContentInPlace()": {},
+          "uikitCoordinatorUsesOneCloneThroughParkAndResize()": {},
+          "uikitCoordinatorWaitsAndFallsBackForMismatchedAspect()": {},
+          "viewportGeometryPreservesMeasuredLayoutBounds()": {}
+        },
+        "AppHostedTests/AppHostedUITests/BrowserViewInteractionTests": {
+          "browsingDismissalScopeContainsPageAndChrome()": {},
+          "browsingWebTabMountsOneOmnibox()": {},
+          "cancelingPresentationReadinessPermitsRescheduling()": {},
+          "freshCommitRequirementBlocksPreviouslyCommittedDocument()": {},
+          "invalidWebKitDestinationBecomesUnavailableOnce()": {},
+          "loadedWebKitTransitionUsesActualPageSurface()": {},
+          "mountedBrowserViewUsesReplacementScrollPosition()": {},
+          "mountedCardSurfaceIsInsideEnabledOverflowingTabOverviewScrollSurface()": {},
+          "mountedOffscreenSelectedCardsBecomeUsableTransitionDestinations()": {},
+          "mountedOverviewCancellationReleasesPendingScrollTarget()": {},
+          "mountedTabOverviewRestoresLogicalAnchorAcrossTransitionsAndLayouts()": {},
+          "overviewDestinationLifecycleControls()": {},
+          "overviewDestinationWitnessControls()": {},
+          "presentationReadinessResetsAfterOpaqueCover()": {},
+          "realLayoutTabOverviewUsesMountedContentRatio()": {},
+          "sceneDeactivationCommitsLatestOverviewPosition()": {},
+          "settledOverviewResizesEveryCardFromTheCurrentProbe()": {},
+          "startPageNativeHostReceivesInteractiveDismissal()": {},
+          "switchingLoadedWebKitTabsSurvivesTwentyCycles()": {},
+          "webKitPresentationReadinessRequiresTwoStableDisplayTurns()": {},
+          "wrongAdapterIdentityBecomesUnavailable()": {}
+        },
+        "AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests": {
+          "calculatorFaceFitsCompactPhoneAndWideIPadLayouts()": {},
+          "coveredCallerUpdateBeforeWillDeactivateRemainsAcknowledged()": {},
+          "coveredSceneInstallsSceneBoundBarrier()": {},
+          "hiddenCoverIsLaidOutBeforeFirstDeactivation()": {},
+          "initiallyCoveredInactiveSceneWaitsForActivation()": {},
+          "nativeConcealmentOccludesLoadedViewer(_:_:)": {
+            ".albumEditor, .compactIPhone": "bf05ae3afdc62ad2407238b8e9c1686a0ec5d946c5d1b0e81c1ffb2cc4febdaa",
+            ".dismissal, .compactIPhone": "98080b2a2b2411331a8b6c9295d058017342a2bed3b76491759bfa66c00e20cc",
+            ".dismissalInterruptedByPanel, .compactIPhone": "e9e154c06e0298744ee520a7e4e03e905e4dcafbe72a50a36279546283056c79",
+            ".finishingDismissal, .compactIPhone": "49e41bcc2ef6f0deb8f71267fc749c4467d787dcffbbff341d0413ec1098bc37",
+            ".info, .compactIPhone": "a690821516124ecbf2164d92ed31829655355c0f884abd57d20e6315cb77b77b",
+            ".loaded, .compactIPhone": "a12309e7a41ae2048bb29dd6f4871d37685a6771e8e6b749f813f5953181ed1d",
+            ".zoomed, .compactIPhone": "7067568d93748ec37e2e80b03b66b02963b4ba13a5b624763429695860a8d878"
+          },
+          "nativeConcealmentRetiresViewerToken(_:)": {
+            ".compactIPhone": "2e636f6d706163744950686f6e65",
+            ".regularWidthIPad": "2e726567756c6172576964746849506164"
+          },
+          "presentedAlbumEditorDuringAutoLock(_:)": {
+            ".deletion": "2e64656c6574696f6e",
+            ".name": "2e6e616d65",
+            ".picker": "2e7069636b6572"
+          },
+          "presentedAlbumEditorDuringManualLock(_:)": {
+            ".deletion": "2e64656c6574696f6e",
+            ".name": "2e6e616d65",
+            ".picker": "2e7069636b6572"
+          },
+          "privateCollectionIsOccludedAndClearedOnLock()": {},
+          "rootPrivacyCoverSynchronouslyOccludesPrivateSentinel(_:)": {
+            ".compactIPhone": "2e636f6d706163744950686f6e65"
+          },
+          "rootPrivacyReturnAndExpiryOrdering(_:)": {
+            ".compactIPhone": "2e636f6d706163744950686f6e65",
+            ".regularWidthIPad": "2e726567756c6172576964746849506164"
+          },
+          "sceneDidEnterBackgroundImmediatelyShowsPrimaryDecoy()": {},
+          "sceneWillDeactivateImmediatelyShowsPrimaryDecoy()": {},
+          "staleUncoveredUpdateDoesNotRevealAfterActivation()": {},
+          "validatedCallerUpdateBeforeActivationRevealsAfterActivation()": {},
+          "validatedCallerUpdateRevealsAfterInactiveCoverage()": {}
+        }
+      }
+    },
+    "functional-package": {
+      "scheme": "ApplicationFoundation-Package",
+      "suites": {
+        "AppFeatureTests/AuthenticatedCollectionTests": {
+          "`a completed read is compared with the writer before the revision notification arrives`()": {},
+          "`accepted collection projections distinguish temporary gaps from canonical removals`()": {},
+          "`favorite and Unfavorite refresh the accepted viewer projection`()": {},
+          "`reauthentication requires a new recovered read and rejects edits from the previous presentation`()": {},
+          "`the shell refreshes on durable changes and publishes only the newest complete read`()": {}
+        },
+        "AppFeatureTests/CollectionIntegrationTests": {
+          "blockedTimestampRecoveryKeepsImportFeedback()": {},
+          "competingFavoriteValues(_:)": {
+            "false": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+            "true": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+          },
+          "creationRoutesAndRollback()": {},
+          "delayedAcceptedImportFailureAfterReplacementRead(replacement:)": {
+            ".rawJournalFailure": "2e7261774a6f75726e616c4661696c757265",
+            ".recoveryFiltered": "2e7265636f7665727946696c7465726564",
+            ".unidentifiedJournalRow": "2e756e6964656e7469666965644a6f75726e616c526f77"
+          },
+          "ingestionDuringCollectionRefresh()": {},
+          "libraryOnlyReadRequiresRecoveryFilteringBeforeReconciliation(read:)": {
+            ".journalQueryFailure": "2e6a6f75726e616c51756572794661696c757265",
+            ".recoveryFilteredAlbumFailure": "2e7265636f7665727946696c7465726564416c62756d4661696c757265",
+            ".unidentifiedRowAlbumFailure": "2e756e6964656e746966696564526f77416c62756d4661696c757265"
+          },
+          "replacementReadReconcilesCompactedTimestampRecovery(replacementReadFails:)": {
+            "false": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+            "true": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+          },
+          "staleAcceptedImportFailureAfterReauthentication()": {},
+          "timestampRoundTripRecoveryClearsImportFeedback(importCompletesFirst:)": {
+            "false": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+            "true": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+          },
+          "unrelatedDuplicateCompletionPreservesQuotaFeedbackAfterReauthentication()": {}
+        },
+        "AppFeatureTests/CollectionLockTransactionTests": {
+          "`lock during collection commit`(_:)": {
+            ".afterAuthorization": "2e6166746572417574686f72697a6174696f6e",
+            ".afterTransaction": "2e61667465725472616e73616374696f6e",
+            ".beforeAuthorization": "2e6265666f7265417574686f72697a6174696f6e"
+          }
+        },
+        "AppFeatureTests/CollectionRefreshRegressionTests": {
+          "`collection read retry does not repeat committed writes`()": {},
+          "`duplicate resolution feedback and collection read failure`()": {},
+          "`import feedback and collection read failure`()": {},
+          "`successful collection refresh preserves quota feedback`()": {},
+          "failedRecoveryKeepsAcceptedImportFeedback()": {},
+          "libraryGridDoesNotEagerlyReadOriginalMedia()": {},
+          "recoveredDuplicateFailureReconcilesInEitherOrder(completionFirst:)": {
+            "false": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+            "true": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+          },
+          "recoveredImportCallbackPreservesQuotaFeedback()": {},
+          "recoveredImportFailureReconcilesInEitherOrder(completionFirst:)": {
+            "false": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+            "true": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+          },
+          "recoveryOfDifferentIngestionPreservesImportError()": {},
+          "retryAfterImportError(refreshFirst:failRead:)": {
+            "false, false": "2cb9cd7a6e5c6b9715ab5cf29594cc7e9ac403a4b11f069b25cc08d470e85e8c",
+            "false, true": "fb81853b6da15e1c6b215c7d5bbdc041502ac5845645d53117102670260da0f9",
+            "true, false": "c597e9971e116a16e33e49d9c3ca3bd8c92cc910f859de3e71f24df7c80048bc",
+            "true, true": "cf9b5ecf10f3e4cdc87754898380ed1d707ec4f70d44d7606755a90c603de577"
+          }
+        },
+        "AppFeatureTests/CollectionTransactionOutcomeTests": {
+          "`cancellation after writer submission skips queued edit and releases gate`()": {},
+          "`writer reuse after collection edit`(_:)": {
+            ".automaticRollback": "2e6175746f6d61746963526f6c6c6261636b",
+            ".cancelledBeforeExecution": "2e63616e63656c6c65644265666f7265457865637574696f6e",
+            ".committed": "2e636f6d6d6974746564",
+            ".filteredSelection": "2e66696c746572656453656c656374696f6e",
+            ".independentVeto": "2e696e646570656e64656e745665746f",
+            ".invalidName": "2e696e76616c69644e616d65",
+            ".missingSelection": "2e6d697373696e6753656c656374696f6e",
+            ".statementFailure": "2e73746174656d656e744661696c757265",
+            ".unchanged": "2e756e6368616e676564"
+          }
+        },
+        "AppFeatureTests/RootFeatureTests": {
+          "acceptedCredentialCandidateAuthenticates()": {},
+          "alternateDecoyAuthenticationRequestStartsAuthentication()": {},
+          "alternateDecoyAuthenticationRequestStartsSetup()": {},
+          "alternateDecoyUsesThePublicSessionContext()": {},
+          "authenticatedReturnWithoutGraceStartLocksTheVault()": {},
+          "authenticationRequestSupersedesPendingCandidate()": {},
+          "autoLockCommitsAtOrAfterSelectedGraceBoundary()": {},
+          "automaticLockFencesQueuedLibraryReadBeforeDependencyStart()": {},
+          "backgroundReturnCancelsPendingHiddenVerification()": {},
+          "backwardMonotonicClockLocksTheVault()": {},
+          "browserTopInsetRequiresAuthenticatedBrowserSurface()": {},
+          "disabledCredentialTriggerIsRejected()": {},
+          "emergencyLockGestureRequiresSelectionAndForeground()": {},
+          "immediateAutoLockCommitsBeforeReveal()": {},
+          "inactivePhaseDoesNotStartAutoLockGrace()": {},
+          "incorrectCredentialCandidateIsRejected()": {},
+          "lateEmergencyGestureCallbacksRespectCurrentState()": {},
+          "localSceneActivationDoesNotEvaluateBackgroundGrace()": {},
+          "pendingAuthenticationCannotCrossBackgroundReturn()": {},
+          "repeatedBackgroundAndInactiveNotificationsPreserveOriginalGracePeriod()": {},
+          "settingsChangeCannotExtendBackgroundGrace()": {},
+          "triggerConfigurationTracksVaultPolicy()": {},
+          "unavailableCredentialCandidateReportsFailure()": {},
+          "unavailableMonotonicTimeLocksTheVault()": {},
+          "undeclaredAndMismatchedAttemptsAreRejected()": {},
+          "unknownApplicationPhaseKeepsSetupReachable()": {},
+          "unknownApplicationPhaseLocksConfiguredVault()": {}
+        },
+        "AppFeatureTests/VaultAvailabilityTests": {
+          "unavailableConfigurationCanBeRetried()": {}
+        },
+        "AppFeatureTests/VaultCredentialPersistenceTests": {
+          "emptyVerificationCandidateIsIncorrectWithoutReadingStorage()": {},
+          "failedDerivationStartsRetryCooldownAfterVerificationCompletes()": {},
+          "failedVerificationPersistsRetryThrottle()": {},
+          "passwordValidationRejectsOnlyEmptyString()": {},
+          "rawCredentialIsAbsentFromStoredRecord()": {}
+        },
+        "AppFeatureTests/VaultEmergencyLockGestureTests": {
+          "repeatedSamplesAreRateLimited()": {},
+          "shakeMustExceedAccelerationThreshold()": {}
+        },
+        "AppFeatureTests/VaultFeatureTests": {
+          "admittedLibraryReadDoesNotBlockLockGenerationAdvance()": {},
+          "authenticationCompletionAfterLockIsIgnored()": {},
+          "authenticationSuccessEntersShell()": {},
+          "globalLockFencesPendingBrowserProfileTransition()": {},
+          "globalLockFencesQueuedLibraryReadBeforeDependencyStart()": {},
+          "globalLockInvalidatesPendingGridRendition()": {},
+          "globalLockSynchronouslyFencesBrowserActions()": {},
+          "libraryCompletionsAfterLockDeferPrivateResourceReads()": {},
+          "lockedVaultAcceptsDurableImportCompletion()": {},
+          "lockedVaultRejectsSettingsPresentation()": {},
+          "normalAuthenticationCancelsPendingHiddenVerification()": {},
+          "passwordConfigurationCannotUseHiddenEntry()": {},
+          "passwordSetupAcceptsWhitespaceWithoutNormalization()": {},
+          "pinSetupRejectsValuesOutsideCalculatorAlphabet()": {},
+          "pinSetupStoresConfiguredCredential()": {},
+          "rapidSessionSettingsChangesRetainLatestPreferences()": {},
+          "setupRaceReloadsExistingConfiguration()": {},
+          "staleEntitlementOperationResultsAfterReauthenticationAreIgnored(_:)": {
+            ".purchase": "2e7075726368617365",
+            ".restore": "2e726573746f7265"
+          },
+          "staleHiddenCompletionCannotUnlockNormalAuthentication()": {},
+          "staleLibraryLoadCannotOverwriteFreshSnapshotAfterUnlock()": {},
+          "staleQuotaRefreshAfterReauthenticationReloadsCanonicalLibrary()": {},
+          "unavailableConfigurationDoesNotBecomeSetup()": {}
+        },
+        "AppFeatureTests/VaultSessionSettingsTests": {
+          "invalidPreferencesUseSafeDefaults()": {},
+          "missingPreferencesLoadSafeDefaults()": {},
+          "optionLabelsAndPersistedValuesAreStable()": {},
+          "saveIsNamespaced()": {},
+          "supportedValuesRoundTrip()": {},
+          "timeoutDurationsMatchChoices()": {}
+        },
+        "AppFeatureTests/VaultShellFeatureTests": {
+          "browserSettingsRequestPresentsAuthenticatedSettings()": {},
+          "leavingBrowserDeactivatesTransientPresentation()": {},
+          "lockedShellRejectsNavigationAndSettings()": {},
+          "navigationStateTracksTabsAndSettings()": {}
+        },
+        "AppIdentityTests/AppIdentityClientTests": {
+          "displayNameUsesInjectedValue()": {},
+          "testValueIsDeterministic()": {}
+        },
+        "BrowserFeatureTests/BrowserBehaviorTests": {
+          "askEveryTimeBackgroundConfirmationPreservesSelection()": {},
+          "askEveryTimeCancellationIsSideEffectFree()": {},
+          "askEveryTimeDefersRelatedTabCreation()": {},
+          "askEveryTimeLinkContextNewTabDefersUntilDisposition()": {},
+          "askEveryTimePreservesRequestUntilForegroundConfirmation()": {},
+          "backForwardAndPreviewEvents()": {},
+          "errorsAndTermination()": {},
+          "externalLinkContextActions()": {},
+          "externalOmniboxNavigation()": {},
+          "fixedBackgroundPreferencePreservesSelection()": {},
+          "librarySelection()": {},
+          "navigationCommands()": {},
+          "operationBearingNavigationCommandsCarryPendingIdentity()": {},
+          "tabSwitchDismissesScopedPageUI()": {},
+          "targetedTabActions()": {},
+          "webLinkContextActions()": {}
+        },
+        "BrowserFeatureTests/BrowserHistoryGroupingTests": {
+          "chronologicalGrouping()": {},
+          "contextNormalizesCalendarToSuppliedTimeZone()": {},
+          "librarySnapshotBaselineContext()": {},
+          "metadataUsesSuppliedTimeZone()": {},
+          "sectionLabelsAndRowMetadataAgree()": {}
+        },
+        "BrowserFeatureTests/BrowserNavigationTests": {
+          "bookmarkValidation()": {},
+          "empty()": {},
+          "explicitWebURLs()": {},
+          "inferredHTTPS()": {},
+          "searches()": {},
+          "unsupportedSchemes()": {}
+        },
+        "BrowserFeatureTests/BrowserOpenTabsReducerTests": {
+          "clearHistoryIsIndependentFromOpenTabsSession()": {},
+          "closeAllStartPageSupersedesPendingRestoration()": {},
+          "closeWithChangedProjectionSavesOnceDuringRestoration()": {},
+          "closingSoleStartPageSupersedesPendingRestoration()": {},
+          "entryBeforeReadinessRestoresAfterProfileLoad()": {},
+          "ephemeralResetPreservesFreshPersistentPrivateSession()": {},
+          "ephemeralStartupInvalidatesSavedSession()": {},
+          "failedSessionReadDoesNotBlockEntryOrOverwrite()": {},
+          "missingSessionSeedsCurrentWorkspace()": {},
+          "omniboxEditWinsOverDelayedRestoration()": {},
+          "preservationTogglePurgesAndSnapshotsCurrentSession()": {},
+          "profileReadinessDoesNotRestoreTabs()": {},
+          "profileSwitchesNeverResurrectEphemeralTabs()": {},
+          "reconstructedFeatureRestoresLatestPersistedWorkspace()": {},
+          "resetPreservesOrStartsSessionAccordingToPreviousPreference()": {},
+          "restorationRequestUsesInjectedUUID()": {},
+          "restoredBackgroundTabsLoadOnceOnFirstSelection()": {},
+          "unsupportedSessionVersionIsPreservedUntilLogicalMutation()": {},
+          "unusableSavedSessionFallsBackToOneFreshStartPage()": {}
+        },
+        "BrowserFeatureTests/BrowserOpenTabsSessionTests": {
+          "cancellationRecordedAfterDeadlineDoesNotOverrideTimeout()": {},
+          "cancellationReleasesRevisionReservationWorkers()": {},
+          "cancellationWakesAndUnregistersEventWaiter()": {},
+          "committedCurrentWinsAndCleansStaleTransactionFiles()": {},
+          "completedWorkerEventRemainsObservableAfterDeadline()": {},
+          "decoderDistinguishesUnsupportedVersion()": {},
+          "decoderSalvagesMalformedEntries()": {},
+          "failedNewerPersistencePreservesCommittedSession()": {},
+          "failedProtectionAttemptIsNonDestructive()": {},
+          "failedRecoveryInspectionIsNotMissing()": {},
+          "interruptedFirstSaveNeverPromotesPendingCandidate()": {},
+          "interruptedPromotionRecoversPreviousSession()": {},
+          "legacySessionRemainsRecoverableUntilDedicatedSaveCommits()": {},
+          "liveStorageUsesDedicatedSessionDirectory()": {},
+          "loadDistinguishesMissingFromProtectionFailure()": {},
+          "mutationSerializedGateFailsReservationContract()": {},
+          "persistenceRejectsStaleRevisions()": {},
+          "projectionUsesCommittedURLBeforeRecoveryURL()": {},
+          "protectsTransactionArtifactsBeforeRecovery()": {},
+          "purgeAfterInterruptedPromotionLeavesNoSessionFiles()": {},
+          "purgeRemovesCommittedAndTransactionFiles()": {},
+          "purgeRemovesLegacySessionFilesAndKeepsBrowserDirectory()": {},
+          "restorationCreatesFreshIDsAndLazyBackgroundEntries()": {},
+          "revisionReservationDoesNotWaitForMutation()": {},
+          "revisionReservationPrecedesPersistenceEffects()": {},
+          "sessionFileIsExcludedFromBackup()": {},
+          "timedOutEventWaitsReleaseRegistrations()": {}
+        },
+        "BrowserFeatureTests/BrowserPresentationTests": {
+          "bookmarkEditorValidationAndDuplicate()": {},
+          "clearHistoryRouting()": {},
+          "deleteAllBookmarksConfirmation()": {},
+          "destructiveConfirmationDismissal()": {},
+          "findOnPageRouting()": {},
+          "libraryPresentationLifetime()": {},
+          "libraryScrollAnchors()": {},
+          "newTabPreferencePersists()": {},
+          "sessionLockClearsTransientPresentationAndPreservesTabs()": {},
+          "settingsDefaults()": {},
+          "tabBulkConfirmation()": {},
+          "tabBulkNoConfirmation()": {},
+          "tabOverviewPageActionsRequireHTTPURL()": {},
+          "tabTitleFallbacksIgnoreEmptyMetadata()": {},
+          "topLevelDeselectionClearsTransientPresentation()": {},
+          "viewBookmark()": {}
+        },
+        "BrowserFeatureTests/BrowserPreviewReducerTests": {
+          "closeAllClearsPreviewsAndRejectsLateResults()": {},
+          "closeOtherTabsPreservesSurvivorPreview()": {},
+          "correlatedCommitDoesNotDiscardPendingOperation()": {},
+          "explicitNavigationDoesNotDoubleInvalidateOnCommit()": {},
+          "latePreviewFromOldRevisionIsIgnored()": {},
+          "memoryPressureEvictsOnlyPreviews()": {},
+          "nativePreviewResultsPreserveStaleDataOnFailure()": {},
+          "operationIdentityPreservesOutOfOrderInvalidation()": {},
+          "overlappingNavigationMetadataPreservesNewerInvalidation()": {},
+          "overviewEntryRequestsWebPreviewsWithoutWaiting()": {},
+          "previewResultsRequireLiveTab()": {},
+          "pullToRefreshExpectationCannotSuppressLaterNavigation()": {},
+          "reloadExpectationCannotSuppressLaterNavigation()": {},
+          "stalePreviewEntriesAreNeverRendered()": {},
+          "taggedNoOpMetadataCompletesOperation()": {},
+          "unexpectedCommittedDocumentChangeInvalidatesPreview()": {}
+        },
+        "BrowserFeatureTests/BrowserProfileTests": {
+          "confirmedTransitionGatesNavigationAndPreservesLibrary()": {},
+          "deferredNavigationKeepsOriginalTab()": {},
+          "lockFencesQueuedProfileConfigurationBeforeAsyncInvalidation()": {},
+          "lockResetsInterruptedStartupLifecycles()": {},
+          "lockedProfileTransitionCannotOverwriteResumedProfile()": {},
+          "navigationBeforeInitialTaskIsDeferred()": {},
+          "preferenceMutationWaitsForStoredProfile()": {},
+          "repeatedTaskCannotSupersedeProfileTransition()": {},
+          "resetIsAtomicWhileEphemeral()": {},
+          "startupConfigurationGatesNavigation()": {}
+        },
+        "BrowserFeatureTests/BrowserSettingsPersistenceTests": {
+          "askEveryTimeDecodesThroughExistingKey()": {},
+          "askEveryTimeRoundTrip()": {},
+          "browsingProfileDefaultsAndRoundTrips()": {},
+          "concreteStorageUsesInjectedDefaults()": {},
+          "copiedLinkDefaultIsTrueWhenAbsent()": {},
+          "isolatedClientsDoNotSupersedeEachOther()": {},
+          "isolatedSuitesDoNotBleed()": {},
+          "legacyOpenLinkValuesRemainValid()": {},
+          "loadsDefaultsFromIsolatedAppStorage()": {},
+          "preserveOpenTabsDefaultsToEnabled()": {},
+          "preserveOpenTabsRoundTripAndReset()": {},
+          "resetPreservesOtherAppStorage()": {},
+          "savesAndLoadsRoundTrip()": {},
+          "staleSettingsWritesCannotUndoNewerPreferences()": {}
+        },
+        "BrowserFeatureTests/BrowserSuggestionStateTests": {
+          "clipboardPrivacy()": {},
+          "consentAndProviderCancellation()": {},
+          "editedDraftSurvivesFocusLossAndReacquisition()": {},
+          "emptySubmit()": {},
+          "externalFocusLossCancelsProviderWork()": {},
+          "lateResultsAreIgnoredWhenUnfocused()": {},
+          "providerThresholdAndDebounce()": {},
+          "resetSettingsClearsProviderResults()": {},
+          "staleAndFailure()": {},
+          "startPageSuggestionsRebuildOnRefocus()": {},
+          "topLevelDeselectionCancelsProviderWork()": {},
+          "unfocusedEditDoesNotStartSuggestions()": {}
+        },
+        "BrowserFeatureTests/BrowserSuggestionTests": {
+          "completeOrdering()": {},
+          "copiedLinkPreview()": {},
+          "librarySearch()": {},
+          "narrowLocalMatching()": {},
+          "orderingAndDeduplication()": {},
+          "startPageOrdering()": {}
+        },
+        "BrowserFeatureTests/BrowserTabSwipeTests": {
+          "accessibilityActivationsRemainIndependent()": {},
+          "cancelledHorizontalSwipeNeverActivates()": {},
+          "cancelledSwipeAllowsNextPhysicalPress()": {},
+          "dismissedHorizontalSwipeNeverActivates()": {},
+          "duplicatePressBeganCannotReactivateConsumedSelection()": {},
+          "horizontalAxisRequiresStrictDominance()": {},
+          "horizontalReleaseUsesStrictThreshold()": {},
+          "latePhysicalPressCallbackKeepsDragIneligible()": {},
+          "lockedHorizontalAxisDoesNotSwitch()": {},
+          "physicalPressActivatesOnce()": {},
+          "releasedPhysicalPressActivatesOnce()": {},
+          "verticalDragDoesNotActivateOrDismiss()": {},
+          "verticalReleaseDoesNotDismiss()": {}
+        },
+        "BrowserFeatureTests/BrowserTabTests": {
+          "activeNeighborSelection()": {},
+          "bulkTabMutationsPreserveAndReconcileScrollAnchors()": {},
+          "closingFinalOverviewCardFocusesFreshStartPage()": {},
+          "closingFocusedBackgroundCardMovesFocusToNearestSurvivor()": {},
+          "closingSelectedOverviewCardMovesFocusToSelection()": {},
+          "closingUnrelatedBackgroundCardPreservesFocus()": {},
+          "explicitStartPageCreation()": {},
+          "freshStateStartsWithoutTabOverviewScrollAnchor()": {},
+          "liveScrollAnchorSurvivesUnrelatedTabRemoval()": {},
+          "neverSettlesAtZeroTabs()": {},
+          "omniboxFocusRoutesByActiveTab()": {},
+          "overviewStartPageSelectionDoesNotFocus()": {},
+          "relatedTabOrderingAndFocus()": {},
+          "removingAnchoredCardChoosesNearestSurvivingLogicalTab()": {},
+          "startPageReuse()": {},
+          "startPageRootNavigation()": {},
+          "tabOverviewScrollAdapterAcceptsDelayedTargetsAfterSettling()": {},
+          "tabOverviewScrollAdapterAcceptsNewTargetAfterRestorationEcho()": {},
+          "tabOverviewScrollAdapterCancelsFallbackAfterCommit()": {},
+          "tabOverviewScrollAdapterCoalescesStableFallbacks()": {},
+          "tabOverviewScrollAdapterCommitsAnimatingTargets()": {},
+          "tabOverviewScrollAdapterCommitsOnlyStableIdentity()": {},
+          "tabOverviewScrollAdapterDiscardsPreviousTransitionTarget()": {},
+          "tabOverviewScrollAdapterDropsRemovedLiveTargets()": {},
+          "tabOverviewScrollAdapterExposesObservedPhase()": {},
+          "tabOverviewScrollAdapterIgnoresReducerTargetEchoes()": {},
+          "tabOverviewScrollAdapterInvalidatesPendingTransitionRequest()": {},
+          "tabOverviewScrollAdapterInvalidatesStaleVisibilityGeometry()": {},
+          "tabOverviewScrollAdapterKeepsActivePhaseDuringSynchronization()": {},
+          "tabOverviewScrollAdapterKeepsFullyVisibleTransitionDestination()": {},
+          "tabOverviewScrollAdapterKeepsObservedTransitionPositionAfterInvalidation()": {},
+          "tabOverviewScrollAdapterKeepsTransitionTargetNonPersistableUntilUserScroll()": {},
+          "tabOverviewScrollAdapterPreservesFreshVisibilityAcrossRestore()": {},
+          "tabOverviewScrollAdapterPreservesObservedPositionAcrossReadinessRetries()": {},
+          "tabOverviewScrollAdapterTracksPersistedTargetVisibility()": {},
+          "tabOverviewScrollAdapterUsesTransitionOnlyPlacementAnchor()": {},
+          "tabOverviewScrollAdapterWaitsForVisibilityBeforeTransitionRepositioning()": {},
+          "tabOverviewScrollAdapterWaitsForVisibleDestinationToSettle()": {},
+          "tabOverviewScrollAnchorSurvivesRepeatedBrowsingTransitions()": {},
+          "tabOverviewScrollCommitsAreLimitedToOverview()": {}
+        },
+        "BrowserFeatureTests/BrowserWebKitAdapterTests": {
+          "cancellationMapping()": {},
+          "cancelledAndFailedWebKitPansResetArbitration()": {},
+          "contextLifecycle()": {},
+          "customBrowserWebViewAdapterOwnsDefaultReadinessCoordinator()": {},
+          "delayedCommandsCannotRecreateRetiredContexts()": {},
+          "destroyedContextIgnoresDelayedClose()": {},
+          "errorSurfaceRefreshBridge()": {},
+          "failedUnidentifiedNilNavigationInvalidatesQueuedMetadata()": {},
+          "focusWithoutSoftwareKeyboardKeepsRefreshEligible()": {},
+          "javaScriptDialogPresentationSemantics()": {},
+          "keyboardDismissalDecisionIsLatchedForWebKitGesture()": {},
+          "keyboardWillShowParticipatesBeforeDidShow()": {},
+          "linkContextMenuAvailability()": {},
+          "nativeAnimatingPreservesOnlyCompletedRefreshDecisions()": {},
+          "nativeInteractingStartsWithoutTracking()": {},
+          "nativeRefreshBridgeConsumesSuppressedAndEligibleGesturesOnce()": {},
+          "nativeTrackingInteractionIdleRetainsSuppressedOutcome()": {},
+          "nativeTrackingToIdleResetsArbitration()": {},
+          "popupOrderingAndFocus()": {},
+          "popupUsesActiveProfileStore()": {},
+          "previewCaptureProjectsViewportAndFailure()": {},
+          "profileStoresShareAndRotateAcrossSessions()": {},
+          "publicConfiguration()": {},
+          "pullToRefreshBridge()": {},
+          "queuedObservationDoesNotInheritLaterNavigationOperation()": {},
+          "readinessContextsDistinguishSuccessiveNavigationLifecycles()": {},
+          "refreshLifecycleAdaptersMapFrameworkStates()": {},
+          "repeatedBackForwardURLsKeepIdentity()": {},
+          "replacingRefreshSurfaceInvalidatesPreviousOutcome()": {},
+          "reusedNativePreviewHostRebindsTransitionRole()": {},
+          "sameDocumentURLProjection()": {},
+          "subsequentNativeGestureConsumesEligibleOutcomeOnce()": {},
+          "suppressedWebKitRefreshEndsControlWithoutDispatch()": {},
+          "taggedHistoryNoOpCompletesOperation()": {},
+          "unidentifiedNilNavigationCompletesItsFullLifecycle()": {},
+          "unidentifiedNilNavigationFailureClearsLifecycle()": {},
+          "untrackedNilProvisionalNavigationEmitsNavigationStarted()": {},
+          "webKitPropertyObservationEmitsMetadata()": {},
+          "webKitRenderingPolicyRejectsLayerOnlyOutput()": {}
+        },
+        "CalculatorFeatureTests/CalculatorAdaptiveLayoutTests": {
+          "compactAndUnspecifiedSizeClassesKeepVerticalPresentation()": {},
+          "regularWidthFallsBackWhenSpaceOrTextSizeRequiresIt()": {},
+          "regularWidthUsesSideBySideContentWhenItFits()": {}
+        },
+        "CalculatorFeatureTests/CalculatorClipboardTests": {
+          "copyAndPasteAreInjected()": {},
+          "malformedPasteFailsSafely()": {}
+        },
+        "CalculatorFeatureTests/CalculatorDecoyAdapterTests": {
+          "acceptedCandidateDoesNotReachCalculatorStateOrPersistence()": {},
+          "calculatorDefinitionDeclaresItsSupportedTriggers()": {},
+          "captureOverflowReplaysCandidateAndOverflowDigit()": {},
+          "captureProjectsTransientDigits()": {},
+          "disabledLongPressCannotSupersedeCredentialAttempt()": {},
+          "disabledTriggersDoNotEmitAttempts()": {},
+          "disablingPinTriggerFlushesUnsubmittedCandidate()": {},
+          "longPressReconcilesCaptureBeforeAuthenticationRequest()": {},
+          "longPressSupersedesPendingCredentialAttempt()": {},
+          "nonCandidateInputReplaysCaptureBeforeContinuing()": {},
+          "pinCaptureIsDisabledWhileLoading()": {},
+          "pinCaptureRequiresOrdinaryAcceptanceForClosedOperands()": {},
+          "rejectedAndFailedCandidatesReplayThroughCalculatorReducer()": {},
+          "rejectedPINReplayPersistsNewestSnapshotDuringBurst()": {},
+          "retryReplaysCaptureBeforeCoreRetry()": {},
+          "triggerDescriptorsAreStable()": {}
+        },
+        "CalculatorFeatureTests/CalculatorFeatureTests": {
+          "evaluatesOperatorPrecedence()": {},
+          "evaluatesParenthesesAndPercent()": {},
+          "handlesUnarySigns()": {},
+          "reportsNormalExpressionErrors()": {},
+          "usesDeterministicRoundedDecimalResults()": {}
+        },
+        "CalculatorFeatureTests/CalculatorKeyboardInputTests": {
+          "defersNativeActivationForNonKeypadControls()": {},
+          "mapsDirectCalculatorKeys()": {},
+          "mapsEditingKeysAndIgnoresUnsupportedKeys()": {}
+        },
+        "CalculatorFeatureTests/CalculatorPersistenceTests": {
+          "historySurvivesRelaunchAndIsIsolated()": {}
+        },
+        "CalculatorFeatureTests/CalculatorPresentationTests": {
+          "matchesCompletedResult()": {},
+          "matchesEmptyCalculator()": {},
+          "matchesErrorState()": {},
+          "matchesNonEmptyExpression()": {}
+        },
+        "CalculatorFeatureTests/CalculatorReducerTests": {
+          "blocksEditingWhileLoading()": {},
+          "constructsAndEvaluatesNestedParenthesizedExpressions()": {},
+          "digitAfterNegativeZeroReplacesZero()": {},
+          "editingAfterFailedLoadChangesRetryToSave()": {},
+          "evaluatesExpressionAndRecordsHistory()": {},
+          "handlesCoreEditingAndMemoryControls()": {},
+          "historyIsCapped()": {},
+          "historyRequiresExplicitClear()": {},
+          "memoryUsesClosedExpressionValue()": {},
+          "operatorPreservesCompletedResult()": {},
+          "percentageCompletesOperandBeforeNewInput()": {},
+          "persistedResultStartsNewCalculationAfterRestoration()": {},
+          "persistenceFailureClearsAfterSuccessfulSave()": {},
+          "rapidEditsPersistNewestSnapshot()": {},
+          "rejectsOperatorAfterOpeningParenthesis()": {},
+          "repeatedEqualsDoesNotDuplicateHistory()": {},
+          "reportsUnbalancedParenthesis()": {},
+          "restoresPersistedSnapshot()": {},
+          "retriesFailedInitialLoad()": {},
+          "signTogglesResultsAndNegativeOperands()": {},
+          "signTwiceRestoresFreshState()": {},
+          "stalePersistenceFailureCannotOverwriteNewerSave()": {},
+          "trailingUnaryMinusIsPreserved()": {}
+        },
+        "DecoySupportTests/DecoySessionCompositionTests": {
+          "definitionCreatesSessionAndDeliversHostCommands()": {}
+        },
+        "DecoySupportTests/DecoySupportContractTests": {
+          "attemptsUseCallerSuppliedIdentity()": {},
+          "completionPreservesNormalizedResultSemantics()": {},
+          "credentialBearingAttemptDoesNotExposePlaintextInRepresentations()": {},
+          "credentialBearingAttemptsAreEquatable()": {},
+          "credentialCandidateDoesNotEscapeThroughRepresentations()": {},
+          "credentialCandidateEvaluationReturnsNormalizedOutcomes()": {},
+          "fakeHostExercisesContractWithoutVaultFeature()": {},
+          "staleCompletionIsIgnoredByOwningDecoy()": {},
+          "triggerConfigurationChecksCurrentSupportAndEnablement()": {},
+          "triggerDescriptorMatchesAttemptIntentKind()": {}
+        },
+        "EntitlementTests/EntitlementClientTests": {
+          "injectedValuesAreExposed()": {},
+          "stateLookupFailureIsPreserved()": {},
+          "testValueIsDeterministicallyUnentitled()": {}
+        },
+        "EntitlementTests/StoreKitEntitlementClientTests": {
+          "activeEntitlementAvoidsDuplicatePurchase()": {},
+          "activeEntitlementDoesNotLoadProductMetadata()": {},
+          "cancelledPurchaseRemainsCancelled()": {},
+          "currentStateHasNoRestoreOrFinishSideEffects()": {},
+          "fakeStoreFiltersUnverifiedCurrentTransactionByProduct()": {},
+          "fakeStoreFiltersUnverifiedLatestTransactionByProduct()": {},
+          "incompatibleProductDoesNotPreventStateLookup()": {},
+          "incompatibleProductPreventsPurchaseAttempt()": {},
+          "lookupFailureIsNotAbsence()": {},
+          "missingProductDoesNotPreventStateLookup()": {},
+          "missingProductPreventsPurchaseAttempt()": {},
+          "pendingPurchaseRemainsPending()": {},
+          "purchaseStoreFailureIsAppOwned()": {},
+          "restoreAlreadyEntitledDoesNotSynchronize()": {},
+          "restoreFailureIsAppOwned()": {},
+          "restoreSynchronizesExplicitly()": {},
+          "restoreWithNoEntitlementReportsNoEntitlement()": {},
+          "unverifiedCurrentTransactionFailsClosed()": {},
+          "unverifiedLatestTransactionFailsClosed()": {},
+          "unverifiedPurchaseFailsWithoutFinishing()": {},
+          "verifiedAbsenceIsNotEntitled()": {},
+          "verifiedActiveTransactionIsEntitled()": {},
+          "verifiedPurchaseIsAcceptedAndFinished()": {},
+          "verifiedRevokedPurchaseIsFinished()": {},
+          "verifiedRevokedTransactionIsRevoked()": {}
+        },
+        "FoundationTestSupportTests/FoundationTestSupportTests": {
+          "controllableClockHoldsWorkUntilAdvanced()": {},
+          "dependencyOverridesAreDeterministic()": {},
+          "deterministicValuesAreStable()": {}
+        },
+        "FoundationTestSupportTests/NativeSnapshotScaleTests": {
+          "invalidExpectedScale(_:)": {
+            "\" 3\"": "4410708f0ad896ccfc921bb1b01047f185ed3b71ee53fc9ef46790750bb75273",
+            "\"\"": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+            "\"2.0\"": "86169bcf42397928e1828b0a8e09ab69037ac05474b33486513c2fea65908565",
+            "\"4\"": "2bf175f9655e7bb7357b9f0a7c6051465a5ae701104ffe741b98e852c0e4d460",
+            "\"bogus\"": "6604534c7a7ba62165f6fb51ae4cf9dc18f2523c66239bb14f2728a333ff8d47"
+          },
+          "nativeScaleSelection()": {},
+          "preservesFixture()": {},
+          "qualificationFailures()": {},
+          "referenceIdentities(_:)": {
+            "2.0": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+            "3.0": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce"
+          },
+          "unsupportedScale(_:)": {
+            "0.0": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+            "1.0": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+            "2.5": "b8736b999909049671d0ea075a42b308a5fbe2df1854899123fe09eb0ee9de61",
+            "4.0": "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a"
+          }
+        },
+        "MediaLibraryTests/AlbumEditorPresentationTests": {
+          "albumOrder()": {},
+          "failedWriteKeepsEligibleDraft()": {},
+          "savedEditCanRetryRead()": {}
+        },
+        "MediaLibraryTests/AlbumOrganizationTests": {
+          "atomicCreation()": {},
+          "concurrentMembership()": {},
+          "durableOrganization()": {},
+          "organizationAtQuota()": {},
+          "recoveredVisibility()": {},
+          "unavailableJournal()": {}
+        },
+        "MediaLibraryTests/AlbumStorageTests": {
+          "membershipConstraints()": {},
+          "populatedMigration()": {}
+        },
+        "MediaLibraryTests/FileMediaResourceRepositoryThumbnailTests": {
+          "testLargeOriginalThumbnailRespectsPixelLimit()": {},
+          "testThumbnailRejectsCorruptImageWithValidResourceIntegrity()": {}
+        },
+        "MediaLibraryTests/MediaGridGestureTests": {
+          "densityChangePreservesScrollAnchor()": {},
+          "pinchDispatchesOneDensityTransition()": {},
+          "viewerReturnRestoresNearestSurvivingGridItem()": {}
+        },
+        "MediaLibraryTests/MediaGridImagePipelineTests": {
+          "cacheEnforcesItsDecodedByteBudget()": {},
+          "cancelledPrefetchesRemainWithinOutstandingTaskLimit()": {},
+          "cellReuseRejectsLateAndIneligibleResults()": {},
+          "invalidationDiscardsLateRendition()": {},
+          "overBudgetRenditionIsReturnedWithoutCaching()": {},
+          "renditionSizesLoadAndCacheIndependently()": {},
+          "sharedPipelineCapsRunningLoadsAtFour()": {},
+          "staleResourceGenerationDoesNotStartThumbnailRead()": {}
+        },
+        "MediaLibraryTests/MediaGridImageRecoveryTests": {
+          "recoveryInvalidationIsScopedToWithheldResources()": {},
+          "rejectedCacheInsertionDoesNotReturnDecodedImage()": {}
+        },
+        "MediaLibraryTests/MediaGridPreferencesFeedbackTests": {
+          "albumInvalidationClearsPendingAlert()": {},
+          "anotherDestinationSaveDoesNotClearFailure()": {},
+          "dismissingQueuedAlertPreservesNextAlert()": {},
+          "lockClearsPendingAlert()": {},
+          "successfulPruneDoesNotClearOtherDestinationFailure()": {},
+          "successfulSaveClearsOnlyItsCurrentFailure()": {},
+          "unavailableArchiveLoadShowsSaveFeedback()": {}
+        },
+        "MediaLibraryTests/MediaGridPreferencesStoreTests": {
+          "atomicPublicationPreservesVaultProtection()": {},
+          "canceledPendingSessionStartDoesNotAdvanceEpoch()": {},
+          "canceledStaleLoadDoesNotPoisonReauthenticatedSession()": {},
+          "clearingRejectsOlderWrites()": {},
+          "endingCollectionSessionUsesItsPreferenceEpoch()": {},
+          "failedNewerSaveRejectsDelayedOlderSave()": {},
+          "freshSessionPrunesPreferencesForMissingAlbums()": {},
+          "lateLockClearDoesNotInvalidateReauthenticatedSession()": {},
+          "malformedFileIsNotSilentlyReplaced()": {},
+          "preferenceChangesUseTheirDestination()": {},
+          "preferencesSurviveReloadAndHaveVaultProtection()": {},
+          "staleSaveAfterDeletionIsIgnored()": {},
+          "transientReadFailureDoesNotReplacePreferences()": {}
+        },
+        "MediaLibraryTests/MediaGridProjectionTests": {
+          "adaptiveColumnCounts()": {},
+          "albumProjectionRespectsSelectedSortField()": {},
+          "dateAddedDirectionsAreDeterministic()": {},
+          "densityColumnsFillAvailableWidth()": {},
+          "destinationDefaults()": {},
+          "missingCaptureDateUsesImportTimeForSortingAndSections()": {},
+          "pinchDensityThresholdsAreDiscrete()": {},
+          "sectionLabelsUseInjectedCalendar()": {},
+          "sectionsRespectMidnightAndDaylightSaving()": {}
+        },
+        "MediaLibraryTests/MediaLibraryClientTests": {
+          "currentSessionDecisionUsesSessionAwareOperation()": {},
+          "currentSessionImportUsesSessionAwareOperation()": {},
+          "staleSessionCannotResolveDuplicateDecision()": {},
+          "staleSessionCannotStartImport()": {}
+        },
+        "MediaLibraryTests/MediaLibraryFeatureTests": {
+          "activatedRetryUsesFreshSelection()": {},
+          "activationRequiresAuthoritativeState()": {},
+          "conflictingDuplicateChoicesStartOnlyOneResolution()": {},
+          "dismissalWithoutVisiblePromptKeepsFuturePromptAvailable()": {},
+          "dismissingDuplicatePromptDoesNotResolveIt()": {},
+          "duplicateImportShowsDecision()": {},
+          "entitlementFailureUsesSpecificCopy(_:)": {
+            "EntitlementErrorCopyCase(error: Entitlement.EntitlementError.incompatibleProduct, message: \"The Pro purchase is not available right now. Restore purchases or try again later.\")": "456e7469746c656d656e744572726f72436f707943617365286572726f723a20456e7469746c656d656e742e456e7469746c656d656e744572726f722e696e636f6d70617469626c6550726f647563742c206d6573736167653a20225468652050726f207075726368617365206973206e6f7420617661696c61626c65207269676874206e6f772e20526573746f726520707572636861736573206f722074727920616761696e206c617465722e2229",
+            "EntitlementErrorCopyCase(error: Entitlement.EntitlementError.noEntitlementFound, message: \"No active Pro purchase was found for this Apple Account.\")": "456e7469746c656d656e744572726f72436f707943617365286572726f723a20456e7469746c656d656e742e456e7469746c656d656e744572726f722e6e6f456e7469746c656d656e74466f756e642c206d6573736167653a20224e6f206163746976652050726f2070757263686173652077617320666f756e6420666f722074686973204170706c65204163636f756e742e2229",
+            "EntitlementErrorCopyCase(error: Entitlement.EntitlementError.productUnavailable, message: \"The Pro purchase is not available right now. Restore purchases or try again later.\")": "456e7469746c656d656e744572726f72436f707943617365286572726f723a20456e7469746c656d656e742e456e7469746c656d656e744572726f722e70726f64756374556e617661696c61626c652c206d6573736167653a20225468652050726f207075726368617365206973206e6f7420617661696c61626c65207269676874206e6f772e20526573746f726520707572636861736573206f722074727920616761696e206c617465722e2229",
+            "EntitlementErrorCopyCase(error: Entitlement.EntitlementError.storeFailure, message: \"The App Store could not complete the request. Try again.\")": "456e7469746c656d656e744572726f72436f707943617365286572726f723a20456e7469746c656d656e742e456e7469746c656d656e744572726f722e73746f72654661696c7572652c206d6573736167653a2022546865204170702053746f726520636f756c64206e6f7420636f6d706c6574652074686520726571756573742e2054727920616761696e2e2229",
+            "EntitlementErrorCopyCase(error: Entitlement.EntitlementError.verificationFailed, message: \"StoreKit could not verify the purchase, so Pro was not granted.\")": "456e7469746c656d656e744572726f72436f707943617365286572726f723a20456e7469746c656d656e742e456e7469746c656d656e744572726f722e766572696669636174696f6e4661696c65642c206d6573736167653a202253746f72654b697420636f756c64206e6f7420766572696679207468652070757263686173652c20736f2050726f20776173206e6f74206772616e7465642e2229"
+          },
+          "entitlementRefreshFailureRemainsRetryable()": {},
+          "freeLimitCopyUsesConfiguredQuota()": {},
+          "handlesEveryPurchaseResult(_:)": {
+            "PurchaseResultCase(result: Entitlement.EntitlementOperationResult.alreadyEntitled, intermediateStatus: MediaLibrary.MediaLibraryEntitlementStatus.refreshing, refreshesState: true)": "5075726368617365526573756c744361736528726573756c743a20456e7469746c656d656e742e456e7469746c656d656e744f7065726174696f6e526573756c742e616c7265616479456e7469746c65642c20696e7465726d6564696174655374617475733a204d656469614c6962726172792e4d656469614c696272617279456e7469746c656d656e745374617475732e72656672657368696e672c2072656672657368657353746174653a207472756529",
+            "PurchaseResultCase(result: Entitlement.EntitlementOperationResult.cancelled, intermediateStatus: MediaLibrary.MediaLibraryEntitlementStatus.cancelled, refreshesState: false)": "5075726368617365526573756c744361736528726573756c743a20456e7469746c656d656e742e456e7469746c656d656e744f7065726174696f6e526573756c742e63616e63656c6c65642c20696e7465726d6564696174655374617475733a204d656469614c6962726172792e4d656469614c696272617279456e7469746c656d656e745374617475732e63616e63656c6c65642c2072656672657368657353746174653a2066616c736529",
+            "PurchaseResultCase(result: Entitlement.EntitlementOperationResult.failed(Entitlement.EntitlementError.storeFailure), intermediateStatus: MediaLibrary.MediaLibraryEntitlementStatus.failed(Entitlement.EntitlementError.storeFailure), refreshesState: false)": "5075726368617365526573756c744361736528726573756c743a20456e7469746c656d656e742e456e7469746c656d656e744f7065726174696f6e526573756c742e6661696c656428456e7469746c656d656e742e456e7469746c656d656e744572726f722e73746f72654661696c757265292c20696e7465726d6564696174655374617475733a204d656469614c6962726172792e4d656469614c696272617279456e7469746c656d656e745374617475732e6661696c656428456e7469746c656d656e742e456e7469746c656d656e744572726f722e73746f72654661696c757265292c2072656672657368657353746174653a2066616c736529",
+            "PurchaseResultCase(result: Entitlement.EntitlementOperationResult.pending, intermediateStatus: MediaLibrary.MediaLibraryEntitlementStatus.pending, refreshesState: false)": "5075726368617365526573756c744361736528726573756c743a20456e7469746c656d656e742e456e7469746c656d656e744f7065726174696f6e526573756c742e70656e64696e672c20696e7465726d6564696174655374617475733a204d656469614c6962726172792e4d656469614c696272617279456e7469746c656d656e745374617475732e70656e64696e672c2072656672657368657353746174653a2066616c736529",
+            "PurchaseResultCase(result: Entitlement.EntitlementOperationResult.purchased, intermediateStatus: MediaLibrary.MediaLibraryEntitlementStatus.refreshing, refreshesState: true)": "5075726368617365526573756c744361736528726573756c743a20456e7469746c656d656e742e456e7469746c656d656e744f7065726174696f6e526573756c742e7075726368617365642c20696e7465726d6564696174655374617475733a204d656469614c6962726172792e4d656469614c696272617279456e7469746c656d656e745374617475732e72656672657368696e672c2072656672657368657353746174653a207472756529",
+            "PurchaseResultCase(result: Entitlement.EntitlementOperationResult.restored, intermediateStatus: MediaLibrary.MediaLibraryEntitlementStatus.refreshing, refreshesState: true)": "5075726368617365526573756c744361736528726573756c743a20456e7469746c656d656e742e456e7469746c656d656e744f7065726174696f6e526573756c742e726573746f7265642c20696e7465726d6564696174655374617475733a204d656469614c6962726172792e4d656469614c696272617279456e7469746c656d656e745374617475732e72656672657368696e672c2072656672657368657353746174653a207472756529"
+          },
+          "importCompletionBeforeResumedTaskPreservesFullReload()": {},
+          "importCompletionReconcilesWithFreshAssetSnapshot()": {},
+          "importTapDuringEntitlementOperationIsIgnored(_:)": {
+            ".pending": "2e70656e64696e67",
+            ".purchasing": "2e70757263686173696e67",
+            ".refreshing": "2e72656672657368696e67",
+            ".restoring": "2e726573746f72696e67"
+          },
+          "importingDuplicateAddsAssetAndLoadsResource()": {},
+          "importsAfterCommitAndLoadsResource()": {},
+          "launchHasNoPaywallBehavior()": {},
+          "lockedAssetCompletionReloadsWithoutReadingOriginalsAfterUnlock()": {},
+          "lockedImportCompletionPreservesAssetWithoutReadingOriginalsAfterUnlock()": {},
+          "pendingPurchaseCanRestore()": {},
+          "pendingPurchaseCanVerifyCurrentStatus()": {},
+          "pickerCancellationDoesNotChangeAssets()": {},
+          "purchaseStatusCheckOutsidePendingDoesNothing(_:)": {
+            ".activated": "2e616374697661746564",
+            ".available": "2e617661696c61626c65",
+            ".cancelled": "2e63616e63656c6c6564",
+            ".failed(Entitlement.EntitlementError.storeFailure)": "2e6661696c656428456e7469746c656d656e742e456e7469746c656d656e744572726f722e73746f72654661696c75726529",
+            ".notVerified": "2e6e6f745665726966696564",
+            ".purchasing": "2e70757263686173696e67",
+            ".refreshing": "2e72656672657368696e67",
+            ".restoring": "2e726573746f72696e67"
+          },
+          "purchaseUsesPurchaseOperation()": {},
+          "purchaseWhilePurchasingDoesNothing()": {},
+          "quotaDenialRefreshesRecoveredCommittedAssets()": {},
+          "quotaDeniedDuplicateDecisionRemovesPromptAndKeepsEntitlementControls()": {},
+          "resourceReadCompletingAfterLockIsDiscarded()": {},
+          "restoreUsesRestoreOperation()": {},
+          "restoreWhileRestoringDoesNothing()": {},
+          "retriesEntitlementOperation(_:)": {
+            ".cancelled": "2e63616e63656c6c6564",
+            ".failed(Entitlement.EntitlementError.storeFailure)": "2e6661696c656428456e7469746c656d656e742e456e7469746c656d656e744572726f722e73746f72654661696c75726529",
+            ".notVerified": "2e6e6f745665726966696564"
+          },
+          "retryAfterTemporaryFailureOpensPicker(_:)": {
+            ".entitlementUnavailable": "2e656e7469746c656d656e74556e617661696c61626c65",
+            ".libraryUnavailable": "2e6c696272617279556e617661696c61626c65"
+          },
+          "skippingDuplicateDecisionClearsPendingRequest()": {},
+          "staleDuplicateActionCannotResolveRediscoveredRequest()": {},
+          "staleDuplicateDecisionTapDoesNotResolveRequest()": {},
+          "staleDuplicateDismissalCannotHideRediscoveredPrompt()": {},
+          "staleDuplicateResultsReloadCurrentSession()": {},
+          "staleDuplicateResultsStayHiddenAfterLock()": {},
+          "staleEntitlementStateCannotActivatePro()": {},
+          "staleImportCompletionPreservesNewSessionImportState()": {},
+          "staleImportFailurePreservesEntitlementProgress()": {},
+          "stalePurchaseAndRestoreResultsAreIgnored()": {},
+          "staleQuotaRefreshDoesNotUpdateResumedLibrary()": {},
+          "taskReloadsCommittedAssets()": {},
+          "unexpectedDuplicateDecisionErrorIsMappedAndRetained()": {},
+          "unsupportedSelectionDoesNotAddAsset()": {}
+        },
+        "MediaLibraryTests/MediaLibraryImportTests": {
+          "admissionRecoversAcceptedWorkBeforeFreeLimitCheck()": {},
+          "admittedImportRecoversAfterInterruptionAndRevocation()": {},
+          "animatedImageRejectionDoesNotBlockLaterImport()": {},
+          "belowFreeLimitSkipsEntitlement()": {},
+          "canceledAdmissionDoesNotStageNewImport()": {},
+          "cancelledStagingProtectionRemovesCopiedBytes()": {},
+          "cancellingQueuedOperationDoesNotStrandGate()": {},
+          "databaseFailureBlocksBeforeStaging()": {},
+          "databaseFailurePreservesEvidenceAndCanRecover()": {},
+          "duplicateDecisionPrecedesQuotaAndDoesNotBlockImports()": {},
+          "duplicateDecisionRejectsStaleSessionAndAllowsCurrentSession()": {},
+          "duplicateIdentityUsesNormalizedResourceMultiset()": {},
+          "duplicateOverrideOwnsIndependentResourceCopy()": {},
+          "duplicateOverrideRecoversPriorAdmissionBeforeQuotaCheck()": {},
+          "durableAcceptanceSuspendedAcrossLockRecoversBeforeFreshImport()": {},
+          "entitledImportAllowedAtFreeLimit()": {},
+          "entitlementFailurePreservesPendingAdmission()": {},
+          "existingAssetsRemainVisibleAfterRevocation()": {},
+          "failedAcceptedWorkRecoveryDefersFreeAdmission()": {},
+          "failedJournalRowDoesNotBlockAdmissionAfterPersistentReopen()": {},
+          "failedOperationReleasesGateForReconciliation()": {},
+          "finalizeRollsBackMovedResourceOnProtectionFailure()": {},
+          "idempotentInspectionTransitionUsesPersistedMetadata()": {},
+          "importsOneStillImage()": {},
+          "interruptionBeforeQuotaAdmissionCanReconcile()": {},
+          "isolatesCompletedItemVerificationFailure()": {},
+          "isolatesMalformedJournalRows()": {},
+          "isolatesNonFiniteJournalTimestamps()": {},
+          "journalRowWithoutAssetUUIDBlocksAdmissionButLeavesReadsAvailable()": {},
+          "leavesTerminalJournalEvidenceUntouched()": {},
+          "legacyNullQuotaAdmissionRecoversFinalResourceWithoutNewAdmission()": {},
+          "loadsPreJournalCanonicalAssets()": {},
+          "lockBeforeJournalAcceptanceRejectsFreshImport()": {},
+          "lockBetweenSessionCheckAndJournalAcceptanceRejectsFreshImport()": {},
+          "lockDuringEntitlementVerificationPreventsNewImportAdmission()": {},
+          "lockDuringSuspendedJournalWriteCancelsUnacceptedImport()": {},
+          "malformedStoredIdentityDoesNotBecomeANonDuplicate()": {},
+          "migratedLegacyWorkRecoversBeforeDuplicateDetection()": {},
+          "migratesLegacyJournalRowsAndRecoversAdmittedWork()": {},
+          "missingAcceptedResourcesRemainBlockedForRecovery()": {},
+          "notEntitledImportDeniedAtFreeLimit()": {},
+          "overrideIntentSurvivesInterruptionAndQuotaDenial()": {},
+          "pendingImportIsDeniedAfterRevocation()": {},
+          "preservesPostMoveFinalizationFailure()": {},
+          "quotaDenialPreservesStagedResource()": {},
+          "reconciliationDefersLaterOverrideAfterBlockedAdmission()": {},
+          "reconciliationRecoversPriorAdmissionBeforePendingOverride()": {},
+          "recordsInterruptedJournalAcceptance()": {},
+          "recoversPersistentInterruptionStatesAfterReopen()": {},
+          "recoveryRejectsOverriddenDuplicateWithoutQuotaAdmission()": {},
+          "rejectedInterruptedValidationDoesNotBlockFreshImportAfterReopen()": {},
+          "rejectsAnimatedImage()": {},
+          "rejectsDuplicateDecisionsWithoutQuotaAdmission()": {},
+          "rejectsMismatchedCanonicalRows()": {},
+          "rejectsNonOpaqueResourcePath()": {},
+          "rejectsOrphanWithUnprotectedStaging()": {},
+          "rejectsResourceFinalizationFailure()": {},
+          "rejectsSourceAccessFailure()": {},
+          "rejectsStagingProtectionFailure()": {},
+          "rejectsUnrenderableImage()": {},
+          "reloadsPersistentAsset()": {},
+          "removesPartialSourceCopyBeforeAcceptance()": {},
+          "repairsCanonicalRowsBeforeJournalCompletion()": {},
+          "resumesEveryActiveJournalBoundary()": {},
+          "revokedImportDeniedAtFreeLimit()": {},
+          "separateImporterContinuesAfterFailedJournalEntry()": {},
+          "serializesOverlappingImportAndLoadOperations()": {},
+          "sharedStoreSerializesAdmissionAcrossImporters()": {},
+          "skipCleanupIsIdempotentAndScopedToOneItem()": {},
+          "sourceCopyFailureRemovesPartialStaging()": {},
+          "temporaryAcceptedResourceReadFailureIsResumable()": {},
+          "terminalJournalRowsDoNotBlockFreshImport()": {},
+          "unidentifiedJournalRowPreservesCommittedReadsAndBlocksAdmissionAfterReopen()": {},
+          "unmarkedLegacyDecisionBlocksAdmission()": {},
+          "unreadableJournalEvidenceRemainsBlockingAndPreserved()": {},
+          "unrenderableImageRejectionDoesNotBlockLaterImport()": {},
+          "unverifiedFailedTransitionKeepsAdmissionBlocked()": {},
+          "validatesJournalTransitions()": {}
+        },
+        "MediaLibraryTests/MediaLibraryIngestionTests": {
+          "ingestionStateMappings()": {},
+          "ingestionStateRawValuesAreUnique()": {}
+        },
+        "MediaLibraryTests/MediaLibraryQuotaTests": {
+          "entitlementLookupStartsAtFreeLimit(_:)": {
+            "QuotaBoundaryCase(committedAssetCount: 0, requiresEntitlementLookup: false)": "51756f7461426f756e646172794361736528636f6d6d69747465644173736574436f756e743a20302c207265717569726573456e7469746c656d656e744c6f6f6b75703a2066616c736529",
+            "QuotaBoundaryCase(committedAssetCount: 49, requiresEntitlementLookup: false)": "51756f7461426f756e646172794361736528636f6d6d69747465644173736574436f756e743a2034392c207265717569726573456e7469746c656d656e744c6f6f6b75703a2066616c736529",
+            "QuotaBoundaryCase(committedAssetCount: 50, requiresEntitlementLookup: true)": "51756f7461426f756e646172794361736528636f6d6d69747465644173736574436f756e743a2035302c207265717569726573456e7469746c656d656e744c6f6f6b75703a207472756529",
+            "QuotaBoundaryCase(committedAssetCount: 51, requiresEntitlementLookup: true)": "51756f7461426f756e646172794361736528636f6d6d69747465644173736574436f756e743a2035312c207265717569726573456e7469746c656d656e744c6f6f6b75703a207472756529"
+          },
+          "freshDatabaseCountsZero()": {},
+          "multipleResourcesCountOnce()": {},
+          "verifiesEntitlementAtFreeLimit(_:)": {
+            "QuotaAdmissionCase(committedAssetCount: 0, entitlementState: Entitlement.ProEntitlementState.notEntitled, admitted: true)": "51756f746141646d697373696f6e4361736528636f6d6d69747465644173736574436f756e743a20302c20656e7469746c656d656e7453746174653a20456e7469746c656d656e742e50726f456e7469746c656d656e7453746174652e6e6f74456e7469746c65642c2061646d69747465643a207472756529",
+            "QuotaAdmissionCase(committedAssetCount: 49, entitlementState: Entitlement.ProEntitlementState.notEntitled, admitted: true)": "51756f746141646d697373696f6e4361736528636f6d6d69747465644173736574436f756e743a2034392c20656e7469746c656d656e7453746174653a20456e7469746c656d656e742e50726f456e7469746c656d656e7453746174652e6e6f74456e7469746c65642c2061646d69747465643a207472756529",
+            "QuotaAdmissionCase(committedAssetCount: 50, entitlementState: Entitlement.ProEntitlementState.entitled, admitted: true)": "51756f746141646d697373696f6e4361736528636f6d6d69747465644173736574436f756e743a2035302c20656e7469746c656d656e7453746174653a20456e7469746c656d656e742e50726f456e7469746c656d656e7453746174652e656e7469746c65642c2061646d69747465643a207472756529",
+            "QuotaAdmissionCase(committedAssetCount: 50, entitlementState: Entitlement.ProEntitlementState.notEntitled, admitted: false)": "51756f746141646d697373696f6e4361736528636f6d6d69747465644173736574436f756e743a2035302c20656e7469746c656d656e7453746174653a20456e7469746c656d656e742e50726f456e7469746c656d656e7453746174652e6e6f74456e7469746c65642c2061646d69747465643a2066616c736529",
+            "QuotaAdmissionCase(committedAssetCount: 50, entitlementState: Entitlement.ProEntitlementState.revoked, admitted: false)": "51756f746141646d697373696f6e4361736528636f6d6d69747465644173736574436f756e743a2035302c20656e7469746c656d656e7453746174653a20456e7469746c656d656e742e50726f456e7469746c656d656e7453746174652e7265766f6b65642c2061646d69747465643a2066616c736529",
+            "QuotaAdmissionCase(committedAssetCount: 51, entitlementState: Entitlement.ProEntitlementState.entitled, admitted: true)": "51756f746141646d697373696f6e4361736528636f6d6d69747465644173736574436f756e743a2035312c20656e7469746c656d656e7453746174653a20456e7469746c656d656e742e50726f456e7469746c656d656e7453746174652e656e7469746c65642c2061646d69747465643a207472756529",
+            "QuotaAdmissionCase(committedAssetCount: 51, entitlementState: Entitlement.ProEntitlementState.notEntitled, admitted: false)": "51756f746141646d697373696f6e4361736528636f6d6d69747465644173736574436f756e743a2035312c20656e7469746c656d656e7453746174653a20456e7469746c656d656e742e50726f456e7469746c656d656e7453746174652e6e6f74456e7469746c65642c2061646d69747465643a2066616c736529"
+          }
+        },
+        "MediaLibraryTests/MediaViewerDecodeTests": {
+          "cancelledWorkerKeepsItsSlotAndOnlyLatestDemandRuns()": {},
+          "canonicalViewerReadChecksBoundsIntegrityAndGeneration()": {},
+          "decodingPreservesSourceDimensionsAndBoundsTheRaster()": {},
+          "rejectsInvalidAndOversizedDimensionsBeforeDecode()": {}
+        },
+        "MediaLibraryTests/MediaViewerPagerTests": {
+          "`a live authority change restores selected page before next UI kit update`(interruptAfterAdmission:)": {
+            "false": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+            "true": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
+          },
+          "`a panel opening cancels an already finishing dismissal at same viewer token`()": {},
+          "`displayed preview is cleared when only its eligibility changes`()": {},
+          "`favorite refresh clears pixels and restores the current viewport`()": {},
+          "`memory warning clears displayed pixels and resets zoom`()": {},
+          "`old worker cannot attach pixels across privacy transitions`(_:_:)": {
+            ".decode, .concealedThroughCompletion": "771a9be82a2f5b4478a9dcb834df6fb23baedad7d50092a4780bd46d2ac593c4",
+            ".decode, .lock": "a22d79f8dea267bd08465772f9ceea2d319b29208ad47a6117ba6c62f6c89b6d",
+            ".decode, .resumedBeforeCompletion": "b12cfbe692d1175f00cd2f6002d9367092ae2796e0a4c63a16b2cabae7ebdde0",
+            ".read, .concealedThroughCompletion": "3302bfb320509d6eba8cacab5ad14dca1253800c7160e13bdc78bcc630753d71",
+            ".read, .lock": "dfe42a4339a0d79995ebb43b7050f9254a7f6e4f07b605969350e7720626e6c2",
+            ".read, .resumedBeforeCompletion": "e55d63adae5b6685c46f795c4a8a3e39839e89ba083ab2986377a2a85c995cfd"
+          },
+          "`portrait rotation clamps a vertical focal point at the content edge`()": {},
+          "`portrait rotation keeps zoom and focal point after the current page is reloaded`()": {},
+          "`portrait viewport survives current page reconfiguration during rotation`()": {},
+          "`refresh drops viewport geometry when the live session changes after capture`()": {},
+          "`retiring an interaction rejects paging and dismissal callbacks`(_:)": {
+            ".concealedAndResumed": "2e636f6e6365616c6564416e64526573756d6564",
+            ".geometryChanged": "2e67656f6d657472794368616e676564",
+            ".locked": "2e6c6f636b6564",
+            ".resourceWithdrawn": "2e7265736f7572636557697468647261776e",
+            ".tokenChanged": "2e746f6b656e4368616e676564"
+          },
+          "`stale viewport geometry is rejected after genuine invalidation`(_:)": {
+            ".canonicalRemoval": "2e63616e6f6e6963616c52656d6f76616c",
+            ".concealed": "2e636f6e6365616c6564",
+            ".locked": "2e6c6f636b6564",
+            ".pageChanged": "2e706167654368616e676564",
+            ".resourceReplaced": "2e7265736f757263655265706c61636564",
+            ".resourceWithdrawn": "2e7265736f7572636557697468647261776e",
+            ".sessionReplaced": "2e73657373696f6e5265706c61636564",
+            ".viewerReplaced": "2e7669657765725265706c61636564"
+          },
+          "`viewport resizing clamps a focal point at scroll limits`()": {},
+          "`viewport resizing keeps fit and image focal point through repeated layouts`()": {}
+        },
+        "MediaLibraryTests/MediaViewerStateTests": {
+          "canonicalRemovalAdvancesThenFallsBackThenDismisses()": {},
+          "concealmentInvalidatesActionsAcrossAnAuthorizedReturn()": {},
+          "temporaryIneligibilityPreservesOrderAndCurrentItem()": {},
+          "unknownPresenceDoesNotRemovePages()": {}
+        },
+        "PersistenceSupportTests/PersistenceSupportTests": {
+          "inMemoryDatabaseCanBeInjected()": {},
+          "inMemoryDatabaseOpensIsolatedQueues()": {}
+        },
+        "PresentationSupportTests/KeyboardDismissalTests": {
+          "genericFocusStateModifierCompiles()": {},
+          "interactivePolicyMapping()": {},
+          "outsideTapPolicy()": {},
+          "tapRecognizerPreservesUnderlyingInteraction()": {}
+        },
+        "PresentationSupportTests/ScenePrivacyCoverPolicyTests": {
+          "activeSceneFollowsCallerCoverageUpdates()": {},
+          "coverageBeforeDeactivationAcknowledgesTransition()": {},
+          "initiallyInactiveSceneWaitsForActivation()": {},
+          "repeatedDeactivationPreservesValidatedCoverageTransition()": {},
+          "staleUncoveredUpdateNeedsCoverageAcknowledgement()": {},
+          "validatedUpdateAfterActivationRevealsScene()": {},
+          "validatedUpdateBeforeActivationWaitsForActivation()": {}
+        }
+      }
+    },
+    "ipad-privacy": {
+      "scheme": "App",
+      "suites": {
+        "AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests": {
+          "nativeConcealmentOccludesLoadedViewer(_:_:)": {
+            ".albumEditor, .compactIPhone": "bf05ae3afdc62ad2407238b8e9c1686a0ec5d946c5d1b0e81c1ffb2cc4febdaa",
+            ".albumEditor, .regularWidthIPad": "a5fa2438dfcc461d66d29451bccde784418bf964b6c1f769e14280e3bd1bc692",
+            ".dismissal, .compactIPhone": "98080b2a2b2411331a8b6c9295d058017342a2bed3b76491759bfa66c00e20cc",
+            ".dismissal, .regularWidthIPad": "7d6996e9147eff7eba4e550e98bfc255a45d89a89d951def431e02ab1449c1c3",
+            ".dismissalInterruptedByPanel, .compactIPhone": "e9e154c06e0298744ee520a7e4e03e905e4dcafbe72a50a36279546283056c79",
+            ".dismissalInterruptedByPanel, .regularWidthIPad": "7134bebac3af693be46b305e507f3e3b414dae3175f8b4e8345ae0b6ce38c362",
+            ".finishingDismissal, .compactIPhone": "49e41bcc2ef6f0deb8f71267fc749c4467d787dcffbbff341d0413ec1098bc37",
+            ".finishingDismissal, .regularWidthIPad": "600bccece9c13c8887fa9d685b529c8cbe4967feaad2f595a01c624c22d27107",
+            ".info, .compactIPhone": "a690821516124ecbf2164d92ed31829655355c0f884abd57d20e6315cb77b77b",
+            ".info, .regularWidthIPad": "9bd52755b71a01baa200052d559bb6706b9c3f76768a849f7afd8edcb80baf6c",
+            ".loaded, .compactIPhone": "a12309e7a41ae2048bb29dd6f4871d37685a6771e8e6b749f813f5953181ed1d",
+            ".loaded, .regularWidthIPad": "cc62c17833f65ff82cff2510bd11e4c17c2023c11c02734674feff94823864ca",
+            ".zoomed, .compactIPhone": "7067568d93748ec37e2e80b03b66b02963b4ba13a5b624763429695860a8d878",
+            ".zoomed, .regularWidthIPad": "1fede32852fd46ed7513508910fc7f185d989249ceda1f4209c4c9f106010878"
+          },
+          "nativeConcealmentRetiresViewerToken(_:)": {
+            ".compactIPhone": "2e636f6d706163744950686f6e65",
+            ".regularWidthIPad": "2e726567756c6172576964746849506164"
+          },
+          "rootPrivacyCoverSynchronouslyOccludesPrivateSentinel(_:)": {
+            ".compactIPhone": "2e636f6d706163744950686f6e65",
+            ".regularWidthIPad": "2e726567756c6172576964746849506164"
+          }
+        }
+      }
+    },
+    "viewer-ui": {
+      "scheme": "BrowserTabOverviewUITests",
+      "suites": {
+        "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests": {
+          "testGridPreferenceAlertWaitsForViewerDismissal()": {},
+          "testMediaViewerNativeGesturesAndChrome()": {}
+        }
+      }
+    },
+    "canonical-app": {
+      "scheme": "App",
+      "suites": {
+        "AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests": {
+          "rootPresentationSnapshotsCoverPrimaryShellStates()": {}
+        },
+        "AppTests/RootSurfaceSnapshotTests": {
+          "compactPhoneSnapshot()": {},
+          "largePhoneSnapshot()": {},
+          "regularWidthIPadSnapshot()": {},
+          "rootStateSnapshot()": {}
+        }
+      }
+    },
+    "canonical-package": {
+      "scheme": "ApplicationFoundation-Package",
+      "suites": {
+        "AppFeatureTests/VaultFeatureViewSnapshotTests": {
+          "authenticatedShellBrowserOverviewRegularWidthIPad()": {},
+          "authenticatedShellBrowserRegularWidthIPad()": {},
+          "authenticatedShellCollectionsRegularWidthIPad()": {},
+          "authenticatedShellCompactPhone()": {},
+          "authenticatedShellRegularWidthIPad()": {},
+          "authenticationLargePhone()": {},
+          "setupCompactPhone()": {}
+        },
+        "BrowserFeatureTests/BrowserViewSnapshotTests": {
+          "bookmarkEditors()": {},
+          "bookmarkStartPage()": {},
+          "browserLibrary()": {},
+          "error()": {},
+          "freshStartPage()": {},
+          "loadedChromeAcrossSizeClasses()": {},
+          "loading()": {},
+          "overview()": {},
+          "overviewLargeContentSize()": {},
+          "reducedMotion()": {},
+          "settings()": {}
+        },
+        "CalculatorFeatureTests/CalculatorViewSnapshotTests": {
+          "accessibilityDynamicTypeUsesVerticalLayout()": {},
+          "completedLargePhone()": {},
+          "errorRegularWidthIPad()": {},
+          "failedHiddenCandidateRegularWidthIPad()": {},
+          "hiddenCaptureRegularWidthIPad()": {},
+          "initialCompactPhone()": {},
+          "initialRegularWidthLayout()": {},
+          "narrowRegularWidthLayout()": {}
+        },
+        "MediaLibraryTests/MediaLibrarySnapshotTests": {
+          "adaptiveLibraryGridSnapshots()": {},
+          "addToAlbumCompactPhone()": {},
+          "albumDetailRegularWidthIPad()": {},
+          "committedStillRegularWidthIPad()": {},
+          "compoundDuplicateIdentity()": {},
+          "deleteAlbumConfirmationCompactPhone()": {},
+          "emptyLibraryCompactPhone()": {},
+          "favoritesCompactPhone()": {},
+          "inlineAlbumNamingCompactPhone()": {},
+          "newAlbumFromSelectionCompactPhone()": {},
+          "persistedAlbumChronology()": {},
+          "persistedDomainMapping()": {},
+          "persistedIngestionJournalMapping()": {},
+          "populatedCollectionsCompactPhone()": {},
+          "populatedStillImageViewer()": {},
+          "sourceNormalization()": {},
+          "stillImageViewer()": {},
+          "stillImageViewerZoom()": {},
+          "unsupportedImportCompactPhone()": {}
+        },
+        "PresentationSupportTests/ScenePrivacyCoverCalculatorSnapshotTests": {
+          "compactPhoneSnapshot()": {},
+          "regularIPadSnapshot()": {}
+        }
+      }
+    },
+    "native-root": {
+      "scheme": "App",
+      "suites": {
+        "AppTests/RootSurfaceSnapshotTests": {
+          "compactPhoneSnapshot()": {},
+          "largePhoneSnapshot()": {},
+          "regularWidthIPadSnapshot()": {},
+          "rootStateSnapshot()": {}
+        }
+      }
+    },
+    "native-hosted": {
+      "scheme": "App",
+      "suites": {
+        "AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests": {
+          "rootPresentationSnapshotsCoverPrimaryShellStates()": {}
+        }
+      }
+    }
+  },
+  "separatelySelectable": [
+    "AppHostedTests/AppHostedUITests/MediaGridPreferencesProtectionTests/atomicPublicationPreservesVaultProtection()",
+    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testAuthenticatedShellTabsAreAccessibleAndChangeDestinations()",
+    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testCompactLibraryFavoritesAndAlbumActionsRemainAvailable()",
+    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testContextualQuotaUpgradePresentationCapturesSimulatorEvidence()",
+    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testDismissingOnePreferenceAlertShowsTheNextQueuedAlert()",
+    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testFailedPreferenceSaveShowsAlertAndKeepsSessionChoice()",
+    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testLibraryGridOptionsAreAccessibleAndChangePreferences()",
+    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testPersistentLockControlIsAccessibleAcrossAuthenticatedDestinations()",
+    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testReducerAnchorRestorationDoesNotPersistProgrammaticScrollEchoes()",
+    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testRevokedEntitlementPresentationCapturesSimulatorEvidence()",
+    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testSettingsLockReturnsToCalculatorFromTopLevelAndBrowserSettings()",
+    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementAlreadyVisibleControlFixtureC()",
+    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementCompactAlreadyVisibleControlFixtureC()",
+    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementCompactControlFixtureB()",
+    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementCompactRegressionFixtureA()",
+    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementControlFixtureB()",
+    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementRegressionFixtureA()",
+    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testTabRemovalReconciliationDoesNotPersistProgrammaticScrollEchoes()",
+    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testUnavailablePreferenceLoadShowsAlertAndKeepsSessionChoice()",
+    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testUserScrollCommitsLogicalAnchorThroughStablePositionCallback()",
+    "BrowserTabOverviewUITests/CalculatorHardwareKeyboardUITests/testCalculatorControlsExposeAccessibleNamesAndActions()",
+    "BrowserTabOverviewUITests/CalculatorHardwareKeyboardUITests/testHardwareKeyboardUsesCalculatorActionsAndPreservesNativeActivation()"
+  ]
+}

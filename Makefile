@@ -1,4 +1,5 @@
 SHELL := /bin/bash
+.DEFAULT_GOAL := all
 
 XCODE_WRAPPER := ./Scripts/with-xcode-27.2.sh
 DESTINATION_VERIFIER := ./Scripts/verify-xcode-27.2-destination.sh
@@ -23,18 +24,7 @@ APP_SNAPSHOT_SUITE := AppTests/RootSurfaceSnapshotTests
 APP_HOSTED_ROOT_PRESENTATION_SNAPSHOT_TEST := AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/rootPresentationSnapshotsCoverPrimaryShellStates
 APP_HOSTED_PRIVACY_OCCLUSION_TEST := AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/rootPrivacyCoverSynchronouslyOccludesPrivateSentinel(_:)
 APP_HOSTED_VIEWER_PIXELS_TEST := AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/nativeConcealmentOccludesLoadedViewer(_:_:)
-ROOT_SNAPSHOT_METHODS := compactPhoneSnapshot largePhoneSnapshot regularWidthIPadSnapshot rootStateSnapshot
-PACKAGE_REQUIRED_SNAPSHOT_TESTS := \
-	MediaLibraryTests/MediaLibrarySnapshotTests/adaptiveLibraryGridSnapshots \
-	MediaLibraryTests/MediaLibrarySnapshotTests/committedStillRegularWidthIPad \
-	MediaLibraryTests/MediaLibrarySnapshotTests/favoritesCompactPhone \
-	MediaLibraryTests/MediaLibrarySnapshotTests/stillImageViewer \
-	MediaLibraryTests/MediaLibrarySnapshotTests/stillImageViewerZoom \
-	MediaLibraryTests/MediaLibrarySnapshotTests/populatedStillImageViewer \
-	PresentationSupportTests/ScenePrivacyCoverCalculatorSnapshotTests/compactPhoneSnapshot \
-	PresentationSupportTests/ScenePrivacyCoverCalculatorSnapshotTests/regularIPadSnapshot
 HOSTED_PROTECTION_TEST := AppHostedTests/AppHostedUITests/MediaGridPreferencesProtectionTests/atomicPublicationPreservesVaultProtection
-PACKAGE_PROTECTION_TEST := MediaLibraryTests/MediaGridPreferencesStoreTests/atomicPublicationPreservesVaultProtection
 APP_HOSTED_VIEWER_PRIVACY_TESTS := \
 	AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/nativeConcealmentRetiresViewerToken(_:) \
 	$(APP_HOSTED_VIEWER_PIXELS_TEST)
@@ -47,9 +37,8 @@ PACKAGE_SNAPSHOT_SUITES := \
 	MediaLibraryTests/MediaLibrarySnapshotTests \
 	BrowserFeatureTests/BrowserViewSnapshotTests \
 	PresentationSupportTests/ScenePrivacyCoverCalculatorSnapshotTests
-# Optional external directory for preserving xcresult bundles. Each test
-# invocation writes a bundle below its temporary test root; the bundle is
-# copied here before the temporary root is removed.
+# Results go directly into a fresh retained directory when one is requested.
+# A cancelled command can leave a readable partial bundle there.
 TEST_RESULTS_DIRECTORY ?=
 # Xcode generates this aggregate scheme and its test action from Package.swift.
 PACKAGE_WORKSPACE := Packages/ApplicationFoundation/.swiftpm/xcode/package.xcworkspace
@@ -64,10 +53,27 @@ SOURCE_PACKAGES_DIRECTORY := $(CURDIR)/.build/SourcePackages
 # cleanup helper rejects invocation outside its owning checkout before
 # inspecting any artifact.
 
-# Read structured results only after xcresulttool succeeds. Keep wrapper
-# messages out of the JSON by redirecting inside the verified environment.
-define validate_test_selection
-$(XCODE_WRAPPER) bash -c 'exec xcrun xcresulttool get test-results tests --path "$$1" --compact > "$$1.selection.json"' _ "$(1)" && python3 ./Scripts/validate-test-selection.py $(2) < "$(1).selection.json"
+# Each command owns a fresh evidence directory. DerivedData stays disposable.
+test test-snapshots test-native-snapshots: export TEST_EVIDENCE_COMMAND = $@
+
+define prepare_test_results
+mkdir -p "$(CURDIR)/.build"; \
+test_root=$$(mktemp -d "$(CURDIR)/.build/$(1).XXXXXX"); \
+trap 'rm -rf -- "$$test_root"' EXIT; \
+trap 'exit 143' TERM INT; \
+result_root="$$test_root"; \
+if [[ -n "$(TEST_RESULTS_DIRECTORY)" ]]; then \
+	mkdir -p "$(TEST_RESULTS_DIRECTORY)"; \
+	result_root=$$(mktemp -d "$(TEST_RESULTS_DIRECTORY)/$(1).XXXXXX"); \
+fi; \
+python3 -B ./Scripts/test_evidence.py start "$@" "$$result_root"
+endef
+
+define validate_test_result
+( bundle="$(1)"; log="$${bundle%.xcresult}-summary.log"; status=0; \
+$(XCODE_WRAPPER) bash ./Scripts/export-test-result.sh "$@" "$$bundle" "$(3)" > "$$log" 2>&1 || status=$$?; \
+cat "$$log"; (( status == 0 )) && \
+python3 -B ./Scripts/test_evidence.py check "$@" "$$bundle" "$(2)" $(if $(3),--scale "$(3)") )
 endef
 
 .PHONY: all build clean clean-test destination-test format lint lint-analyze test test-snapshots test-native-snapshots tools verify-test-destination verify-snapshot-destination
@@ -95,63 +101,18 @@ build:
 
 test:
 	@set -euo pipefail; \
+	$(call prepare_test_results,xcodebuild-test); \
 	simulator_udid=$$($(XCODE_WRAPPER) $(DESTINATION_VERIFIER) '$(IPHONE_DESTINATION)' '$(VERIFIED_SIMULATOR_UDID)' | tail -n 1); \
 	ipad_simulator_udid=$$($(XCODE_WRAPPER) $(DESTINATION_VERIFIER) '$(IPAD_DESTINATION)' '$(VERIFIED_IPAD_SIMULATOR_UDID)' | tail -n 1); \
-	mkdir -p "$(CURDIR)/.build"; \
-	test_root=$$(mktemp -d "$(CURDIR)/.build/xcodebuild-test.XXXXXX"); \
-	test_results=""; \
-	if [[ -n "$(TEST_RESULTS_DIRECTORY)" ]]; then \
-		mkdir -p "$(TEST_RESULTS_DIRECTORY)"; \
-		test_results=$$(mktemp -d "$(TEST_RESULTS_DIRECTORY)/xcodebuild-test.XXXXXX"); \
-	fi; \
-	preserve_results() { \
-		status=$$?; \
-		if [[ -n "$$test_results" ]]; then \
-			for result in "$$test_root"/*.xcresult; do \
-				[[ -d "$$result" ]] || continue; \
-				cp -R "$$result" "$$test_results/" || printf 'failed to preserve %s\n' "$$result" >&2; \
-			done; \
-		fi; \
-		rm -rf -- "$$test_root"; \
-		trap - EXIT; \
-		exit "$$status"; \
-	}; \
-	trap preserve_results EXIT; \
-	trap 'exit 143' TERM INT; \
-	assert_tests_ran() { \
-		label="$$1"; bundle="$$2"; \
-		if [[ ! -d "$$bundle" ]]; then \
-			printf 'test results bundle missing for %s: %s\n' "$$label" "$$bundle" >&2; \
-			return 1; \
-		fi; \
-		if ! summary=$$($(XCODE_WRAPPER) xcrun xcresulttool get test-results summary --path "$$bundle" --compact 2>&1); then \
-			printf 'test results summary unreadable for %s: %s\n' "$$label" "$$bundle" >&2; \
-			printf '%s\n' "$$summary" >&2; \
-			return 1; \
-		fi; \
-		count=$$(printf '%s\n' "$$summary" | sed -n 's/.*"totalTestCount"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n 1); \
-		if [[ -z "$$count" ]]; then \
-			printf 'test results summary missing totalTestCount for %s: %s\n' "$$label" "$$bundle" >&2; \
-			return 1; \
-		fi; \
-		if [[ ! "$$count" =~ ^[1-9][0-9]*$$ ]]; then \
-			printf 'zero tests recorded for %s: %s totalTestCount=%s\n' "$$label" "$$bundle" "$$count" >&2; \
-			return 1; \
-		fi; \
-		printf '%s: %s tests\n' "$$label" "$$count"; \
-	}; \
 	$(XCODE_WRAPPER) $(DESTINATION_VERIFIER) '$(IPHONE_DESTINATION)' "$$simulator_udid" -- xcodebuild $(XCODEBUILD_OPTIONS) -workspace App.xcworkspace -scheme App -configuration Debug -clonedSourcePackagesDirPath "$(SOURCE_PACKAGES_DIRECTORY)" -derivedDataPath "$$test_root/App" build-for-testing; \
-	$(XCODE_WRAPPER) $(DESTINATION_VERIFIER) '$(IPHONE_DESTINATION)' "$$simulator_udid" -- xcodebuild $(XCODEBUILD_OPTIONS) -workspace App.xcworkspace -scheme App -configuration Debug -clonedSourcePackagesDirPath "$(SOURCE_PACKAGES_DIRECTORY)" -derivedDataPath "$$test_root/App" -resultBundlePath "$$test_root/App.xcresult" -skip-testing:$(APP_SNAPSHOT_SUITE) -skip-testing:'$(APP_HOSTED_ROOT_PRESENTATION_SNAPSHOT_TEST)()' -skip-testing:'$(HOSTED_PROTECTION_TEST)()' test-without-building; \
-	assert_tests_ran App "$$test_root/App.xcresult"; \
-	$(XCODE_WRAPPER) $(DESTINATION_VERIFIER) '$(IPHONE_DESTINATION)' "$$simulator_udid" -- xcodebuild $(XCODEBUILD_OPTIONS) -workspace $(PACKAGE_WORKSPACE) -scheme $(PACKAGE_SCHEME) -configuration Debug -clonedSourcePackagesDirPath "$(SOURCE_PACKAGES_DIRECTORY)" -derivedDataPath "$$test_root/ApplicationFoundation" -resultBundlePath "$$test_root/ApplicationFoundation.xcresult" $(foreach suite,$(PACKAGE_SNAPSHOT_SUITES),-skip-testing:$(suite)) test; \
-	assert_tests_ran ApplicationFoundation "$$test_root/ApplicationFoundation.xcresult"; \
-	{ $(call validate_test_selection,$$test_root/ApplicationFoundation.xcresult,--test '$(PACKAGE_PROTECTION_TEST)()'); } || exit $$?; \
-	$(XCODE_WRAPPER) $(DESTINATION_VERIFIER) '$(IPAD_DESTINATION)' "$$ipad_simulator_udid" -- xcodebuild $(XCODEBUILD_OPTIONS) -workspace App.xcworkspace -scheme App -configuration Debug -clonedSourcePackagesDirPath "$(SOURCE_PACKAGES_DIRECTORY)" -derivedDataPath "$$test_root/App" -resultBundlePath "$$test_root/App-iPadPrivacy.xcresult" -parallel-testing-enabled NO -only-testing:'$(APP_HOSTED_PRIVACY_OCCLUSION_TEST)' $(foreach test,$(APP_HOSTED_VIEWER_PRIVACY_TESTS),-only-testing:'$(test)') test-without-building; \
-	assert_tests_ran App-iPad-privacy "$$test_root/App-iPadPrivacy.xcresult"; \
-	{ $(call validate_test_selection,$$test_root/App-iPadPrivacy.xcresult,--ipad-privacy); } || exit $$?; \
-	$(XCODE_WRAPPER) $(DESTINATION_VERIFIER) '$(IPHONE_DESTINATION)' "$$simulator_udid" -- xcodebuild $(XCODEBUILD_OPTIONS) -workspace App.xcworkspace -scheme BrowserTabOverviewUITests -configuration Debug -clonedSourcePackagesDirPath "$(SOURCE_PACKAGES_DIRECTORY)" -derivedDataPath "$$test_root/App" -resultBundlePath "$$test_root/ViewerInteraction.xcresult" -parallel-testing-enabled NO $(foreach test,$(VIEWER_UI_TESTS),-only-testing:$(test)) test; \
-	assert_tests_ran Viewer-interaction "$$test_root/ViewerInteraction.xcresult"; \
-	$(call validate_test_selection,$$test_root/ViewerInteraction.xcresult,$(foreach test,$(VIEWER_UI_TESTS),--test '$(test)()'))
+	$(XCODE_WRAPPER) $(DESTINATION_VERIFIER) '$(IPHONE_DESTINATION)' "$$simulator_udid" -- xcodebuild $(XCODEBUILD_OPTIONS) -workspace App.xcworkspace -scheme App -configuration Debug -clonedSourcePackagesDirPath "$(SOURCE_PACKAGES_DIRECTORY)" -derivedDataPath "$$test_root/App" -resultBundlePath "$$result_root/App.xcresult" -skip-testing:$(APP_SNAPSHOT_SUITE) -skip-testing:'$(APP_HOSTED_ROOT_PRESENTATION_SNAPSHOT_TEST)()' -skip-testing:'$(HOSTED_PROTECTION_TEST)()' test-without-building; \
+	$(call validate_test_result,$$result_root/App.xcresult,$$simulator_udid); \
+	$(XCODE_WRAPPER) $(DESTINATION_VERIFIER) '$(IPHONE_DESTINATION)' "$$simulator_udid" -- xcodebuild $(XCODEBUILD_OPTIONS) -workspace $(PACKAGE_WORKSPACE) -scheme $(PACKAGE_SCHEME) -configuration Debug -clonedSourcePackagesDirPath "$(SOURCE_PACKAGES_DIRECTORY)" -derivedDataPath "$$test_root/ApplicationFoundation" -resultBundlePath "$$result_root/ApplicationFoundation.xcresult" $(foreach suite,$(PACKAGE_SNAPSHOT_SUITES),-skip-testing:$(suite)) test; \
+	$(call validate_test_result,$$result_root/ApplicationFoundation.xcresult,$$simulator_udid); \
+	$(XCODE_WRAPPER) $(DESTINATION_VERIFIER) '$(IPAD_DESTINATION)' "$$ipad_simulator_udid" -- xcodebuild $(XCODEBUILD_OPTIONS) -workspace App.xcworkspace -scheme App -configuration Debug -clonedSourcePackagesDirPath "$(SOURCE_PACKAGES_DIRECTORY)" -derivedDataPath "$$test_root/App" -resultBundlePath "$$result_root/App-iPadPrivacy.xcresult" -parallel-testing-enabled NO -only-testing:'$(APP_HOSTED_PRIVACY_OCCLUSION_TEST)' $(foreach test,$(APP_HOSTED_VIEWER_PRIVACY_TESTS),-only-testing:'$(test)') test-without-building; \
+	$(call validate_test_result,$$result_root/App-iPadPrivacy.xcresult,$$ipad_simulator_udid); \
+	$(XCODE_WRAPPER) $(DESTINATION_VERIFIER) '$(IPHONE_DESTINATION)' "$$simulator_udid" -- xcodebuild $(XCODEBUILD_OPTIONS) -workspace App.xcworkspace -scheme BrowserTabOverviewUITests -configuration Debug -clonedSourcePackagesDirPath "$(SOURCE_PACKAGES_DIRECTORY)" -derivedDataPath "$$test_root/App" -resultBundlePath "$$result_root/ViewerInteraction.xcresult" -parallel-testing-enabled NO $(foreach test,$(VIEWER_UI_TESTS),-only-testing:$(test)) test; \
+	$(call validate_test_result,$$result_root/ViewerInteraction.xcresult,$$simulator_udid)
 
 # Exercise the native presentation snapshot suites on the canonical 2x iPad.
 # UIKit lifecycle protection remains covered by behavioral tests in `make test`.
@@ -160,28 +121,8 @@ test:
 # exact snapshot comparisons must pass.
 test-snapshots:
 	@set -euo pipefail; \
+	$(call prepare_test_results,xcodebuild-snapshot-test); \
 	simulator_udid=$$($(XCODE_WRAPPER) $(DESTINATION_VERIFIER) '$(SNAPSHOT_DESTINATION)' '$(VERIFIED_SIMULATOR_UDID)' | tail -n 1); \
-	mkdir -p "$(CURDIR)/.build"; \
-	test_root=$$(mktemp -d "$(CURDIR)/.build/xcodebuild-snapshot-test.XXXXXX"); \
-	test_results=""; \
-	if [[ -n "$(TEST_RESULTS_DIRECTORY)" ]]; then \
-		mkdir -p "$(TEST_RESULTS_DIRECTORY)"; \
-		test_results=$$(mktemp -d "$(TEST_RESULTS_DIRECTORY)/xcodebuild-snapshot-test.XXXXXX"); \
-	fi; \
-	preserve_results() { \
-		status=$$?; \
-		if [[ -n "$$test_results" ]]; then \
-			for result in "$$test_root"/*.xcresult; do \
-				[[ -d "$$result" ]] || continue; \
-				cp -R "$$result" "$$test_results/" || printf 'failed to preserve %s\n' "$$result" >&2; \
-			done; \
-		fi; \
-		rm -rf -- "$$test_root"; \
-		trap - EXIT; \
-		exit "$$status"; \
-	}; \
-	trap preserve_results EXIT; \
-	trap 'exit 143' TERM INT; \
 	status=0; \
 	failure_summary=""; \
 	remember_failure() { \
@@ -195,48 +136,17 @@ test-snapshots:
 		fi; \
 		return 0; \
 	}; \
-	assert_tests_ran() { \
-		label="$$1"; bundle="$$2"; \
-		if [[ ! -d "$$bundle" ]]; then \
-			printf 'test results bundle missing %s: %s\n' "$$label" "$$bundle" >&2; \
-			return 1; \
-		fi; \
-		if ! summary=$$($(XCODE_WRAPPER) xcrun xcresulttool get test-results summary --path "$$bundle" --compact 2>&1); then \
-			printf 'test results summary unreadable %s: %s\n' "$$label" "$$bundle" >&2; \
-			printf '%s\n' "$$summary" >&2; \
-			return 1; \
-		fi; \
-		count=""; \
-		if [[ "$$summary" =~ \"totalTestCount\"[[:space:]]*:[[:space:]]*([0-9]+) ]]; then \
-			count="$${BASH_REMATCH[1]}"; \
-		fi; \
-		if [[ -z "$$count" ]]; then \
-			printf 'test results summary missing totalTestCount %s: %s\n' "$$label" "$$bundle" >&2; \
-			return 1; \
-		fi; \
-		if [[ ! "$$count" =~ ^[1-9][0-9]*$$ ]]; then \
-			printf 'zero tests recorded %s: %s totalTestCount=%s\n' "$$label" "$$bundle" "$$count" >&2; \
-			return 1; \
-		fi; \
-		printf '%s: %s tests\n' "$$label" "$$count"; \
-	}; \
 	app_xcode_status=0; \
-	TEST_RUNNER_SNAPSHOT_TESTING_RECORD=never $(XCODE_WRAPPER) $(DESTINATION_VERIFIER) '$(SNAPSHOT_DESTINATION)' "$$simulator_udid" -- xcodebuild $(XCODEBUILD_OPTIONS) -workspace App.xcworkspace -scheme App -configuration Debug -clonedSourcePackagesDirPath "$(SOURCE_PACKAGES_DIRECTORY)" -derivedDataPath "$$test_root/App" -resultBundlePath "$$test_root/App.xcresult" -only-testing:$(APP_SNAPSHOT_SUITE) -only-testing:'$(APP_HOSTED_ROOT_PRESENTATION_SNAPSHOT_TEST)()' test || app_xcode_status=$$?; \
-	app_count_status=0; \
-	assert_tests_ran App "$$test_root/App.xcresult" || app_count_status=$$?; \
+	TEST_RUNNER_SNAPSHOT_TESTING_RECORD=never $(XCODE_WRAPPER) $(DESTINATION_VERIFIER) '$(SNAPSHOT_DESTINATION)' "$$simulator_udid" -- xcodebuild $(XCODEBUILD_OPTIONS) -workspace App.xcworkspace -scheme App -configuration Debug -clonedSourcePackagesDirPath "$(SOURCE_PACKAGES_DIRECTORY)" -derivedDataPath "$$test_root/App" -resultBundlePath "$$result_root/App.xcresult" -only-testing:$(APP_SNAPSHOT_SUITE) -only-testing:'$(APP_HOSTED_ROOT_PRESENTATION_SNAPSHOT_TEST)()' test || app_xcode_status=$$?; \
 	remember_failure App-xcodebuild "$$app_xcode_status"; \
-	remember_failure App-test-count "$$app_count_status"; \
 	app_selection_status=0; \
-	{ $(call validate_test_selection,$$test_root/App.xcresult,$(foreach method,$(ROOT_SNAPSHOT_METHODS),--test 'AppTests/RootSurfaceSnapshotTests/$(method)()') --test '$(APP_HOSTED_ROOT_PRESENTATION_SNAPSHOT_TEST)()'); } || app_selection_status=$$?; \
+	$(call validate_test_result,$$result_root/App.xcresult,$$simulator_udid,2) || app_selection_status=$$?; \
 	remember_failure App-test-selection "$$app_selection_status"; \
 	package_xcode_status=0; \
-	TEST_RUNNER_SNAPSHOT_TESTING_RECORD=never $(XCODE_WRAPPER) $(DESTINATION_VERIFIER) '$(SNAPSHOT_DESTINATION)' "$$simulator_udid" -- xcodebuild $(XCODEBUILD_OPTIONS) -workspace $(PACKAGE_WORKSPACE) -scheme $(PACKAGE_SCHEME) -configuration Debug -clonedSourcePackagesDirPath "$(SOURCE_PACKAGES_DIRECTORY)" -derivedDataPath "$$test_root/ApplicationFoundation" -resultBundlePath "$$test_root/ApplicationFoundation.xcresult" $(foreach suite,$(PACKAGE_SNAPSHOT_SUITES),-only-testing:$(suite)) test || package_xcode_status=$$?; \
-	package_count_status=0; \
-	assert_tests_ran ApplicationFoundation "$$test_root/ApplicationFoundation.xcresult" || package_count_status=$$?; \
+	TEST_RUNNER_SNAPSHOT_TESTING_RECORD=never $(XCODE_WRAPPER) $(DESTINATION_VERIFIER) '$(SNAPSHOT_DESTINATION)' "$$simulator_udid" -- xcodebuild $(XCODEBUILD_OPTIONS) -workspace $(PACKAGE_WORKSPACE) -scheme $(PACKAGE_SCHEME) -configuration Debug -clonedSourcePackagesDirPath "$(SOURCE_PACKAGES_DIRECTORY)" -derivedDataPath "$$test_root/ApplicationFoundation" -resultBundlePath "$$result_root/ApplicationFoundation.xcresult" $(foreach suite,$(PACKAGE_SNAPSHOT_SUITES),-only-testing:$(suite)) test || package_xcode_status=$$?; \
 	remember_failure ApplicationFoundation-xcodebuild "$$package_xcode_status"; \
-	remember_failure ApplicationFoundation-test-count "$$package_count_status"; \
 	package_selection_status=0; \
-	{ $(call validate_test_selection,$$test_root/ApplicationFoundation.xcresult,$(foreach suite,$(PACKAGE_SNAPSHOT_SUITES),--suite '$(suite)') $(foreach test,$(PACKAGE_REQUIRED_SNAPSHOT_TESTS),--test '$(test)()')); } || package_selection_status=$$?; \
+	$(call validate_test_result,$$result_root/ApplicationFoundation.xcresult,$$simulator_udid,2) || package_selection_status=$$?; \
 	remember_failure ApplicationFoundation-test-selection "$$package_selection_status"; \
 	if [[ -n "$$failure_summary" ]]; then \
 		printf 'test-snapshots failures: %s\n' "$$failure_summary" >&2; \
@@ -320,13 +230,13 @@ test-native-snapshots:
 	evidence=$$(mktemp -d "$$results_parent/native-snapshots.XXXXXX"); \
 	trap 'rm -rf -- "$$test_root"' EXIT; \
 	trap 'exit 143' TERM INT; \
+	python3 -B ./Scripts/test_evidence.py start "$@" "$$evidence"; \
 	printf 'native snapshot evidence: %s\n' "$$evidence"; \
 	status=0; \
 	for target in AppTests AppHostedTests; do \
 		selector='$(APP_SNAPSHOT_SUITE)'; \
 		if [[ "$$target" == AppHostedTests ]]; then selector='$(APP_HOSTED_ROOT_PRESENTATION_SNAPSHOT_TEST)()'; fi; \
 		bundle="$$evidence/$$target.xcresult"; \
-		attachments="$$evidence/$$target-attachments"; \
 		run_status=0; \
 		env -u NATIVE_SNAPSHOT_QUALIFICATION -u NATIVE_SNAPSHOT_EXPECTED_SCALE -u SNAPSHOT_TESTING_RECORD \
 			TEST_RUNNER_NATIVE_SNAPSHOT_QUALIFICATION=1 \
@@ -339,16 +249,7 @@ test-native-snapshots:
 			-only-testing:"$$selector" test > "$$evidence/$$target-xcodebuild.log" 2>&1 || run_status=$$?; \
 		cat "$$evidence/$$target-xcodebuild.log"; \
 		if (( run_status != 0 )); then printf '%s xcodebuild failed: %s\n' "$$target" "$$run_status" >&2; status=1; fi; \
-		$(XCODE_WRAPPER) bash -c 'exec xcrun xcresulttool get test-results summary --path "$$1" --compact > "$$2"' \
-			_ "$$bundle" "$$evidence/$$target-summary.json" > "$$evidence/$$target-summary.log" 2>&1 || status=1; \
-		$(XCODE_WRAPPER) xcrun xcresulttool export attachments --path "$$bundle" --output-path "$$attachments" \
-			> "$$evidence/$$target-export.log" 2>&1 || status=1; \
-		python3 -c "$$NATIVE_SNAPSHOT_VALIDATE" "$$evidence/$$target-summary.json" "$$attachments" \
-			"$(NATIVE_SNAPSHOT_EXPECTED_SCALE)" "$$target" > "$$evidence/$$target-validation.log" 2>&1 || status=1; \
-		cat "$$evidence/$$target-validation.log"; \
-		if [[ "$$target" == AppTests ]]; then \
-			{ $(call validate_test_selection,$$bundle,--test 'AppTests/RootSurfaceSnapshotTests/rootStateSnapshot()'); } || status=1; \
-		fi; \
+		$(call validate_test_result,$$bundle,$$simulator_udid,$(NATIVE_SNAPSHOT_EXPECTED_SCALE)) || status=1; \
 	done; \
 	exit "$$status"
 
@@ -393,4 +294,6 @@ verify-snapshot-destination:
 
 # Synthetic inventories exercise the resolver and actual Make execution arguments.
 destination-test:
-	python3 ./Scripts/tests/test-xcode-27.2-destination.py
+	python3 -B ./Scripts/tests/test-test-selection.py
+	python3 -B ./Scripts/tests/test-snapshot-captures.py
+	python3 -B ./Scripts/tests/test-xcode-27.2-destination.py

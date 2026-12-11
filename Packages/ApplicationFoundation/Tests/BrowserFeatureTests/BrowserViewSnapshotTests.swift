@@ -141,7 +141,7 @@ struct BrowserViewSnapshotTests {
             presentation: .tabOverview,
         )
         let store = makeBrowserViewStore(initialState: state)
-        assertSnapshot(
+        assertSnapshotComparison(
             of: BrowserView(store: store)
                 .environment(\.colorScheme, .light)
                 .environment(\.dynamicTypeSize, .accessibility3),
@@ -157,7 +157,7 @@ struct BrowserViewSnapshotTests {
         let store = makeBrowserViewStore(
             initialState: .readyForTesting(tabs: [tab], selectedTabID: tab.id),
         )
-        assertSnapshot(
+        assertSnapshotComparison(
             of: BrowserView(store: store, reduceMotionOverride: true)
                 .environment(\.colorScheme, .light),
             as: .image(layout: .device(config: DeterministicTestSupport.compactPhone)),
@@ -281,7 +281,7 @@ struct BrowserViewSnapshotTests {
 
     private func snapshot(_ state: BrowserFeature.State, named name: String, config: ViewImageConfig) {
         let store = makeBrowserViewStore(initialState: state)
-        assertSnapshot(
+        assertSnapshotComparison(
             of: BrowserView(store: store).environment(\.colorScheme, .light),
             as: .image(layout: .device(config: config)),
             named: name,
@@ -305,7 +305,7 @@ struct BrowserViewSnapshotTests {
         named name: String,
         config: ViewImageConfig,
     ) {
-        assertSnapshot(
+        assertSnapshotComparison(
             of: content.environment(\.colorScheme, .light),
             as: .image(layout: .device(config: config)),
             named: name,
