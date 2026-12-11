@@ -76,7 +76,7 @@ cat "$$log"; (( status == 0 )) && \
 python3 -B ./Scripts/test_evidence.py check "$@" "$$bundle" "$(2)" $(if $(3),--scale "$(3)") )
 endef
 
-.PHONY: all build clean clean-test destination-test format lint lint-analyze test test-snapshots test-native-snapshots tools verify-test-destination verify-snapshot-destination
+.PHONY: all build clean clean-test destination-test format lint lint-analyze lint-release-identity test test-snapshots test-native-snapshots tools verify-test-destination verify-snapshot-destination
 
 all: lint build test
 
@@ -253,12 +253,15 @@ test-native-snapshots:
 	done; \
 	exit "$$status"
 
-lint: tools
-	./Scripts/validate-release-identity.sh
+lint: tools lint-release-identity
 	./Scripts/validate-whitespace.sh
 	git diff --check
 	bash ./Scripts/swift-tools.sh lint
 	bash ./Scripts/run-swiftlint-analysis.sh
+
+lint-release-identity:
+	./Scripts/validate-release-identity.sh
+	python3 -B ./Scripts/tests/test-release-identity.py
 
 lint-analyze: tools
 	bash ./Scripts/run-swiftlint-analysis.sh
