@@ -19,6 +19,31 @@ import Testing
 
 @Suite("Root feature decoy host")
 struct RootFeatureTests {
+    private func expectRootLockCommitted(
+        _ state: RootFeature.State,
+        authenticationRequestGeneration: UInt64 = 1,
+    ) {
+        #expect(state.vault.phase == .locked)
+        #expect(state.vault.sessionGeneration == 1)
+        #expect(state.vault.setupRequestGeneration == 1)
+        #expect(state.vault.authenticationRequestGeneration == authenticationRequestGeneration)
+        #expect(state.vault.hiddenVerificationRequestGeneration == 1)
+        #expect(state.vault.shell.isSessionLocked)
+        #expect(state.vault.shell.library.isSessionLocked)
+        #expect(state.vault.shell.browser.isSessionLocked)
+    }
+
+    private func expectRootLockNotCommitted(_ state: RootFeature.State) {
+        #expect(state.vault.phase == .authenticated)
+        #expect(state.vault.sessionGeneration == 0)
+        #expect(state.vault.setupRequestGeneration == 0)
+        #expect(state.vault.authenticationRequestGeneration == 0)
+        #expect(state.vault.hiddenVerificationRequestGeneration == 0)
+        #expect(!state.vault.shell.isSessionLocked)
+        #expect(!state.vault.shell.library.isSessionLocked)
+        #expect(!state.vault.shell.browser.isSessionLocked)
+    }
+
     @Test("Browser top inset requires an authenticated Browser surface")
     func browserTopInsetRequiresAuthenticatedBrowserSurface() {
         let cases: [(VaultFeaturePhase, VaultShellTab, CGFloat)] = [
@@ -803,7 +828,7 @@ struct RootFeatureTests {
             $0.applicationReturnPending = true
         }
         #expect(advancedGenerations.value == [1])
-        #expect(store.state.vault.phase == .locked)
+        expectRootLockCommitted(store.state)
         await store.finish()
     }
 
@@ -819,7 +844,7 @@ struct RootFeatureTests {
             $0.applicationReturnPending = true
         }
 
-        #expect(store.state.vault.phase == .locked)
+        expectRootLockCommitted(store.state)
         await store.finish()
     }
 
@@ -846,7 +871,7 @@ struct RootFeatureTests {
             $0.applicationReturnPending = false
         }
 
-        #expect(store.state.vault.phase == .locked)
+        expectRootLockCommitted(store.state)
         await store.finish()
     }
 
@@ -862,7 +887,7 @@ struct RootFeatureTests {
             $0.applicationReturnPending = false
         }
 
-        #expect(store.state.vault.phase == .locked)
+        expectRootLockCommitted(store.state)
         await store.finish()
     }
 
@@ -881,7 +906,7 @@ struct RootFeatureTests {
             $0.applicationReturnPending = false
         }
 
-        #expect(store.state.vault.phase == .locked)
+        expectRootLockCommitted(store.state, authenticationRequestGeneration: 2)
         #expect(!store.state.vault.isWorking)
         await store.finish()
     }
@@ -924,9 +949,9 @@ struct RootFeatureTests {
                 }
 
                 if shouldLock {
-                    #expect(store.state.vault.phase == .locked)
+                    expectRootLockCommitted(store.state)
                 } else {
-                    #expect(store.state.vault.phase == .authenticated)
+                    expectRootLockNotCommitted(store.state)
                 }
                 await store.finish()
             }
@@ -938,7 +963,7 @@ struct RootFeatureTests {
         await store.send(.applicationPhaseChanged(.background)) {
             $0.applicationReturnPending = true
         }
-        #expect(store.state.vault.phase == .locked)
+        expectRootLockCommitted(store.state)
         await store.finish()
     }
 
@@ -1023,7 +1048,7 @@ struct RootFeatureTests {
             $0.applicationReturnPending = false
         }
 
-        #expect(store.state.vault.phase == .locked)
+        expectRootLockCommitted(store.state)
         await store.finish()
     }
 
@@ -1058,7 +1083,7 @@ struct RootFeatureTests {
             $0.applicationReturnPending = false
         }
 
-        #expect(store.state.vault.phase == .locked)
+        expectRootLockCommitted(store.state)
         await store.finish()
     }
 
@@ -1085,7 +1110,7 @@ struct RootFeatureTests {
         #expect(store.state.vault.phase == .authenticated)
 
         await store.send(.emergencyLockGestureRecognized(gesture: .shake, isForeground: true))
-        #expect(store.state.vault.phase == .locked)
+        expectRootLockCommitted(store.state)
         #expect(mediaLibrary.currentResourceLoadGeneration == 1)
         await store.finish()
     }
