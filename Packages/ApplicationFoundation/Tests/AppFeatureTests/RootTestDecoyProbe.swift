@@ -8,9 +8,9 @@
 import AppFeature
 import ComposableArchitecture
 import DecoySupport
-import MediaLibrary
 import SwiftUI
 import VaultFeature
+@testable import MediaLibrary
 
 @MainActor
 final class RootTestDecoyProbe {
@@ -103,6 +103,22 @@ func makeRootTestDecoy() -> RootTestDecoyFixture {
         probe: probe,
         authenticationTrigger: authenticationTrigger,
         credentialTrigger: credentialTrigger,
+    )
+}
+
+func makeAppFeatureTestGridPreferencesClient(
+    epoch: UInt64,
+    endSession: @escaping @Sendable (UInt64) async -> Void = { _ in },
+    load: @escaping @Sendable (UInt64) async throws -> [MediaGridDestination: MediaGridPreferences]? = { _ in [:] },
+) -> MediaGridPreferencesClient {
+    MediaGridPreferencesClient(
+        isEnabled: true,
+        beginSession: { epoch },
+        endSession: endSession,
+        load: load,
+        save: { _, _, _, _ in true },
+        prune: { _, _, _ in true },
+        clearAll: {},
     )
 }
 

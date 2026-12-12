@@ -340,6 +340,82 @@ struct VaultFeatureTests {
         #expect(savedSettings.value == [store.state.shell.browser.settings])
     }
 
+    @Test("Authentication loads grid preferences through the production session")
+    @MainActor
+    func authenticationLoadsGridPreferences() async {
+        let session = CollectionSession(id: UUID())
+        let epoch: UInt64 = 73
+        let preferences = MediaGridPreferences(
+            density: .compact,
+            sortField: .dateCaptured,
+            sortDirection: .oldestFirst,
+        )
+        let observationContinuations = LockIsolated<[AsyncStream<UInt64>.Continuation]>([])
+        var mediaLibrary = MediaLibraryClient.testValue
+        mediaLibrary.collections.beginSession = { session }
+        mediaLibrary.collections.currentSession = { session }
+        mediaLibrary.collections.changes = { _ in
+            AsyncStream { continuation in
+                observationContinuations.withValue { $0.append(continuation) }
+            }
+        }
+        mediaLibrary.gridPreferences = makeAppFeatureTestGridPreferencesClient(
+            epoch: epoch,
+            load: { _ in [.library: preferences] },
+        )
+
+        let store = TestStore(
+            initialState: VaultFeature.State(phase: .locked, configuredKind: .password),
+        ) {
+            VaultFeature()
+        } withDependencies: {
+            $0.mediaLibrary = mediaLibrary
+            $0.vaultCredential.verify = { _ in .succeeded }
+        }
+        store.exhaustivity = .on
+        defer {
+            observationContinuations.withValue { continuations in
+                continuations.forEach { $0.finish() }
+            }
+        }
+
+        await store.send(.beginAuthentication) {
+            $0.phase = .authentication
+            $0.sessionGeneration = 1
+        }
+        await store.send(.authenticationCredentialChanged("password")) {
+            $0.credentialInput = "password"
+        }
+        await store.send(.submitAuthentication) {
+            $0.isWorking = true
+            $0.authenticationRequestGeneration = 1
+        }
+
+        // Session observation initializes fileprivate load bookkeeping alongside authentication.
+        store.exhaustivity = .off(showSkippedAssertions: false)
+        await store.receive(.authenticationCompleted(
+            sessionGeneration: 1,
+            requestGeneration: 1,
+            result: .succeeded,
+        ))
+        await store.receive(.shell(.collections(.gridPreferencesLoaded(
+            session,
+            loadID: 1,
+            epoch: epoch,
+            result: .success([.library: preferences]),
+        ))))
+
+        #expect(store.state.phase == .authenticated)
+        #expect(store.state.shell.collections.session == session)
+        #expect(store.state.shell.collections.gridPreferences[.library] == preferences)
+
+        // Lock cancels the long-lived collection observation during fixture cleanup.
+        await store.send(.lock)
+        await store.receive(.shell(.browser(.sessionLocked)))
+        #expect(store.state.phase == .locked)
+        await store.finish()
+    }
+
     @Test("A stale authentication completion cannot unlock a locked vault")
     @MainActor
     func authenticationCompletionAfterLockIsIgnored() async {
@@ -1411,6 +1487,108 @@ struct VaultFeatureTests {
         await store.finish()
     }
 
+    @Test("Lock retires an entered preference load through its cancellation handler", .timeLimit(.minutes(1)))
+    @MainActor
+    func lockRetiresEnteredPreferenceLoadThroughCancellation() async {
+        let session = CollectionSession(id: UUID())
+        let epoch: UInt64 = 89
+        let endSessionCalls = LockIsolated<[UInt64]>([])
+        let observationContinuations = LockIsolated<[AsyncStream<UInt64>.Continuation]>([])
+        let (loadStarted, loadStartedContinuation) = AsyncStream.makeStream(of: UInt64.self)
+        let (loadCancelled, loadCancelledContinuation) = AsyncStream.makeStream(of: UInt64.self)
+        let (retired, retiredContinuation) = AsyncStream.makeStream(of: UInt64.self)
+        let (releaseLoad, releaseLoadContinuation) = AsyncStream.makeStream(of: Void.self)
+        var mediaLibrary = MediaLibraryClient.testValue
+        mediaLibrary.collections.beginSession = { session }
+        mediaLibrary.collections.currentSession = { session }
+        mediaLibrary.collections.changes = { _ in
+            AsyncStream { continuation in
+                observationContinuations.withValue { $0.append(continuation) }
+            }
+        }
+        mediaLibrary.gridPreferences = makeAppFeatureTestGridPreferencesClient(
+            epoch: epoch,
+            endSession: { retiredEpoch in
+                endSessionCalls.withValue { $0.append(retiredEpoch) }
+                retiredContinuation.yield(retiredEpoch)
+            },
+            load: { _ in
+                // Hold before the response reducer adopts the epoch.
+                // Lock cleanup then has no stored epoch to retire.
+                loadStartedContinuation.yield(epoch)
+                var releaseIterator = releaseLoad.makeAsyncIterator()
+                return await withTaskCancellationHandler {
+                    _ = await releaseIterator.next()
+                    return nil
+                } onCancel: {
+                    loadCancelledContinuation.yield(epoch)
+                    releaseLoadContinuation.yield(())
+                }
+            },
+        )
+
+        let store = TestStore(
+            initialState: VaultFeature.State(phase: .locked, configuredKind: .password),
+        ) {
+            VaultFeature()
+        } withDependencies: {
+            $0.mediaLibrary = mediaLibrary
+            $0.vaultCredential.verify = { _ in .succeeded }
+        }
+        store.exhaustivity = .on
+        defer {
+            releaseLoadContinuation.yield(())
+            loadStartedContinuation.finish()
+            loadCancelledContinuation.finish()
+            retiredContinuation.finish()
+            observationContinuations.withValue { continuations in
+                continuations.forEach { $0.finish() }
+            }
+        }
+
+        await store.send(.beginAuthentication) {
+            $0.phase = .authentication
+            $0.sessionGeneration = 1
+        }
+        await store.send(.authenticationCredentialChanged("password")) {
+            $0.credentialInput = "password"
+        }
+        await store.send(.submitAuthentication) {
+            $0.isWorking = true
+            $0.authenticationRequestGeneration = 1
+        }
+
+        // Unlock creates private collection observation state that cannot be asserted from this test target.
+        store.exhaustivity = .off(showSkippedAssertions: false)
+        await store.receive(.authenticationCompleted(
+            sessionGeneration: 1,
+            requestGeneration: 1,
+            result: .succeeded,
+        ))
+        let startedEpoch = await firstValueWithin(loadStarted, timeout: .seconds(5))
+        #expect(startedEpoch == epoch)
+        #expect(endSessionCalls.value.isEmpty)
+        #expect(store.state.shell.collections.session == session)
+        store.exhaustivity = .on
+
+        // The scope only skips private Lock state; the cancellation and retirement events are asserted below.
+        store.exhaustivity = .off(showSkippedAssertions: false)
+        await store.send(.lock)
+        await store.receive(.shell(.browser(.sessionLocked)))
+        store.exhaustivity = .on
+
+        let cancelledEpoch = await firstValueWithin(loadCancelled, timeout: .seconds(5))
+        let retiredEpoch = await firstValueWithin(retired, timeout: .seconds(5))
+        #expect(cancelledEpoch == epoch)
+        #expect(retiredEpoch == epoch)
+        releaseLoadContinuation.yield(())
+        await store.finish()
+
+        #expect(store.state.phase == .locked)
+        #expect(store.state.shell.collections.session == nil)
+        #expect(endSessionCalls.value == [epoch])
+    }
+
     @Test("A setup race reloads the existing configuration and locks the vault")
     @MainActor
     func setupRaceReloadsExistingConfiguration() async {
@@ -1723,4 +1901,23 @@ private func containsSubsequence(_ haystack: [UInt8], _ needle: [UInt8]) -> Bool
 
         return Array(haystack[index ..< index + needle.count]) == needle
     })
+}
+
+private func firstValueWithin<Value: Sendable>(
+    _ stream: AsyncStream<Value>,
+    timeout: Duration,
+) async -> Value? {
+    await withTaskGroup(of: Value?.self) { group in
+        group.addTask {
+            var iterator = stream.makeAsyncIterator()
+            return await iterator.next()
+        }
+        group.addTask {
+            try? await ContinuousClock().sleep(for: timeout)
+            return nil
+        }
+        let value = await group.next() ?? nil
+        group.cancelAll()
+        return value
+    }
 }

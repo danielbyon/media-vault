@@ -285,6 +285,7 @@ public struct RootFeature {
             .commitGlobalLock(
                 advanceResourceLoadGeneration: mediaLibrary.advanceResourceLoadGeneration,
                 advanceBrowserProfileConfigurationGeneration: browserProfileConfigurationFence.advance,
+                gridPreferencesClient: mediaLibrary.gridPreferences,
             )
             .map(Action.vault)
         let update = updateTriggerConfiguration(state: state)

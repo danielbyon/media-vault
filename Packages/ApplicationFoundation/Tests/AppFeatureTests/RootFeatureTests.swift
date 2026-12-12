@@ -12,9 +12,9 @@ import CoreFoundation
 import DecoySupport
 import Dependencies
 import Foundation
-import MediaLibrary
 import Testing
 @testable import AppFeature
+@testable import MediaLibrary
 @testable import VaultFeature
 
 @Suite("Root feature decoy host")
@@ -271,6 +271,210 @@ struct RootFeatureTests {
         #expect(store.state.vault.phase == .authenticated)
         #expect(store.state.pendingHiddenAttemptID == nil)
         #expect(evaluatedCandidate.value == "1234")
+        #expect(decoy.probe.completions == [
+            DecoyHiddenEntryCompletion(attemptID: attempt.id, result: .success(true)),
+        ])
+    }
+
+    @Test("Root Lock retires the loaded preference epoch exactly once")
+    @MainActor
+    func rootLockRetiresLoadedPreferenceEpoch() async {
+        let session = CollectionSession(id: UUID())
+        let epoch: UInt64 = 47
+        let retirements = LockIsolated<[UInt64]>([])
+        var vault = VaultFeature.State(phase: .authenticated)
+        vault.sessionSettings.emergencyLockGesture = .shake
+        vault.shell.collections = .init(session: session)
+
+        var mediaLibrary = MediaLibraryClient.testValue
+        mediaLibrary.collections.currentSession = { session }
+        mediaLibrary.gridPreferences = makeAppFeatureTestGridPreferencesClient(
+            epoch: epoch,
+            endSession: { retiredEpoch in
+                retirements.withValue { $0.append(retiredEpoch) }
+            },
+        )
+        let store = makeRootStore(vault: vault, mediaLibrary: mediaLibrary)
+        store.exhaustivity = .on
+
+        // The response reducer adopts fileprivate epoch state, so assert its lock behavior at the public dependency boundary.
+        store.exhaustivity = .off(showSkippedAssertions: false)
+        await store.send(.vault(.shell(.collections(.gridPreferencesLoaded(
+            session,
+            loadID: 0,
+            epoch: epoch,
+            result: .success([:]),
+        )))))
+        #expect(retirements.value.isEmpty)
+        #expect(store.state.vault.shell.collections.session == session)
+        store.exhaustivity = .on
+
+        // Lock clears private reducer state, so keep this comparison scoped and assert the resulting contract below.
+        store.exhaustivity = .off(showSkippedAssertions: false)
+        await store.send(.emergencyLockGestureRecognized(gesture: .shake, isForeground: true))
+        await store.receive(.vault(.shell(.browser(.sessionLocked))))
+        store.exhaustivity = .on
+
+        #expect(store.state.vault.phase == .locked)
+        #expect(store.state.vault.sessionGeneration == 1)
+        #expect(store.state.vault.shell.isSessionLocked)
+        #expect(store.state.vault.shell.collections.session == nil)
+        await store.finish()
+        #expect(retirements.value == [epoch])
+    }
+
+    @Test("A post-Lock hidden completion is rejected after background return", .timeLimit(.minutes(1)))
+    @MainActor
+    func postLockHiddenCompletionIsRejectedAfterBackgroundReturn() async {
+        let verificationStarted = PendingVerificationStart()
+        let pendingVerification = PendingVerificationResponse()
+        let decoy = makeRootTestDecoy()
+        let attempt = DecoyHiddenEntryAttempt(
+            id: .init(UUID()),
+            triggerID: decoy.credentialTrigger.id,
+            intent: .credentialCandidate(.init("1234")),
+        )
+        let store = makeRootStore(
+            vault: VaultFeature.State(phase: .locked, configuredKind: .pin, usesHiddenEntry: true),
+            decoy: decoy,
+            verify: { _ in
+                await pendingVerification.suspend {
+                    verificationStarted.resumeOnce(started: true)
+                }
+            },
+        )
+        store.exhaustivity = .on
+        defer { pendingVerification.resumeOnce(with: .succeeded) }
+
+        await store.send(.decoyAttempt(attempt)) {
+            $0.pendingHiddenAttemptID = attempt.id
+            $0.pendingHiddenSessionGeneration = 0
+        }
+        await store.receive(.vault(.verifyHidden(attemptID: attempt.id, candidate: .init("1234")))) {
+            $0.vault.isWorking = true
+            $0.vault.pendingHiddenVerificationID = attempt.id
+            $0.vault.hiddenVerificationRequestGeneration = 1
+        }
+        let didStartVerification = await withTaskCancellationHandler(
+            operation: { await verificationStarted.wait() },
+            onCancel: { verificationStarted.resumeOnce(started: false) },
+        )
+        #expect(didStartVerification)
+
+        await store.send(.applicationPhaseChanged(.background)) {
+            $0.applicationReturnPending = true
+        }
+
+        // Lock mutates fileprivate collection state; the exact browser action and public lock state remain asserted.
+        store.exhaustivity = .off(showSkippedAssertions: false)
+        await store.send(.applicationPhaseChanged(.active))
+        await store.receive(.vault(.shell(.browser(.sessionLocked))))
+        store.exhaustivity = .on
+
+        #expect(store.state.vault.phase == .locked)
+        #expect(!store.state.vault.isWorking)
+        #expect(store.state.vault.pendingHiddenVerificationID == nil)
+        #expect(store.state.pendingHiddenAttemptID == nil)
+        #expect(store.state.pendingHiddenSessionGeneration == nil)
+        #expect(store.state.vault.sessionGeneration == 1)
+        #expect(store.state.applicationReturnPending == false)
+
+        await store.send(.vault(.hiddenVerificationCompleted(
+            sessionGeneration: 0,
+            requestGeneration: 1,
+            attemptID: attempt.id,
+            result: .success(true),
+        )))
+        pendingVerification.resumeOnce(with: .succeeded)
+        await store.finish()
+
+        #expect(decoy.probe.completions == [
+            DecoyHiddenEntryCompletion(attemptID: attempt.id, result: .failure(.evaluationFailed)),
+        ])
+        #expect(store.state.vault.phase == .locked)
+        #expect(store.state.pendingHiddenAttemptID == nil)
+    }
+
+    @Test("Mismatched hidden completions preserve a legitimate pending verification", .timeLimit(.minutes(1)))
+    @MainActor
+    func mismatchedHiddenCompletionsPreservePendingVerification() async {
+        let verificationStarted = PendingVerificationStart()
+        let pendingVerification = PendingVerificationResponse()
+        let decoy = makeRootTestDecoy()
+        let attempt = DecoyHiddenEntryAttempt(
+            id: .init(UUID()),
+            triggerID: decoy.credentialTrigger.id,
+            intent: .credentialCandidate(.init("1234")),
+        )
+        let otherAttemptID = DecoyHiddenEntryAttempt.ID(UUID())
+        let store = makeRootStore(
+            vault: VaultFeature.State(phase: .locked, configuredKind: .pin, usesHiddenEntry: true),
+            decoy: decoy,
+            verify: { _ in
+                await pendingVerification.suspend {
+                    verificationStarted.resumeOnce(started: true)
+                }
+            },
+        )
+        store.exhaustivity = .on
+        defer { pendingVerification.resumeOnce(with: .succeeded) }
+
+        await store.send(.decoyAttempt(attempt)) {
+            $0.pendingHiddenAttemptID = attempt.id
+            $0.pendingHiddenSessionGeneration = 0
+        }
+        await store.receive(.vault(.verifyHidden(attemptID: attempt.id, candidate: .init("1234")))) {
+            $0.vault.isWorking = true
+            $0.vault.pendingHiddenVerificationID = attempt.id
+            $0.vault.hiddenVerificationRequestGeneration = 1
+        }
+        let didStartVerification = await withTaskCancellationHandler(
+            operation: { await verificationStarted.wait() },
+            onCancel: { verificationStarted.resumeOnce(started: false) },
+        )
+        #expect(didStartVerification)
+
+        let mismatches: [(String, UInt64, UInt64, DecoyHiddenEntryAttempt.ID)] = [
+            ("attempt", 0, 1, otherAttemptID),
+            ("session", 1, 1, attempt.id),
+            ("request", 0, 2, attempt.id),
+        ]
+        for (_, sessionGeneration, requestGeneration, attemptID) in mismatches {
+            await store.send(.vault(.hiddenVerificationCompleted(
+                sessionGeneration: sessionGeneration,
+                requestGeneration: requestGeneration,
+                attemptID: attemptID,
+                result: .success(true),
+            )))
+            #expect(store.state.pendingHiddenAttemptID == attempt.id)
+            #expect(store.state.pendingHiddenSessionGeneration == 0)
+            #expect(store.state.vault.pendingHiddenVerificationID == attempt.id)
+            #expect(store.state.vault.isWorking)
+            #expect(decoy.probe.completions.isEmpty)
+        }
+
+        pendingVerification.resumeOnce(with: .succeeded)
+        await store.receive(.vault(.hiddenVerificationCompleted(
+            sessionGeneration: 0,
+            requestGeneration: 1,
+            attemptID: attempt.id,
+            result: .success(true),
+        ))) {
+            $0.vault.phase = .authenticated
+            $0.vault.credentialInput = ""
+            $0.vault.error = nil
+            $0.vault.isWorking = false
+            $0.vault.pendingHiddenVerificationID = nil
+            $0.vault.shell.isSessionLocked = false
+            $0.vault.shell.library.isSessionLocked = false
+            $0.vault.shell.browser.isSessionLocked = false
+            $0.pendingHiddenAttemptID = nil
+            $0.pendingHiddenSessionGeneration = nil
+        }
+        await store.finish()
+
+        #expect(store.state.vault.phase == .authenticated)
+        #expect(store.state.pendingHiddenAttemptID == nil)
         #expect(decoy.probe.completions == [
             DecoyHiddenEntryCompletion(attemptID: attempt.id, result: .success(true)),
         ])
@@ -597,12 +801,9 @@ struct RootFeatureTests {
 
         await store.send(.applicationPhaseChanged(.background)) {
             $0.applicationReturnPending = true
-            _ = $0.vault.commitGlobalLock(
-                advanceResourceLoadGeneration: {},
-                advanceBrowserProfileConfigurationGeneration: { _ in },
-            )
         }
         #expect(advancedGenerations.value == [1])
+        #expect(store.state.vault.phase == .locked)
         await store.finish()
     }
 
@@ -616,10 +817,6 @@ struct RootFeatureTests {
 
         await store.send(.applicationPhaseChanged(.background)) {
             $0.applicationReturnPending = true
-            _ = $0.vault.commitGlobalLock(
-                advanceResourceLoadGeneration: {},
-                advanceBrowserProfileConfigurationGeneration: { _ in },
-            )
         }
 
         #expect(store.state.vault.phase == .locked)
@@ -647,10 +844,6 @@ struct RootFeatureTests {
             $0.autoLockBackgroundStartedAt = nil
             $0.autoLockTimeoutAtBackground = nil
             $0.applicationReturnPending = false
-            _ = $0.vault.commitGlobalLock(
-                advanceResourceLoadGeneration: {},
-                advanceBrowserProfileConfigurationGeneration: { _ in },
-            )
         }
 
         #expect(store.state.vault.phase == .locked)
@@ -667,10 +860,6 @@ struct RootFeatureTests {
 
         await store.send(.applicationPhaseChanged(.active)) {
             $0.applicationReturnPending = false
-            _ = $0.vault.commitGlobalLock(
-                advanceResourceLoadGeneration: {},
-                advanceBrowserProfileConfigurationGeneration: { _ in },
-            )
         }
 
         #expect(store.state.vault.phase == .locked)
@@ -690,10 +879,6 @@ struct RootFeatureTests {
 
         await store.send(.applicationPhaseChanged(.active)) {
             $0.applicationReturnPending = false
-            _ = $0.vault.commitGlobalLock(
-                advanceResourceLoadGeneration: {},
-                advanceBrowserProfileConfigurationGeneration: { _ in },
-            )
         }
 
         #expect(store.state.vault.phase == .locked)
@@ -736,12 +921,6 @@ struct RootFeatureTests {
                     $0.autoLockBackgroundStartedAt = nil
                     $0.autoLockTimeoutAtBackground = nil
                     $0.applicationReturnPending = false
-                    if shouldLock {
-                        _ = $0.vault.commitGlobalLock(
-                            advanceResourceLoadGeneration: {},
-                            advanceBrowserProfileConfigurationGeneration: { _ in },
-                        )
-                    }
                 }
 
                 if shouldLock {
@@ -758,10 +937,6 @@ struct RootFeatureTests {
         let store = makeRootStore(vault: immediateVault)
         await store.send(.applicationPhaseChanged(.background)) {
             $0.applicationReturnPending = true
-            _ = $0.vault.commitGlobalLock(
-                advanceResourceLoadGeneration: {},
-                advanceBrowserProfileConfigurationGeneration: { _ in },
-            )
         }
         #expect(store.state.vault.phase == .locked)
         await store.finish()
@@ -846,10 +1021,6 @@ struct RootFeatureTests {
             $0.autoLockBackgroundStartedAt = nil
             $0.autoLockTimeoutAtBackground = nil
             $0.applicationReturnPending = false
-            _ = $0.vault.commitGlobalLock(
-                advanceResourceLoadGeneration: {},
-                advanceBrowserProfileConfigurationGeneration: { _ in },
-            )
         }
 
         #expect(store.state.vault.phase == .locked)
@@ -885,10 +1056,6 @@ struct RootFeatureTests {
             $0.autoLockBackgroundStartedAt = nil
             $0.autoLockTimeoutAtBackground = nil
             $0.applicationReturnPending = false
-            _ = $0.vault.commitGlobalLock(
-                advanceResourceLoadGeneration: {},
-                advanceBrowserProfileConfigurationGeneration: { _ in },
-            )
         }
 
         #expect(store.state.vault.phase == .locked)
@@ -917,12 +1084,7 @@ struct RootFeatureTests {
         await store.send(.emergencyLockGestureRecognized(gesture: .shake, isForeground: false))
         #expect(store.state.vault.phase == .authenticated)
 
-        await store.send(.emergencyLockGestureRecognized(gesture: .shake, isForeground: true)) {
-            _ = $0.vault.commitGlobalLock(
-                advanceResourceLoadGeneration: {},
-                advanceBrowserProfileConfigurationGeneration: { _ in },
-            )
-        }
+        await store.send(.emergencyLockGestureRecognized(gesture: .shake, isForeground: true))
         #expect(store.state.vault.phase == .locked)
         #expect(mediaLibrary.currentResourceLoadGeneration == 1)
         await store.finish()
