@@ -1,6 +1,6 @@
 # 0001. Choose tests by the Media Vault behavior they establish
 
-Accepted for existing and future features. The owner approved the testing standard and its qualification obligations. Prefire adoption and changes to required CI jobs have separate decision points. [Decision record](https://github.com/danielbyon/media-vault/issues/143#issuecomment-7606663117) · [Execution scope](https://github.com/danielbyon/media-vault/issues/143#issuecomment-7607379780)
+Accepted for existing and future features. The owner retained handwritten SnapshotTesting for both static and lifecycle-dependent presentation after the Prefire pilots. Changes to required CI jobs still need separate approval. [Decision record](https://github.com/danielbyon/media-vault/issues/143#issuecomment-7606663117) · [Original scope](https://github.com/danielbyon/media-vault/issues/143#issuecomment-7607379780) · [Final snapshot decision](https://github.com/danielbyon/media-vault/issues/143#issuecomment-7635528937)
 
 ## 1. Choose the evidence
 
@@ -27,7 +27,11 @@ The feature owns the production view and the states that matter to its users. Gi
 
 Select examples at boundaries that change what the user sees. An empty Library and a failed read need different presentations. A Browser confirmation needs visible text and actions even if its underlying settings screen matches a reference. Choose appearance, compact or regular width, orientation, Dynamic Type and content limits where they change the claim. Multiplying every state by every device adds comparisons without explaining which regressions they catch.
 
-Handwritten SnapshotTesting comparisons own the current references. Prefer explicitly opted-in production-view previews if the generator qualifies. Prefire 6.6.2 is the reviewed pilot candidate. Running its pinned generator needs an owner decision on the executable and its provenance under normal Xcode/SwiftPM trust. The owner decides on adoption after reviewing app/hosted and package evidence for stable identities, exact comparison, native pixel dimensions, release exclusion and cost. Stop on unresolved trust, dependency drift, altered references, a missed comparison or Release leakage. The pilot allows one stock integration and at most one narrow supported template adjustment. Retain the handwritten test if that cannot establish the claim. Accessibility images or VoiceOver text are exploratory. Additional dependencies need a specific coverage justification and approval.
+Name each required state in a handwritten test. For a static view, supply the prepared state directly. When a capture depends on a load, transition or mounted view, wait for the observable outcome that distinguishes it from the preceding state. A stable frame can still show a loading screen. Development previews can share fixtures without joining the required selection.
+
+The [Prefire 6.6.2 pilots](../testing-audit.md#41-prefire-pilots) exposed two limits. The locked calculator still differed from its reference after waiting. Even for static views, changing which previews to include could leave the generator using a stale test list. The native plugin lacked the cache isolation that worked in direct generator checks. Reopening either investigation requires a specific new hypothesis and owner approval.
+
+Do not change shipping APIs, add a second renderer or weaken build trust to accommodate a generator. Additional dependencies need a specific coverage justification and approval. Accessibility images and VoiceOver text remain exploratory. Preserve the separate pre-launch assistive-technology audit.
 
 ## 3. Change or retire an obligation
 

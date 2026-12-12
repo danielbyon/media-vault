@@ -248,6 +248,12 @@ struct MediaGridImagePipelineTests {
         }
         let cell = MediaGridCell(frame: .zero)
 
+        let placeholder = try #require(UIImage(systemName: "photo"))
+        try await display(firstData, in: cell)
+        #expect(Self.isRed(cell.displayedImage) == true)
+        cell.prepareForReuse()
+        #expect(cell.displayedImage == placeholder)
+
         cell.configure(
             asset: Self.asset(id: UUID(), resource: firstResource),
             maximumPixelSize: 32,
@@ -257,10 +263,12 @@ struct MediaGridImagePipelineTests {
             selectionEnabled: false,
             isAssetEligible: { _, _ in true },
         )
-        await loader.waitUntilStarted(firstResource.id)
         let firstRequest = try #require(cell.imageTask)
+        await loader.waitUntilStarted(firstResource.id)
 
         cell.prepareForReuse()
+        #expect(firstRequest.isCancelled)
+        #expect(cell.displayedImage == placeholder)
         let secondAsset = Self.asset(id: UUID(), resource: secondResource)
         cell.configure(
             asset: secondAsset,
@@ -271,20 +279,32 @@ struct MediaGridImagePipelineTests {
             selectionEnabled: false,
             isAssetEligible: { _, _ in true },
         )
+        #expect(cell.displayedImage == placeholder)
+        let secondRequest = cell.imageTask
+        #expect(secondRequest != nil)
         await loader.waitUntilStarted(secondResource.id)
-        let secondRequest = try #require(cell.imageTask)
 
         await loader.resume(firstResource.id)
         await firstRequest.value
+        #expect(cell.assetID == secondAsset.id)
         #expect(cell.accessibilityLabel == "second.png")
-        #expect(Self.isBlue(cell.displayedImage) == false)
+        #expect(cell.displayedImage == placeholder)
 
         await loader.resume(secondResource.id)
-        await secondRequest.value
+        await secondRequest?.value
+        #expect(Self.isBlue(cell.displayedImage) == true)
+    }
+
+    @Test("A successful thumbnail load must still be eligible at delivery")
+    func cellRechecksEligibilityAfterSuccessfulLoad() async throws {
+        let cell = MediaGridCell(frame: .zero)
+        let placeholder = try #require(UIImage(systemName: "photo"))
+        try await display(Self.coloredPNG(red: false), in: cell)
         #expect(Self.isBlue(cell.displayedImage) == true)
 
         let ineligibleResource = Self.resource(id: UUID(), filename: "revoked.png")
-        let ineligibleLoader = ControlledThumbnailLoader(data: firstData)
+        let asset = Self.asset(id: UUID(), resource: ineligibleResource)
+        let ineligibleLoader = try ControlledThumbnailLoader(data: Self.coloredPNG(red: true))
         let ineligiblePipeline = MediaGridImagePipeline(
             cache: MediaGridImageCache(),
             currentResourceGeneration: { 0 },
@@ -292,28 +312,64 @@ struct MediaGridImagePipelineTests {
             await ineligibleLoader.load(resource.id)
         }
         let eligible = LockIsolated(true)
+        var checks: [Bool] = []
         cell.configure(
-            asset: Self.asset(id: UUID(), resource: ineligibleResource),
+            asset: asset,
             maximumPixelSize: 32,
             imagePipeline: ineligiblePipeline,
             isFocused: false,
             isSelected: false,
             selectionEnabled: false,
-            isAssetEligible: { _, _ in eligible.value },
+            isAssetEligible: { id, resource in
+                #expect(id == asset.id)
+                #expect(resource == ineligibleResource)
+                let allowed = eligible.value
+                checks.append(allowed)
+                if !allowed {
+                    // The pipeline caches a decoded rendition just before returning it to the cell.
+                    let decoded = ineligiblePipeline.cachedImage(for: resource, maximumPixelSize: 32)
+                    #expect(Self.isRed(decoded?.value) == true)
+                    #expect(!Task.isCancelled)
+                }
+                return allowed
+            },
         )
-        await ineligibleLoader.waitUntilStarted(ineligibleResource.id)
         let revokedRequest = try #require(cell.imageTask)
+        await ineligibleLoader.waitUntilStarted(ineligibleResource.id)
+        #expect(checks == [true])
+        #expect(cell.displayedImage == placeholder)
         eligible.setValue(false)
         await ineligibleLoader.resume(ineligibleResource.id)
         await revokedRequest.value
-        #expect(Self.isRed(cell.displayedImage) == false)
+        #expect(checks == [true, false])
+        #expect(cell.displayedImage == placeholder)
+        #expect(cell.imageTask == nil)
+    }
+
+    /// Prime the cell without warming the cache used by the held requests.
+    private func display(_ data: Data, in cell: MediaGridCell) async throws {
+        let pipeline = MediaGridImagePipeline(cache: MediaGridImageCache(), currentResourceGeneration: { 0 }) {
+            _, _, _ in data
+        }
+        cell.configure(
+            asset: Self.asset(id: UUID(), resource: Self.resource(id: UUID())),
+            maximumPixelSize: 32,
+            imagePipeline: pipeline,
+            isFocused: false,
+            isSelected: false,
+            selectionEnabled: false,
+            isAssetEligible: { _, _ in true },
+        )
+        let request = try #require(cell.imageTask)
+        await request.value
     }
 }
 
 private actor ControlledThumbnailLoader {
     private let dataByID: [UUID: Data]
     private var continuations: [UUID: CheckedContinuation<Data?, Never>] = [:]
-    private var startWaiters: [UUID: [CheckedContinuation<Void, Never>]] = [:]
+    private var startWaiters: [UUID: AsyncStream<Void>.Continuation] = [:]
+    private var expiredStarts: Set<UUID> = []
     private var countWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
     private(set) var startedIDs: [UUID] = []
     private(set) var pendingIDs: [UUID] = []
@@ -333,13 +389,18 @@ private actor ControlledThumbnailLoader {
     private let fallbackData: Data
 
     func load(_ id: UUID) async -> Data? {
+        // A timed-out caller may already have released this request.
+        guard !expiredStarts.contains(id) else {
+            return nil
+        }
+
         activeCount += 1
         maximumActiveCount = max(maximumActiveCount, activeCount)
         startedIDs.append(id)
         return await withCheckedContinuation { continuation in
             continuations[id] = continuation
             pendingIDs.append(id)
-            startWaiters.removeValue(forKey: id)?.forEach { $0.resume() }
+            startWaiters.removeValue(forKey: id)?.yield(())
             let ready = countWaiters.filter { startedIDs.count >= $0.0 }
             countWaiters.removeAll { startedIDs.count >= $0.0 }
             ready.forEach { $0.1.resume() }
@@ -351,7 +412,22 @@ private actor ControlledThumbnailLoader {
             return
         }
 
-        await withCheckedContinuation { startWaiters[id, default: []].append($0) }
+        let (events, continuation) = AsyncStream<Void>.makeStream()
+        startWaiters[id] = continuation
+        let timeout = Task {
+            try await Task.sleep(for: .seconds(10))
+            continuation.finish()
+        }
+        defer {
+            timeout.cancel()
+            continuation.finish()
+            startWaiters[id] = nil
+        }
+        var iterator = events.makeAsyncIterator()
+        if await iterator.next() == nil {
+            expiredStarts.insert(id)
+            Issue.record("The expected thumbnail request never started for \(id)")
+        }
     }
 
     func waitUntilStarted(_ count: Int) async {

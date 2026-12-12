@@ -70,6 +70,62 @@ extension AppHostedUITests {
             "=",
         ]
 
+        @Test("A residual cover window prevents successful teardown")
+        func teardownRejectsResidualCover() async throws {
+            let host = try await makeHost(isCovered: true)
+            let residual = UIWindow(windowScene: host.scene)
+            residual.accessibilityIdentifier = Self.scenePrivacyCoverWindowAccessibilityIdentifier
+            defer { residual.windowScene = nil }
+
+            do {
+                try await attemptTeardown(host)
+                Issue.record("Teardown accepted a residual cover window")
+            } catch CoverTeardownFailure.coverStillAttached {
+                #expect(host.window.rootViewController === host.controller)
+                #expect(privacyCoverWindows(in: host).contains { $0 === residual })
+            }
+            expectQuarantined(host)
+        }
+
+        @Test("A residual primary decoy prevents successful teardown")
+        func teardownRejectsResidualDecoy() async throws {
+            let host = try await makeHost(isCovered: false)
+            let residual = UIView()
+            residual.accessibilityIdentifier = Self.primaryDecoyAccessibilityIdentifier
+            host.window.addSubview(residual)
+            defer { residual.removeFromSuperview() }
+
+            do {
+                try await attemptTeardown(host)
+                Issue.record("Teardown accepted a residual primary decoy")
+            } catch CoverTeardownFailure.decoyStillAttached {
+                #expect(host.window.rootViewController === host.controller)
+                #expect(primaryDecoy(in: host) === residual)
+            }
+            expectQuarantined(host)
+        }
+
+        @Test("An exhausted disappearance stream cannot count as controller dismissal")
+        func teardownRequiresControllerDisappearance() async throws {
+            let host = try await makeHost(isCovered: false)
+            let missingEvent = RootPrivacySnapshotViewDisappearance()
+            missingEvent.continuation.finish()
+
+            do {
+                try await attemptTeardown(host, controllerDisappearance: missingEvent)
+                Issue.record("Teardown accepted an absent disappearance callback")
+            } catch let timeout as ScenePrivacyCallbackTimeout {
+                #expect(timeout.event == "privacy cover host disappearance")
+            }
+            expectQuarantined(host)
+        }
+
+        private func expectQuarantined(_ host: ScenePrivacyCoverTestHost) {
+            #expect(host.window.isHidden)
+            #expect(RootPrivacySnapshotHostQuarantine.retainedHosts.contains { $0.window === host.window })
+            #expect((host.controller as? RootPrivacySnapshotHostingController)?.onDidDisappear == nil)
+        }
+
         @Test("A covered scene receives a transparent interaction and accessibility barrier")
         func coveredSceneInstallsSceneBoundBarrier() async throws {
             let host = try await makeHost(isCovered: false)
@@ -151,7 +207,8 @@ extension AppHostedUITests {
             #expect(primaryDecoy.isHidden)
             #expect(host.window.accessibilityElementsHidden == host.initialAccessibilityElementsHidden)
             #expect(host.window.isKeyWindow == host.wasKeyWindow)
-            didUnmount = await unmount(host)
+            try await unmount(host)
+            didUnmount = true
         }
 
         @Test("The hidden cover is laid out before the first scene deactivation")
@@ -204,7 +261,8 @@ extension AppHostedUITests {
             #expect(display.text == "0")
             #expect(display.frame.width > 0)
             #expect(display.frame.height > 0)
-            didUnmount = await unmount(host)
+            try await unmount(host)
+            didUnmount = true
         }
 
         @Test("willDeactivate immediately shows a decoy over the primary Library and Browser windows")
@@ -254,7 +312,8 @@ extension AppHostedUITests {
                 let contentWidth = try #require(labels.first?.frame.width)
                 #expect(contentWidth <= 520)
                 #expect(abs((labels.first?.frame.midX ?? 0) - decoy.bounds.midX) < 1)
-                didUnmount = await unmount(host)
+                try await unmount(host)
+                didUnmount = true
             }
         }
 
@@ -292,7 +351,8 @@ extension AppHostedUITests {
             #expect(coverWindow.isHidden)
             #expect(host.window.accessibilityElementsHidden == host.initialAccessibilityElementsHidden)
             #expect(host.window.isKeyWindow == host.wasKeyWindow)
-            didUnmount = await unmount(host)
+            try await unmount(host)
+            didUnmount = true
         }
 
         @Test("A covered caller update before willDeactivate remains acknowledged")
@@ -326,7 +386,8 @@ extension AppHostedUITests {
             #expect(coverWindow.isHidden)
             #expect(host.window.accessibilityElementsHidden == host.initialAccessibilityElementsHidden)
             #expect(host.window.isKeyWindow == host.wasKeyWindow)
-            didUnmount = await unmount(host)
+            try await unmount(host)
+            didUnmount = true
         }
 
         @Test("A stale uncovered value cannot reveal without post-deactivation confirmation")
@@ -365,7 +426,8 @@ extension AppHostedUITests {
             #expect(coverWindow.isHidden)
             #expect(host.window.accessibilityElementsHidden == host.initialAccessibilityElementsHidden)
             #expect(host.window.isKeyWindow == host.wasKeyWindow)
-            didUnmount = await unmount(host)
+            try await unmount(host)
+            didUnmount = true
         }
 
         @Test("A validated false update before activation reveals only after activation")
@@ -398,7 +460,8 @@ extension AppHostedUITests {
             #expect(coverWindow.isHidden)
             #expect(host.window.accessibilityElementsHidden == host.initialAccessibilityElementsHidden)
             #expect(host.window.isKeyWindow == host.wasKeyWindow)
-            didUnmount = await unmount(host)
+            try await unmount(host)
+            didUnmount = true
         }
 
         @Test("An initially covered inactive scene waits for activation")
@@ -425,7 +488,8 @@ extension AppHostedUITests {
             #expect(coverWindow.isHidden)
             #expect(host.window.accessibilityElementsHidden == host.initialAccessibilityElementsHidden)
             #expect(host.window.isKeyWindow == host.wasKeyWindow)
-            didUnmount = await unmount(host)
+            try await unmount(host)
+            didUnmount = true
         }
 
         @Test(
@@ -1738,6 +1802,10 @@ extension AppHostedUITests {
             frame: CGRect = CGRect(x: 0, y: 0, width: 390, height: 844),
             horizontalSizeClass: UserInterfaceSizeClass = .compact,
         ) async throws -> ScenePrivacyCoverTestHost {
+            let (appearanceEvents, appearanceContinuation) = AsyncStream<Void>.makeStream(
+                bufferingPolicy: .bufferingNewest(1),
+            )
+            defer { appearanceContinuation.finish() }
             let host = try mountHost(
                 isCovered: isCovered,
                 surface: surface,
@@ -1745,8 +1813,15 @@ extension AppHostedUITests {
                 frame: frame,
                 rootStore: nil,
                 horizontalSizeClass: horizontalSizeClass,
+                onAppearance: { appearanceContinuation.yield(()) },
             )
+            defer { (host.controller as? RootPrivacySnapshotHostingController)?.onDidAppear = nil }
             do {
+                try await awaitRootPrivacyHostEvent(
+                    appearanceEvents,
+                    continuation: appearanceContinuation,
+                    event: "privacy cover host appearance",
+                )
                 try await awaitCoverageUpdate(in: host, expected: isCovered) {
                     host.model.showsCover = true
                     host.model.revision = 1
@@ -1757,8 +1832,22 @@ extension AppHostedUITests {
                 _ = try #require(privacyCoverWindow(in: host))
                 _ = try #require(primaryDecoy(in: host))
             } catch {
-                _ = await unmount(host)
-                throw error
+                let setupError = error
+                do {
+                    if host.model.coverDidAppear {
+                        try await attemptTeardown(host)
+                    } else {
+                        // A requested cover may never have mounted. Withdraw the
+                        // request and check for partial installation before quarantine.
+                        defer { quarantineHostIfNeeded(host, didUnmount: false) }
+                        host.model.showsCover = false
+                        host.rootViewDisappearance?.continuation.finish()
+                        try verifyRestoredWindow(in: host)
+                    }
+                } catch {
+                    Issue.record(error, "Privacy host teardown also failed after setup failed")
+                }
+                throw setupError
             }
             return host
         }
@@ -1773,7 +1862,7 @@ extension AppHostedUITests {
         ) async throws -> ScenePrivacyCoverTestHost {
             let window = UIKitTestSupport.makeWindow(frame: frame)
             let scene = try #require(window.windowScene)
-            let baselineWindowIDs = Set(scene.windows.map(ObjectIdentifier.init))
+            let baselineWindows = existingWindows(in: scene)
             let isCovered = scenePhase != .active || store.state.applicationReturnPending
             let model = ScenePrivacyCoverTestModel(
                 isCovered: isCovered,
@@ -1823,7 +1912,7 @@ extension AppHostedUITests {
                 controller: controller,
                 model: model,
                 scene: scene,
-                baselineWindowIDs: baselineWindowIDs,
+                baselineWindows: baselineWindows,
                 initialAccessibilityElementsHidden: window.accessibilityElementsHidden,
                 wasKeyWindow: window.isKeyWindow,
                 rootViewDisappearance: rootViewDisappearance,
@@ -1949,12 +2038,13 @@ extension AppHostedUITests {
             frame: CGRect,
             rootStore: StoreOf<RootFeature>?,
             horizontalSizeClass: UserInterfaceSizeClass,
+            onAppearance: @escaping () -> Void,
         ) throws -> ScenePrivacyCoverTestHost {
             let window = UIKitTestSupport.makeWindow(
                 frame: frame,
             )
             let scene = try #require(window.windowScene)
-            let baselineWindowIDs = Set(scene.windows.map(ObjectIdentifier.init))
+            let baselineWindows = existingWindows(in: scene)
             let model = ScenePrivacyCoverTestModel(
                 isCovered: isCovered,
                 showsCover: false,
@@ -1963,9 +2053,11 @@ extension AppHostedUITests {
                 rootStore: rootStore,
                 horizontalSizeClass: horizontalSizeClass,
             )
+            let disappearance = RootPrivacySnapshotViewDisappearance()
             let controller = RootPrivacySnapshotHostingController(
-                rootView: AnyView(ScenePrivacyCoverHarness(model: model)),
+                rootView: AnyView(ScenePrivacyCoverHarness(model: model, disappearance: disappearance)),
             )
+            controller.onDidAppear = onAppearance
             window.rootViewController = controller
             controller.view.frame = window.bounds
             controller.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -1978,53 +2070,98 @@ extension AppHostedUITests {
                 controller: controller,
                 model: model,
                 scene: scene,
-                baselineWindowIDs: baselineWindowIDs,
+                baselineWindows: baselineWindows,
                 initialAccessibilityElementsHidden: window.accessibilityElementsHidden,
                 wasKeyWindow: window.isKeyWindow,
-                rootViewDisappearance: nil,
+                rootViewDisappearance: disappearance,
             )
 
             #expect(scene.activationState == .foregroundActive)
             return host
         }
 
-        private func unmount(_ host: ScenePrivacyCoverTestHost) async -> Bool {
-            guard let controller = host.controller as? RootPrivacySnapshotHostingController else {
-                RootPrivacySnapshotHostQuarantine.retain(host)
-                return false
+        private func attemptTeardown(
+            _ host: ScenePrivacyCoverTestHost,
+            controllerDisappearance: RootPrivacySnapshotViewDisappearance = .init(),
+        ) async throws {
+            var didUnmount = false
+            defer { quarantineHostIfNeeded(host, didUnmount: didUnmount) }
+            try await unmount(host, controllerDisappearance: controllerDisappearance)
+            didUnmount = true
+        }
+
+        /// Observe dismantling while the primary window can still regain key status.
+        /// Detaching its controller first could remove evidence of a stranded overlay.
+        private func unmount(
+            _ host: ScenePrivacyCoverTestHost,
+            controllerDisappearance: RootPrivacySnapshotViewDisappearance = .init(),
+        ) async throws {
+            defer {
+                host.rootViewDisappearance?.continuation.finish()
+                controllerDisappearance.continuation.finish()
+            }
+            guard let controller = host.controller as? RootPrivacySnapshotHostingController,
+                  let content = host.rootViewDisappearance
+            else {
+                throw CoverTeardownFailure.missingHost
             }
 
-            let (disappearanceEvents, disappearanceContinuation) = AsyncStream<Void>.makeStream(
-                bufferingPolicy: .bufferingNewest(1),
-            )
-            controller.onDidDisappear = { disappearanceContinuation.yield(()) }
             host.model.rootStore = nil
             host.model.scenePhase = .active
             host.model.isCovered = false
             host.model.revision = .max
             host.model.showsCover = false
-            host.window.isHidden = true
+            try await awaitRootPrivacyHostEvent(
+                content.events,
+                continuation: content.continuation,
+                event: "privacy cover content disappearance",
+            )
+            try await awaitCoreAnimationCommit()
 
-            do {
-                try await awaitRootPrivacyHostEvent(
-                    disappearanceEvents,
-                    continuation: disappearanceContinuation,
-                    event: "privacy cover host disappearance",
-                )
-                controller.onDidDisappear = nil
-                try await awaitCoreAnimationCommit()
-            } catch {
-                RootPrivacySnapshotHostQuarantine.retain(host)
-                return false
+            guard !host.window.isHidden, host.window.rootViewController === controller else {
+                throw CoverTeardownFailure.missingHost
             }
 
-            host.window.rootViewController = nil
+            try verifyRestoredWindow(in: host)
 
-            #expect(host.window.accessibilityElementsHidden == host.initialAccessibilityElementsHidden)
-            #expect(host.window.isKeyWindow == host.wasKeyWindow)
-            #expect(privacyCoverWindows(in: host).isEmpty)
-            #expect(primaryDecoy(in: host) == nil)
-            return true
+            controller.onDidDisappear = { controllerDisappearance.signal() }
+            defer { controller.onDidDisappear = nil }
+            // The host has appeared and is still visible. Hiding the window first
+            // can prevent UIKit from reporting the controller's disappearance.
+            host.window.rootViewController = nil
+            try await awaitRootPrivacyHostEvent(
+                controllerDisappearance.events,
+                continuation: controllerDisappearance.continuation,
+                event: "privacy cover host disappearance",
+            )
+            try await awaitCoreAnimationCommit()
+            guard host.window.rootViewController == nil, controller.viewIfLoaded?.window == nil else {
+                throw CoverTeardownFailure.controllerStillAttached
+            }
+
+            try verifyCoverRemoval(in: host)
+
+            host.window.isHidden = true
+            try verifyCoverRemoval(in: host)
+        }
+
+        private func verifyRestoredWindow(in host: ScenePrivacyCoverTestHost) throws {
+            try verifyCoverRemoval(in: host)
+            guard host.window.isKeyWindow == host.wasKeyWindow else {
+                throw CoverTeardownFailure.keyWindowNotRestored
+            }
+        }
+
+        private func verifyCoverRemoval(in host: ScenePrivacyCoverTestHost) throws {
+            guard host.window.accessibilityElementsHidden == host.initialAccessibilityElementsHidden else {
+                throw CoverTeardownFailure.accessibilityNotRestored
+            }
+            guard privacyCoverWindows(in: host).isEmpty else {
+                throw CoverTeardownFailure.coverStillAttached
+            }
+            guard primaryDecoy(in: host) == nil else {
+                throw CoverTeardownFailure.decoyStillAttached
+            }
         }
 
         private func quarantineHostIfNeeded(
@@ -2103,10 +2240,20 @@ extension AppHostedUITests {
             }
         }
 
+        /// A window released during mounting can leave its address to the next cover.
+        /// Exclude only the original windows that are still alive.
+        private func existingWindows(in scene: UIWindowScene) -> NSHashTable<UIWindow> {
+            let windows = NSHashTable<UIWindow>(options: [.weakMemory, .objectPointerPersonality])
+            for window in scene.windows {
+                windows.add(window)
+            }
+            return windows
+        }
+
         private func privacyCoverWindows(in host: ScenePrivacyCoverTestHost) -> [UIWindow] {
             host.scene.windows.filter {
                 $0.accessibilityIdentifier == Self.scenePrivacyCoverWindowAccessibilityIdentifier
-                    && !host.baselineWindowIDs.contains(ObjectIdentifier($0))
+                    && !host.baselineWindows.contains($0)
             }
         }
 
@@ -2181,7 +2328,8 @@ extension AppHostedUITests {
                 in: coverWindow,
                 primaryWindow: host.window,
             )
-            didUnmount = await unmount(host)
+            try await unmount(host)
+            didUnmount = true
         }
 
         private func expectCalculatorFace(
@@ -2340,7 +2488,15 @@ private struct HostedAlbumEditorRoot: View {
     }
 }
 
-/// Holds a notification token so its stream can remove the observer when it ends.
+private enum CoverTeardownFailure: Error {
+    case missingHost
+    case controllerStillAttached
+    case keyWindowNotRestored
+    case accessibilityNotRestored
+    case coverStillAttached
+    case decoyStillAttached
+}
+
 private struct ScenePrivacyCallbackTimeout: Error, CustomStringConvertible {
     let event: String
 
@@ -2349,6 +2505,7 @@ private struct ScenePrivacyCallbackTimeout: Error, CustomStringConvertible {
     }
 }
 
+/// Holds a notification token so its stream can remove the observer when it ends.
 private final class ScenePrivacyNotificationObserver: @unchecked Sendable {
     private let token: NSObjectProtocol
 
@@ -2372,6 +2529,8 @@ private final class ScenePrivacyCoverTestModel {
     let surface: ScenePrivacyCoverTestSurface
     let initialSceneIsActiveOverride: Bool?
     let horizontalSizeClass: UserInterfaceSizeClass
+    @ObservationIgnored
+    var coverDidAppear = false
     @ObservationIgnored
     var receivedUpdates: [Bool] = []
     @ObservationIgnored
@@ -2500,6 +2659,7 @@ private enum ScenePrivacyCoverTestSurface: Equatable {
 private struct ScenePrivacyCoverHarness: View {
     @Bindable
     var model: ScenePrivacyCoverTestModel
+    let disappearance: RootPrivacySnapshotViewDisappearance
 
     var body: some View {
         if model.showsCover {
@@ -2525,6 +2685,8 @@ private struct ScenePrivacyCoverHarness: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .environment(\.colorScheme, .light)
             .environment(\.horizontalSizeClass, model.horizontalSizeClass)
+            .onAppear { model.coverDidAppear = true }
+            .onDisappear { disappearance.signal() }
         } else {
             Color.clear
         }
@@ -2593,7 +2755,7 @@ private struct ScenePrivacyCoverTestHost {
     let controller: UIViewController
     let model: ScenePrivacyCoverTestModel
     let scene: UIWindowScene
-    let baselineWindowIDs: Set<ObjectIdentifier>
+    let baselineWindows: NSHashTable<UIWindow>
     let initialAccessibilityElementsHidden: Bool
     let wasKeyWindow: Bool
     let rootViewDisappearance: RootPrivacySnapshotViewDisappearance?
