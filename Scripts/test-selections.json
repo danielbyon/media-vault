@@ -124,6 +124,9 @@
           "sceneDidEnterBackgroundImmediatelyShowsPrimaryDecoy()": {},
           "sceneWillDeactivateImmediatelyShowsPrimaryDecoy()": {},
           "staleUncoveredUpdateDoesNotRevealAfterActivation()": {},
+          "teardownRejectsResidualCover()": {},
+          "teardownRejectsResidualDecoy()": {},
+          "teardownRequiresControllerDisappearance()": {},
           "validatedCallerUpdateBeforeActivationRevealsAfterActivation()": {},
           "validatedCallerUpdateRevealsAfterInactiveCoverage()": {}
         }
@@ -744,6 +747,7 @@
         "MediaLibraryTests/MediaGridImagePipelineTests": {
           "cacheEnforcesItsDecodedByteBudget()": {},
           "cancelledPrefetchesRemainWithinOutstandingTaskLimit()": {},
+          "cellRechecksEligibilityAfterSuccessfulLoad()": {},
           "cellReuseRejectsLateAndIneligibleResults()": {},
           "invalidationDiscardsLateRendition()": {},
           "overBudgetRenditionIsReturnedWithoutCaching()": {},

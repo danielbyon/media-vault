@@ -50,6 +50,12 @@ The hosted privacy behavior tests cover compact and regular fixtures in
 `make test`. Shell-control UI tests run in the separate
 `BrowserTabOverviewUITests` scheme.
 
+Fail the hosted test if teardown times out or any restoration or absence
+check fails. Verify that the cover and decoy are gone before detaching the
+controller. Detachment can hide a cleanup failure. Quarantine the host unless
+every check succeeds. If setup failed, keep that error and report any cleanup
+failures separately.
+
 Layer B privacy fixtures use 320x568 compact and 1024x1366 regular dimensions.
 `BrowserTabOverviewUITests` use simulator-default geometry and do not assert a
 compact/regular trait pair. Layer C regular content snapshots use the 834x1194
@@ -59,7 +65,7 @@ behavior and snapshot layers.
 ### Legacy privacy coverage migration
 
 The tables map each former lifecycle assertion and the 16 full-window
-references removed by this candidate to its replacement coverage. Before the
+references retired in the privacy migration to their replacements. Before the
 removal, the replacement behavior tests and presentation snapshots passed
 locally. The evidence statuses in this migration table record the
 pre-correction baseline; the corrective qualification is recorded in Section 7.
@@ -171,6 +177,13 @@ both surfaces down, and end with both surfaces settled at their original
 geometry. The same five-second waiter also requires an exact match for the
 Back rectangle. XCTest keeps the fit, displacement, and reset measurements
 in the result bundle.
+
+For a reused grid cell, check for the placeholder itself. Rejecting only the
+new blue image can miss the old red image still on screen. Test eligible
+display, reuse with cancellation and loss of eligibility without cancellation
+separately. Use distinct resources or fresh caches so the first load cannot
+satisfy a held request. For the uncancelled load, verify that the image
+reaches the cell's eligibility check and that bypassing it makes the test fail.
 
 The large-original thumbnail regression decodes one synthetic 8064×6048 JPEG
 through the file repository and checks the decoded 4096×3072 output. It also
@@ -476,9 +489,9 @@ validation failure.
 The snapshot commands pass `TEST_RUNNER_SNAPSHOT_TESTING_RECORD=never` through
 Xcode. The test process receives `SNAPSHOT_TESTING_RECORD=never`. A required
 comparison must fail on a missing reference or a mismatch. For an image
-mismatch, inspect the actual, reference and difference attachments. A test or
-preview can have its own recording policy, so also check its effective
-configuration and the reference files after the run.
+mismatch, inspect the actual, reference and difference attachments. Check the
+effective recording policy at the assertion and verify the reference files
+after the run. [SnapshotTesting recording precedence](https://github.com/pointfreeco/swift-snapshot-testing/blob/59a99c458de4d2dee580529b61b4f78dca7b7fa6/Sources/SnapshotTesting/AssertSnapshot.swift#L300-L305)
 
 ## 4. Continuous integration
 
@@ -541,10 +554,19 @@ and rechecks simulator availability, then executes
 the expected and resolved names, runtime identifier and build, UDID, and executed
 command. A device that becomes unavailable causes that invocation to fail.
 
-Verified builds and tests pass `-skipMacroValidation` once. The Prefire pilot
-also passes `-skipPackagePluginValidation` explicitly. The helper removes duplicate
-flags before logging the command or writing the launch record. Destination and
-version checks use their usual read-only commands.
+The [destination helper](../../Scripts/resolve-xcode-27.2-destination.py)
+passes `-skipMacroValidation` exactly once for builds and tests, including
+`test -enumerate-tests`. It leaves inspection commands and enumeration with
+`test-without-building` alone. It preserves option values, even filenames
+that look like flags. The execution log and launch record use the same
+arguments as the command.
+
+The helper keeps one `-skipPackagePluginValidation` flag only if the caller
+explicitly supplies it for a build or test. The standard gates omit it.
+The [flag exception](https://github.com/danielbyon/media-vault/issues/143#issuecomment-7626423882)
+and [preference exception](https://github.com/danielbyon/media-vault/issues/143#issuecomment-7634663584)
+applied only to the closed pilots. Do not add the plugin flag, change Xcode
+trust preferences or disable the plugin sandbox for ordinary builds or CI.
 
 Run `make destination-test` for the host regression suite. It uses synthetic
 inventories and records the commands received at the execution boundary for
@@ -579,13 +601,19 @@ Git checkouts and `make tools` to bootstrap pinned Swift tools.
 
 ### 5a. Fixtures and reference changes
 
+Use handwritten SnapshotTesting for static and lifecycle-dependent views.
+The [Prefire pilots](../testing-audit.md#41-prefire-pilots) ended without
+adoption. Select each required comparison explicitly in the owning suite.
+For states that depend on loading or a transition, wait for the expected
+content or control state. A callback returning or pixels settling can leave
+the loading frame on screen. Avoid fixed delays.
+
 Use `FoundationTestSupport` for reusable clocks, IDs, dates and device
 configurations. The feature owns its synthetic media, resource authority,
 state and store. Give previews and snapshots the same nonshipping fixture
 builder for the production view. Fix locale, calendar and time zone when
 formatting matters. Preserve Los Angeles chronology where the fixture calls
-for it and UTC for the adaptive grid. Wait for the observable load or
-transition. Each test target owns its references under
+for it and UTC for the adaptive grid. Each test target owns its references under
 `__Snapshots__`. The two existing Calculator canvas previews are development
 fixtures. [Shared support](../../Packages/ApplicationFoundation/Sources/FoundationTestSupport/DeterministicTestSupport.swift) · [Calculator previews](../../Packages/ApplicationFoundation/Sources/CalculatorFeature/CalculatorView.swift)
 
@@ -598,15 +626,14 @@ fixtures. [Shared support](../../Packages/ApplicationFoundation/Sources/Foundati
    commands. Compare reference paths and content hashes before and after
    qualifying, including on failure. A newly written file is a change even
    when all tracked files have the same hashes. CI must never record to pass.
-3. The proposed Prefire pilot uses `preview_default_enabled: false` and
-   explicitly includes each qualification preview. Require comparison mode,
-   `.never` recording, precision `1` and perceptual precision `1`.
-   Reject preview-level recording or precision overrides and `PREFIRE_RENDER`.
-   Exercise missing-reference and changed-pixel failures. Bind each successful
-   capture to its real screen scale, pixel dimensions and reviewed path. Inspect
-   Release link inputs, embedded products and resources for preview fixtures,
-   the generator, test libraries and Playbook. The executable pilot requires
-   its own approval. [SnapshotTesting recording precedence](https://github.com/pointfreeco/swift-snapshot-testing/blob/59a99c458de4d2dee580529b61b4f78dca7b7fa6/Sources/SnapshotTesting/AssertSnapshot.swift#L300-L305)
+3. Require comparison mode with `.never` recording, image precision `1` and
+   perceptual precision `1`. Reject overrides that record or bypass comparison.
+   Check that a missing reference fails and a changed view fails against an
+   unchanged reference. Use isolated copies for these controls. Verify the real
+   screen scale, pixel dimensions and reviewed path for each image.
+4. When fixture or tooling boundaries change, inspect Release link inputs,
+   embedded products and resources for preview data, mock clients, test
+   libraries, generators and Playbook.
 
 ### 5b. Exceptions and inherited acceptance
 
@@ -623,7 +650,7 @@ source, tests, actual integration revision and applicable CI evidence.
 
 | Obligation | Timing and evidence |
 | --- | --- |
-| Accessibility and system preferences | Use inexpensive feature checks for first-party labels, values, traits, actions and reading order. Pre-launch acceptance includes VoiceOver, Voice Control, Switch Control, focus, Lock across five destinations, Dynamic Type and system preferences. [Accessibility audit](https://github.com/danielbyon/media-vault/issues/59) |
+| Accessibility and system preferences | Keep feature checks for first-party labels, values, traits, actions and reading order. Evaluating accessibility images and VoiceOver text is exploratory only. Mandatory pre-launch acceptance includes VoiceOver, Voice Control, Switch Control, focus, Lock across five destinations, Dynamic Type and system preferences. [Accessibility audit](https://github.com/danielbyon/media-vault/issues/59) |
 | Privacy, release identity and exceptional UI interactions | The release audits cover privacy manifests, system exposure and outbound data, release configuration and production logging, and exceptional cold launch, credentials/permissions, import/share/export, lock/resume, icon and browser interactions. Each keeps its own schedule. [Privacy](https://github.com/danielbyon/media-vault/issues/60) · [Release identity](https://github.com/danielbyon/media-vault/issues/61) · [XCUITest](https://github.com/danielbyon/media-vault/issues/62) |
 | Still-image viewer memory | Physical iPhone memory attribution remains **UNVERIFIED** before v1. The earlier integration exception applies to the viewer foundation. Preserve the accepted iPad evidence and its candidate. [Device qualification](https://github.com/danielbyon/media-vault/issues/133) |
 | Integrated Media Library acceptance | The 22 reconciliation holds were released. Shared authority, viewer, grid and integrated acceptance keep their individual prerequisites. The grid-preference backup decision stays with its owner before affected persistence work. Integrated iPhone/iPad acceptance remains a release obligation. [Consolidation closeout](https://github.com/danielbyon/media-vault/issues/131#issuecomment-7603803696) · [Acceptance and dependencies](https://github.com/danielbyon/media-vault/issues/142) |
