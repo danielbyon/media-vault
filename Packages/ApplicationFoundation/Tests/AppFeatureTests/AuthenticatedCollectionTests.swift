@@ -15,8 +15,8 @@ import ObjectiveC
 import Testing
 import UIKit
 import UIUtilities
-@testable import BrowserFeature
 import VaultFeature
+@testable import BrowserFeature
 @testable import MediaLibrary
 
 @Suite("Authenticated collection projection")
