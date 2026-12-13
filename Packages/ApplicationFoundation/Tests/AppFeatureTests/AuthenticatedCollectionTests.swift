@@ -15,6 +15,7 @@ import ObjectiveC
 import Testing
 import UIKit
 import UIUtilities
+@testable import BrowserFeature
 import VaultFeature
 @testable import MediaLibrary
 
@@ -635,6 +636,200 @@ struct AuthenticatedCollectionTests {
     func `viewer dismissal requires current authorization`(
         _ testCase: ViewerDismissalAuthorizationCase,
     ) async throws {
+        if testCase == .parentLockRetiresViewer {
+            func makeParentLockStore(
+                fixture: CollectionFixture,
+                session: CollectionSession,
+                asset: MediaAsset,
+                preferenceEpoch: UInt64,
+                retiredCollectionSessions: LockIsolated<[CollectionSession]>,
+                retiredPreferenceEpochs: LockIsolated<[UInt64]>,
+                browserGenerations: LockIsolated<[UInt64]>,
+            ) -> (TestStoreOf<VaultFeature>, MediaLibraryClient, MediaViewerEntry) {
+                fixture.active.setValue(session)
+                let baseCollections = fixture.client
+                let endCollectionSession = baseCollections.endSession
+                var collections = baseCollections
+                collections.endSession = {
+                    retiredCollectionSessions.withValue { $0.append(session) }
+                    endCollectionSession()
+                }
+
+                let entry = MediaViewerEntry(
+                    destination: .library,
+                    session: session,
+                    anchor: .init(assetID: asset.id, screenY: 24, orderedIDs: [asset.id]),
+                )
+                var initialState = VaultFeature.State(phase: .authenticated, configuredKind: .password)
+                initialState.shell.library = .init(assets: [asset])
+                initialState.shell.collections = .init(
+                    session: session,
+                    projection: Self.projection(asset, favorite: false),
+                )
+
+                var mediaLibrary = MediaLibraryClient.testValue
+                mediaLibrary.collections = collections
+                mediaLibrary.gridPreferences = MediaGridPreferencesClient(
+                    isEnabled: true,
+                    beginSession: { nil },
+                    endSession: { epoch in
+                        retiredPreferenceEpochs.withValue { $0.append(epoch) }
+                    },
+                    load: { _ in [:] },
+                    save: { _, _, _, _ in true },
+                    prune: { _, _, _ in true },
+                    clearAll: {},
+                )
+
+                withDependencies {
+                    $0.mediaLibrary = mediaLibrary
+                    $0.uuid = .incrementing
+                } operation: {
+                    _ = VaultFeature().reduce(
+                        into: &initialState,
+                        action: .shell(.collections(.gridPreferencesLoaded(
+                            session,
+                            loadID: 0,
+                            epoch: preferenceEpoch,
+                            result: .success([:]),
+                        ))),
+                    )
+                    _ = VaultFeature().reduce(
+                        into: &initialState,
+                        action: .shell(.viewerOpened(entry)),
+                    )
+                }
+
+                #expect(initialState.phase == .authenticated)
+                #expect(initialState.shell.collections.session == session)
+                #expect(initialState.shell.collections.projection == Self.projection(asset, favorite: false))
+                #expect(initialState.shell.viewer?.entry == entry)
+                #expect(initialState.shell.viewerReturnEntry == nil)
+
+                let store = TestStore(initialState: initialState) {
+                    VaultFeature()
+                } withDependencies: {
+                    $0.mediaLibrary = mediaLibrary
+                    $0.vaultCredential.verify = { _ in .succeeded }
+                    $0.browserProfileConfigurationFence = BrowserProfileConfigurationFenceClient(
+                        advance: { generation in
+                            browserGenerations.withValue { $0.append(generation) }
+                        },
+                    )
+                    $0.uuid = .incrementing
+                }
+                store.exhaustivity = .on
+                return (store, mediaLibrary, entry)
+            }
+
+            func expectGlobalLock(_ state: inout VaultFeature.State) {
+                state.phase = .locked
+                state.sessionGeneration = 1
+                state.setupRequestGeneration = 1
+                state.authenticationRequestGeneration = 1
+                state.hiddenVerificationRequestGeneration = 1
+                state.isWorking = false
+                state.credentialInput = ""
+                state.confirmationInput = ""
+                state.setupKind = .pin
+                state.error = nil
+                state.pendingHiddenVerificationID = nil
+                state.shell.settingsPresented = false
+                state.shell.viewer = nil
+                state.shell.viewerReturnEntry = nil
+                state.shell.isViewerConcealed = false
+                state.shell.isSessionLocked = true
+                state.shell.library.isSessionLocked = true
+                state.shell.collections = .init()
+                state.shell.browser.isSessionLocked = true
+                state.shell.browser.profileConfigurationGeneration = 1
+            }
+
+            let activeFixture = CollectionFixture()
+            let activeSession = CollectionSession(id: UUID(143_001))
+            let activeAsset = Self.asset(143)
+            let activeCollectionRetirements = LockIsolated<[CollectionSession]>([])
+            let activePreferenceRetirements = LockIsolated<[UInt64]>([])
+            let activeBrowserGenerations = LockIsolated<[UInt64]>([])
+            let (activeStore, activeMediaLibrary, activeEntry) = makeParentLockStore(
+                fixture: activeFixture,
+                session: activeSession,
+                asset: activeAsset,
+                preferenceEpoch: 143,
+                retiredCollectionSessions: activeCollectionRetirements,
+                retiredPreferenceEpochs: activePreferenceRetirements,
+                browserGenerations: activeBrowserGenerations,
+            )
+            let activeToken = try #require(activeStore.state.shell.viewer?.token)
+            #expect(activeMediaLibrary.currentResourceLoadGeneration == 0)
+            #expect(activeFixture.active.value == activeSession)
+            #expect(activeCollectionRetirements.value.isEmpty)
+            #expect(activePreferenceRetirements.value.isEmpty)
+            #expect(activeBrowserGenerations.value.isEmpty)
+
+            await activeStore.send(.lock, assert: expectGlobalLock)
+            await activeStore.receive(.shell(.browser(.sessionLocked)))
+            await activeStore.send(.shell(.viewer(activeToken, .dismissed)))
+            await activeStore.finish()
+            #expect(activeStore.state.phase == .locked)
+            #expect(activeStore.state.shell.viewer == nil)
+            #expect(activeStore.state.shell.viewerReturnEntry == nil)
+            #expect(activeStore.state.shell.collections == .init())
+            #expect(activeStore.state.shell.library.assets == [activeAsset])
+            #expect(activeStore.state.shell.library.isSessionLocked)
+            #expect(activeStore.state.shell.browser.isSessionLocked)
+            #expect(activeFixture.active.value == nil)
+            #expect(activeCollectionRetirements.value == [activeSession])
+            #expect(activeMediaLibrary.currentResourceLoadGeneration == 1)
+            #expect(activePreferenceRetirements.value == [143])
+            #expect(activeBrowserGenerations.value == [1])
+
+            let returnFixture = CollectionFixture()
+            let returnSession = CollectionSession(id: UUID(143_002))
+            let returnAsset = Self.asset(144)
+            let returnCollectionRetirements = LockIsolated<[CollectionSession]>([])
+            let returnPreferenceRetirements = LockIsolated<[UInt64]>([])
+            let returnBrowserGenerations = LockIsolated<[UInt64]>([])
+            let (returnStore, returnMediaLibrary, returnEntry) = makeParentLockStore(
+                fixture: returnFixture,
+                session: returnSession,
+                asset: returnAsset,
+                preferenceEpoch: 144,
+                retiredCollectionSessions: returnCollectionRetirements,
+                retiredPreferenceEpochs: returnPreferenceRetirements,
+                browserGenerations: returnBrowserGenerations,
+            )
+            let returnToken = try #require(returnStore.state.shell.viewer?.token)
+            #expect(returnMediaLibrary.currentResourceLoadGeneration == 0)
+            await returnStore.send(.shell(.viewer(returnToken, .dismissed))) {
+                $0.shell.viewer = nil
+                $0.shell.viewerReturnEntry = returnEntry
+            }
+            #expect(returnStore.state.shell.viewer == nil)
+            #expect(returnStore.state.shell.viewerReturnEntry == returnEntry)
+            #expect(returnCollectionRetirements.value.isEmpty)
+            #expect(returnPreferenceRetirements.value.isEmpty)
+            #expect(returnBrowserGenerations.value.isEmpty)
+
+            await returnStore.send(.lock, assert: expectGlobalLock)
+            await returnStore.receive(.shell(.browser(.sessionLocked)))
+            await returnStore.send(.shell(.viewer(returnToken, .dismissed)))
+            await returnStore.finish()
+            #expect(returnStore.state.phase == .locked)
+            #expect(returnStore.state.shell.viewer == nil)
+            #expect(returnStore.state.shell.viewerReturnEntry == nil)
+            #expect(returnStore.state.shell.collections == .init())
+            #expect(returnStore.state.shell.library.assets == [returnAsset])
+            #expect(returnStore.state.shell.library.isSessionLocked)
+            #expect(returnStore.state.shell.browser.isSessionLocked)
+            #expect(returnFixture.active.value == nil)
+            #expect(returnCollectionRetirements.value == [returnSession])
+            #expect(returnMediaLibrary.currentResourceLoadGeneration == 1)
+            #expect(returnPreferenceRetirements.value == [144])
+            #expect(returnBrowserGenerations.value == [1])
+            return
+        }
+
         let fixture = CollectionFixture()
         let asset = Self.asset(1)
         let setupStore = fixture.store(retaining: asset, withIncrementingUUID: true)
@@ -682,8 +877,6 @@ struct AuthenticatedCollectionTests {
                 anchor: .init(assetID: asset.id, screenY: 24, orderedIDs: [asset.id]),
             )
             await setupStore.send(.shell(.viewerOpened(currentEntry)))
-        } else if testCase == .parentLockRetiresViewer {
-            await setupStore.send(.lock)
         }
 
         var initialState = setupStore.state
@@ -723,16 +916,11 @@ struct AuthenticatedCollectionTests {
                 $0.shell.viewerReturnEntry = expectedEntry
             }
         case .parentLockRetiresViewer:
-            await store.send(.shell(.viewer(staleToken, .dismissed)))
-            #expect(store.state.phase == .locked)
-            #expect(store.state.shell.viewer == nil)
-            #expect(store.state.shell.viewerReturnEntry == nil)
+            Issue.record("parent Lock coverage must run in its exhaustive setup above")
         }
         await store.finish()
 
-        if testCase != .parentLockRetiresViewer {
-            await setupStore.send(.lock)
-        }
+        await setupStore.send(.lock)
         await setupStore.finish()
     }
 

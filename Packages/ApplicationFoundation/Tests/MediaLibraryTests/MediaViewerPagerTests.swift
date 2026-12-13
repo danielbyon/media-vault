@@ -671,11 +671,13 @@ struct MediaViewerPagerTests {
         let secondSize = CGSize(width: 64, height: 40)
         let secondBytes = makeBytes(color: .cyan, size: secondSize)
         let secondImage = try #require(UIImage(data: secondBytes)?.cgImage)
+        let secondPixel = try renderedPixel(of: secondImage)
         let secondPixelSize = CGSize(
             width: CGFloat(secondImage.width),
             height: CGFloat(secondImage.height),
         )
-        let gate = ViewerDecodeGate()
+        let firstGate = ViewerDecodeGate()
+        let replacementGate = ViewerDecodeGate()
         let decodeCount = Mutex(0)
         let decodeOrder = Mutex<[String]>([])
         let readCount = Mutex(0)
@@ -687,13 +689,14 @@ struct MediaViewerPagerTests {
             }
             if number == 1 {
                 decodeOrder.withLock { $0.append("first-started") }
-                await gate.wait()
+                await firstGate.wait()
                 let rendition = request.decode(bytes)
                 decodeOrder.withLock { $0.append("first-finished") }
                 return rendition
             }
 
             decodeOrder.withLock { $0.append("replacement-started") }
+            await replacementGate.wait()
             let rendition = request.decode(bytes)
             decodeOrder.withLock { $0.append("replacement-finished") }
             return rendition
@@ -727,20 +730,39 @@ struct MediaViewerPagerTests {
         collection.frame = CGRect(x: 0, y: 0, width: 320, height: 400)
         collection.layoutIfNeeded()
         controller.viewDidLayoutSubviews()
-        await gate.waitForStart()
+        await firstGate.waitForStart()
         let cell = try #require(collection.cellForItem(at: IndexPath(item: 0, section: 0)) as? MediaViewerPageCell)
         #expect(!cell.hasImage)
 
         controller.apply(makeModel(secondResource))
         controller.viewDidLayoutSubviews()
-        #expect(gate.wasCancelled)
+        #expect(firstGate.wasCancelled)
         #expect(!cell.hasImage)
+        #expect(cell.displayedRequest == nil)
         #expect(decodeCount.withLock { $0 } == 1)
         #expect(readCount.withLock { $0 } == 1)
         #expect(decodeOrder.withLock { $0 } == ["first-started"])
 
-        // The loader queues the replacement behind this worker, so A must return before B can attach.
-        await gate.release()
+        // A must return before the loader starts B; holding B exposes the state between decode and display.
+        await firstGate.release()
+        await replacementGate.waitForStart()
+        #expect(decodeOrder.withLock { $0 } == [
+            "first-started",
+            "first-finished",
+            "replacement-started",
+        ])
+        #expect(deliveredResources.isEmpty)
+        #expect(deliveredSizes.isEmpty)
+        #expect(!cell.hasImage)
+        #expect(cell.displayedRequest == nil)
+        #expect(readCount.withLock { $0 } == 2)
+        #expect(decodeCount.withLock { $0 } == 2)
+        let scroll = try #require(cell.contentView.subviews.compactMap { $0 as? UIScrollView }.first)
+        let imageView = try #require(scroll.subviews.compactMap { $0 as? UIImageView }.first)
+        #expect(imageView.image == nil)
+        #expect(!replacementGate.wasCancelled)
+
+        await replacementGate.release()
 
         var events = deliveries.stream.makeAsyncIterator()
         let delivered = await events.next()
@@ -755,20 +777,26 @@ struct MediaViewerPagerTests {
             "replacement-started",
             "replacement-finished",
         ])
-        #expect(cell.displayedRequest?.resource == secondResource)
-        let scroll = try #require(cell.contentView.subviews.compactMap { $0 as? UIScrollView }.first)
-        let imageView = try #require(scroll.subviews.compactMap { $0 as? UIImageView }.first)
+        let displayedRequest = try #require(cell.displayedRequest)
+        #expect(displayedRequest.token == viewer.token)
+        #expect(displayedRequest.assetID == current)
+        #expect(displayedRequest.resource == secondResource)
+        #expect(displayedRequest.resourceGeneration == client.currentResourceLoadGeneration)
         let pixel = try renderedPixel(of: #require(imageView.image?.cgImage))
+        #expect(pixel == secondPixel)
         #expect(pixel[0] < 24 && pixel[1] > 231 && pixel[2] > 231)
+        deliveries.continuation.finish()
+        #expect(await events.next() == nil)
         controller.clear()
     }
 
     @Test(.timeLimit(.minutes(1)))
     func `panel opening cancels active dismissal and rejects late controller events`() throws {
         let controller = MediaViewerPagerController(imageLoader: MediaViewerImageLoader())
-        var viewer = makeViewer()
-        let panelIsClosed = Mutex(true)
-        let isInteractionCurrent = { panelIsClosed.withLock { $0 } }
+        let viewer = makeViewer()
+        let initialViewer = viewer
+        let panelIsOpen = Mutex(false)
+        let isInteractionCurrent = { !panelIsOpen.withLock { $0 } }
         var events: [(MediaViewerDismissal, MediaViewerDismissalEvent)] = []
         controller.apply(model(
             viewer,
@@ -796,10 +824,11 @@ struct MediaViewerPagerTests {
 
         let token = viewer.token
         let initialPanelGeneration = viewer.panelGeneration
-        viewer.setPanel(.actions)
-        panelIsClosed.withLock { $0 = viewer.panel == nil }
-        #expect(viewer.panelGeneration > initialPanelGeneration)
-        #expect(!panelIsClosed.withLock { $0 })
+        panelIsOpen.withLock { $0 = true }
+        #expect(panelIsOpen.withLock { $0 })
+        #expect(viewer == initialViewer)
+        #expect(viewer.token == token)
+        #expect(viewer.panelGeneration == initialPanelGeneration)
 
         controller.apply(model(
             viewer,
@@ -811,6 +840,7 @@ struct MediaViewerPagerTests {
         #expect(viewer.token == token)
         #expect(identity.isCancelled)
         #expect(events.count == 3)
+        #expect(events.allSatisfy { $0.0 === identity })
         #expect(events[2].0 === identity)
         guard case .cancelled = events[2].1 else {
             Issue.record("opening the panel must cancel the active controller interaction")
@@ -820,7 +850,9 @@ struct MediaViewerPagerTests {
         controller.moveDismissal(50)
         controller.finishDismissal(true)
         #expect(events.count == 3)
-        #expect(events.dropFirst(3).isEmpty)
+        #expect(events.allSatisfy { $0.0 === identity })
+        #expect(viewer == initialViewer)
+        #expect(viewer.token == token)
         controller.clear()
     }
 
