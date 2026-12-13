@@ -15,6 +15,90 @@ import UIUtilities
 @testable import MediaLibrary
 
 extension MediaViewerPagerTests {
+    @Test(.timeLimit(.minutes(1)), arguments: DismissalAdmissionCase.allCases)
+    func `gesture admission uses strict downward dominance`(_ testCase: DismissalAdmissionCase) {
+        let input = testCase.input
+        let admitted = MediaViewerDismissalPolicy.shouldBegin(
+            isDismissGesture: true,
+            isEditable: input.isEditable,
+            isAtFit: input.isAtFit,
+            hasCurrentAuthority: input.hasCurrentAuthority,
+            isDecelerating: false,
+            awaitsPageUpdate: false,
+            velocityX: input.velocityX,
+            velocityY: input.velocityY,
+        )
+        #expect(admitted == (testCase == .downwardDominant))
+
+        if testCase == .downwardDominant {
+            #expect(!MediaViewerDismissalPolicy.shouldBegin(
+                isDismissGesture: false,
+                isEditable: true,
+                isAtFit: true,
+                hasCurrentAuthority: true,
+                isDecelerating: false,
+                awaitsPageUpdate: false,
+                velocityX: 80,
+                velocityY: 81,
+            ))
+            #expect(!MediaViewerDismissalPolicy.shouldBegin(
+                isDismissGesture: true,
+                isEditable: true,
+                isAtFit: true,
+                hasCurrentAuthority: true,
+                isDecelerating: true,
+                awaitsPageUpdate: false,
+                velocityX: 80,
+                velocityY: 81,
+            ))
+            #expect(!MediaViewerDismissalPolicy.shouldBegin(
+                isDismissGesture: true,
+                isEditable: true,
+                isAtFit: true,
+                hasCurrentAuthority: true,
+                isDecelerating: false,
+                awaitsPageUpdate: true,
+                velocityX: 80,
+                velocityY: 81,
+            ))
+        }
+    }
+
+    enum DismissalAdmissionCase: CaseIterable {
+        case downwardDominant
+        case diagonalTie
+        case horizontalDominant
+        case upward
+        case zoomed
+        case noneditableWithCurrentAuthority
+        case editableWithRevokedAuthority
+
+        var input: (
+            isEditable: Bool,
+            isAtFit: Bool,
+            hasCurrentAuthority: Bool,
+            velocityX: CGFloat,
+            velocityY: CGFloat,
+        ) {
+            switch self {
+            case .downwardDominant:
+                (true, true, true, 80, 81)
+            case .diagonalTie:
+                (true, true, true, 100, 100)
+            case .horizontalDominant:
+                (true, true, true, 101, 100)
+            case .upward:
+                (true, true, true, 0, -100)
+            case .zoomed:
+                (true, false, true, 0, 100)
+            case .noneditableWithCurrentAuthority:
+                (false, true, true, 0, 100)
+            case .editableWithRevokedAuthority:
+                (true, true, false, 0, 100)
+            }
+        }
+    }
+
     @Test(.timeLimit(.minutes(1)))
     func `viewport resizing keeps fit and image focal point through repeated layouts`() async throws {
         let viewport = try await makeLoadedViewport(

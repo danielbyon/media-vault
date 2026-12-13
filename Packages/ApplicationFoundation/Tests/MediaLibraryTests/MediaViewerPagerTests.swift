@@ -564,6 +564,266 @@ struct MediaViewerPagerTests {
         }
     }
 
+    @Test(.timeLimit(.minutes(1)), arguments: DismissalThresholdCase.allCases)
+    func `dismissal threshold honors inclusive boundaries`(_ testCase: DismissalThresholdCase) {
+        #expect(MediaViewerDismissalPolicy.shouldDismiss(
+            translationY: testCase.translationY,
+            viewportHeight: testCase.viewportHeight,
+            verticalVelocity: testCase.verticalVelocity,
+        ) == testCase.expected)
+
+        if testCase == .belowQuarter {
+            #expect(!MediaViewerDismissalPolicy.shouldDismiss(
+                translationY: -1,
+                viewportHeight: 400,
+                verticalVelocity: 1_000,
+            ))
+            #expect(MediaViewerDismissalPolicy.shouldDismiss(
+                translationY: 0.25,
+                viewportHeight: 0,
+                verticalVelocity: 0,
+            ))
+        }
+    }
+
+    enum DismissalThresholdCase: CaseIterable {
+        case belowQuarter
+        case atQuarter
+        case aboveQuarter
+        case belowTenthFast
+        case atTenthSlow
+        case atTenthBoundary
+        case atTenthFast
+        case aboveTenthSlow
+        case aboveTenthBoundary
+        case aboveTenthFast
+        case atTenthUpward
+
+        var translationY: CGFloat {
+            switch self {
+            case .belowQuarter:
+                99.96
+            case .atQuarter:
+                100
+            case .aboveQuarter:
+                100.04
+            case .belowTenthFast:
+                39.96
+            case .atTenthSlow,
+                 .atTenthBoundary,
+                 .atTenthFast,
+                 .atTenthUpward:
+                40
+            case .aboveTenthSlow,
+                 .aboveTenthBoundary,
+                 .aboveTenthFast:
+                40.04
+            }
+        }
+
+        var viewportHeight: CGFloat {
+            400
+        }
+
+        var verticalVelocity: CGFloat {
+            switch self {
+            case .belowQuarter,
+                 .atQuarter,
+                 .aboveQuarter:
+                0
+            case .belowTenthFast,
+                 .atTenthFast,
+                 .aboveTenthFast:
+                700.01
+            case .atTenthSlow,
+                 .aboveTenthSlow:
+                699.99
+            case .atTenthBoundary,
+                 .aboveTenthBoundary:
+                700
+            case .atTenthUpward:
+                -700
+            }
+        }
+
+        var expected: Bool {
+            switch self {
+            case .atQuarter,
+                 .aboveQuarter,
+                 .atTenthBoundary,
+                 .atTenthFast,
+                 .aboveTenthBoundary,
+                 .aboveTenthFast:
+                true
+            case .belowQuarter,
+                 .belowTenthFast,
+                 .atTenthSlow,
+                 .aboveTenthSlow,
+                 .atTenthUpward:
+                false
+            }
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `resource replacement retires held decode`() async throws {
+        let firstBytes = makeBytes(color: .magenta, size: CGSize(width: 32, height: 32))
+        let secondSize = CGSize(width: 64, height: 40)
+        let secondBytes = makeBytes(color: .cyan, size: secondSize)
+        let secondImage = try #require(UIImage(data: secondBytes)?.cgImage)
+        let secondPixelSize = CGSize(
+            width: CGFloat(secondImage.width),
+            height: CGFloat(secondImage.height),
+        )
+        let gate = ViewerDecodeGate()
+        let decodeCount = Mutex(0)
+        let decodeOrder = Mutex<[String]>([])
+        let readCount = Mutex(0)
+        let loader = MediaViewerImageLoader()
+        let controller = MediaViewerPagerController(imageLoader: loader) { request, bytes in
+            let number = decodeCount.withLock {
+                $0 += 1
+                return $0
+            }
+            if number == 1 {
+                decodeOrder.withLock { $0.append("first-started") }
+                await gate.wait()
+                let rendition = request.decode(bytes)
+                decodeOrder.withLock { $0.append("first-finished") }
+                return rendition
+            }
+
+            decodeOrder.withLock { $0.append("replacement-started") }
+            let rendition = request.decode(bytes)
+            decodeOrder.withLock { $0.append("replacement-finished") }
+            return rendition
+        }
+        let viewer = makeViewer()
+        let session = viewer.entry.session
+        let firstResource = makeResource(resourceID: UUID(40), sha256: "first-resource")
+        let secondResource = makeResource(resourceID: UUID(41), sha256: "second-resource")
+        var client = MediaLibraryClient.testValue
+        client.collections.currentSession = { session }
+        client.resourceData = { _ in
+            let number = readCount.withLock {
+                $0 += 1
+                return $0
+            }
+            return number == 1 ? firstBytes : secondBytes
+        }
+        var deliveredResources: [MediaResource] = []
+        var deliveredSizes: [CGSize] = []
+        let deliveries = AsyncStream<Void>.makeStream()
+        let makeModel: (MediaResource) -> MediaViewerPager = { resource in
+            model(viewer, resources: [current: resource], client: client, onDimensions: { delivered, size in
+                deliveredResources.append(delivered)
+                deliveredSizes.append(size)
+                deliveries.continuation.yield()
+            })
+        }
+
+        controller.apply(makeModel(firstResource))
+        let collection = try #require(controller.view as? UICollectionView)
+        collection.frame = CGRect(x: 0, y: 0, width: 320, height: 400)
+        collection.layoutIfNeeded()
+        controller.viewDidLayoutSubviews()
+        await gate.waitForStart()
+        let cell = try #require(collection.cellForItem(at: IndexPath(item: 0, section: 0)) as? MediaViewerPageCell)
+        #expect(!cell.hasImage)
+
+        controller.apply(makeModel(secondResource))
+        controller.viewDidLayoutSubviews()
+        #expect(gate.wasCancelled)
+        #expect(!cell.hasImage)
+        #expect(decodeCount.withLock { $0 } == 1)
+        #expect(readCount.withLock { $0 } == 1)
+        #expect(decodeOrder.withLock { $0 } == ["first-started"])
+
+        // The loader queues the replacement behind this worker, so A must return before B can attach.
+        await gate.release()
+
+        var events = deliveries.stream.makeAsyncIterator()
+        let delivered = await events.next()
+        #expect(delivered != nil)
+        #expect(deliveredResources == [secondResource])
+        #expect(deliveredSizes == [secondPixelSize])
+        #expect(readCount.withLock { $0 } == 2)
+        #expect(decodeCount.withLock { $0 } == 2)
+        #expect(decodeOrder.withLock { $0 } == [
+            "first-started",
+            "first-finished",
+            "replacement-started",
+            "replacement-finished",
+        ])
+        #expect(cell.displayedRequest?.resource == secondResource)
+        let scroll = try #require(cell.contentView.subviews.compactMap { $0 as? UIScrollView }.first)
+        let imageView = try #require(scroll.subviews.compactMap { $0 as? UIImageView }.first)
+        let pixel = try renderedPixel(of: #require(imageView.image?.cgImage))
+        #expect(pixel[0] < 24 && pixel[1] > 231 && pixel[2] > 231)
+        controller.clear()
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `panel opening cancels active dismissal and rejects late controller events`() throws {
+        let controller = MediaViewerPagerController(imageLoader: MediaViewerImageLoader())
+        var viewer = makeViewer()
+        let panelIsClosed = Mutex(true)
+        let isInteractionCurrent = { panelIsClosed.withLock { $0 } }
+        var events: [(MediaViewerDismissal, MediaViewerDismissalEvent)] = []
+        controller.apply(model(
+            viewer,
+            resources: [:],
+            isEditable: true,
+            isInteractionCurrent: isInteractionCurrent,
+            onDismissal: { identity, event in events.append((identity, event)) },
+        ))
+
+        controller.beginDismissal()
+        let identity = try #require(events.first?.0)
+        #expect(events.count == 1)
+        guard case .moved(0) = events[0].1 else {
+            Issue.record("the controller must report active dismissal before panel interruption")
+            return
+        }
+
+        controller.moveDismissal(24)
+        #expect(events.count == 2)
+        #expect(events[1].0 === identity)
+        guard case .moved(24) = events[1].1 else {
+            Issue.record("the controller must report nonzero movement before panel interruption")
+            return
+        }
+
+        let token = viewer.token
+        let initialPanelGeneration = viewer.panelGeneration
+        viewer.setPanel(.actions)
+        panelIsClosed.withLock { $0 = viewer.panel == nil }
+        #expect(viewer.panelGeneration > initialPanelGeneration)
+        #expect(!panelIsClosed.withLock { $0 })
+
+        controller.apply(model(
+            viewer,
+            resources: [:],
+            isEditable: true,
+            isInteractionCurrent: isInteractionCurrent,
+            onDismissal: { identity, event in events.append((identity, event)) },
+        ))
+        #expect(viewer.token == token)
+        #expect(identity.isCancelled)
+        #expect(events.count == 3)
+        #expect(events[2].0 === identity)
+        guard case .cancelled = events[2].1 else {
+            Issue.record("opening the panel must cancel the active controller interaction")
+            return
+        }
+
+        controller.moveDismissal(50)
+        controller.finishDismissal(true)
+        #expect(events.count == 3)
+        #expect(events.dropFirst(3).isEmpty)
+        controller.clear()
+    }
+
     @Test(.timeLimit(.minutes(1)), arguments: WorkerDelay.allCases, WorkerReturn.allCases)
     func `old worker cannot attach pixels across privacy transitions`(
         _ delay: WorkerDelay,

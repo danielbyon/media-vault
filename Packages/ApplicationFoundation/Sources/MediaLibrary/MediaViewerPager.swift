@@ -52,6 +52,38 @@ enum MediaViewerDismissalEvent {
     case cancelled
 }
 
+/// Defines when a viewer gesture may begin and complete dismissal.
+enum MediaViewerDismissalPolicy {
+    static func shouldBegin(
+        isDismissGesture: Bool,
+        isEditable: Bool,
+        isAtFit: Bool,
+        hasCurrentAuthority: Bool,
+        isDecelerating: Bool,
+        awaitsPageUpdate: Bool,
+        velocityX: CGFloat,
+        velocityY: CGFloat,
+    ) -> Bool {
+        guard isDismissGesture, isEditable, isAtFit, hasCurrentAuthority,
+              !isDecelerating, !awaitsPageUpdate
+        else {
+            return false
+        }
+
+        return velocityY > abs(velocityX)
+    }
+
+    static func shouldDismiss(
+        translationY: CGFloat,
+        viewportHeight: CGFloat,
+        verticalVelocity: CGFloat,
+    ) -> Bool {
+        let distance = max(0, translationY)
+        let fraction = distance / max(viewportHeight, 1)
+        return fraction >= 0.25 || (fraction >= 0.10 && verticalVelocity >= 700)
+    }
+}
+
 /// Keeps UIKit's paging and zoom state local to the visible presentation.
 final class MediaViewerPagerController: UIViewController, UICollectionViewDataSource, UICollectionViewDelegate,
     UIGestureRecognizerDelegate {
@@ -772,14 +804,17 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard gestureRecognizer === dismissPan, model?.isEditable == true, currentCell?.isAtFit == true,
-              model?.isInteractionCurrent() == true, !pager.isDecelerating, !awaitsPageUpdate
-        else {
-            return false
-        }
-
         let velocity = dismissPan.velocity(in: pager)
-        return velocity.y > abs(velocity.x)
+        return MediaViewerDismissalPolicy.shouldBegin(
+            isDismissGesture: gestureRecognizer === dismissPan,
+            isEditable: model?.isEditable == true,
+            isAtFit: currentCell?.isAtFit == true,
+            hasCurrentAuthority: model?.isInteractionCurrent() == true,
+            isDecelerating: pager.isDecelerating,
+            awaitsPageUpdate: awaitsPageUpdate,
+            velocityX: velocity.x,
+            velocityY: velocity.y,
+        )
     }
 
     @objc
@@ -791,9 +826,12 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
         case .changed:
             moveDismissal(distance)
         case .ended:
-            let fraction = distance / max(pager.bounds.height, 1)
             let velocity = gesture.velocity(in: pager).y
-            finishDismissal(fraction >= 0.25 || (fraction >= 0.10 && velocity >= 700))
+            finishDismissal(MediaViewerDismissalPolicy.shouldDismiss(
+                translationY: distance,
+                viewportHeight: pager.bounds.height,
+                verticalVelocity: velocity,
+            ))
         default:
             cancelDismissal()
         }

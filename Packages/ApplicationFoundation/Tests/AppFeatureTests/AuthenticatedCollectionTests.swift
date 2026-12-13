@@ -631,6 +631,118 @@ struct AuthenticatedCollectionTests {
         await store.finish()
     }
 
+    @Test(.timeLimit(.minutes(1)), arguments: ViewerDismissalAuthorizationCase.allCases)
+    func `viewer dismissal requires current authorization`(
+        _ testCase: ViewerDismissalAuthorizationCase,
+    ) async throws {
+        let fixture = CollectionFixture()
+        let asset = Self.asset(1)
+        let setupStore = fixture.store(retaining: asset, withIncrementingUUID: true)
+        var reads = fixture.reads.makeAsyncIterator()
+        await fixture.unlock(setupStore)
+
+        let initialSession = try #require(setupStore.state.shell.collections.session)
+        await setupStore.receive(.shell(.collections(.changed(initialSession, 0))))
+        let initialRead = try #require(await reads.next())
+        let initialProjection = Self.projection(asset, favorite: false)
+        initialRead.resume(returning: initialProjection)
+        await setupStore.receive(.shell(.collections(.loaded(
+            initialSession,
+            readID: 1,
+            .success(initialProjection),
+        ))))
+
+        let initialEntry = MediaViewerEntry(
+            destination: .library,
+            session: initialSession,
+            anchor: .init(assetID: asset.id, screenY: 0, orderedIDs: [asset.id]),
+        )
+        await setupStore.send(.shell(.viewerOpened(initialEntry)))
+        let initialViewer = try #require(setupStore.state.shell.viewer)
+        let staleToken = initialViewer.token
+        var currentEntry = initialEntry
+
+        if testCase == .staleAfterSessionReplacement {
+            await setupStore.send(.lock)
+            await fixture.unlock(setupStore)
+            let replacementSession = try #require(setupStore.state.shell.collections.session)
+            #expect(replacementSession != initialSession)
+            await setupStore.receive(.shell(.collections(.changed(replacementSession, 0))))
+            let replacementRead = try #require(await reads.next())
+            let replacementProjection = Self.projection(asset, favorite: false)
+            replacementRead.resume(returning: replacementProjection)
+            await setupStore.receive(.shell(.collections(.loaded(
+                replacementSession,
+                readID: 1,
+                .success(replacementProjection),
+            ))))
+            currentEntry = MediaViewerEntry(
+                destination: .library,
+                session: replacementSession,
+                anchor: .init(assetID: asset.id, screenY: 24, orderedIDs: [asset.id]),
+            )
+            await setupStore.send(.shell(.viewerOpened(currentEntry)))
+        } else if testCase == .parentLockRetiresViewer {
+            await setupStore.send(.lock)
+        }
+
+        var initialState = setupStore.state
+        if testCase == .staleAfterConcealResume {
+            var resumedViewer = try #require(initialState.shell.viewer)
+            resumedViewer.setConcealed(true)
+            resumedViewer.setConcealed(false)
+            initialState.shell.viewer = resumedViewer
+        }
+
+        let expectedEntry = currentEntry
+        let store = TestStore(initialState: initialState) {
+            VaultFeature()
+        } withDependencies: {
+            $0.mediaLibrary.collections = fixture.client
+            $0.vaultCredential.verify = { _ in .succeeded }
+            $0.uuid = .incrementing
+        }
+        store.exhaustivity = .on
+
+        switch testCase {
+        case .currentTokenDismissal:
+            let token = try #require(store.state.shell.viewer).token
+            await store.send(.shell(.viewer(token, .dismissed))) {
+                $0.shell.viewer = nil
+                $0.shell.viewerReturnEntry = expectedEntry
+            }
+        case .staleAfterConcealResume,
+             .staleAfterSessionReplacement:
+            let currentViewer = try #require(store.state.shell.viewer)
+            #expect(currentViewer.token != staleToken)
+            await store.send(.shell(.viewer(staleToken, .dismissed)))
+            #expect(store.state.shell.viewer == currentViewer)
+            #expect(store.state.shell.viewerReturnEntry == nil)
+            await store.send(.shell(.viewer(currentViewer.token, .dismissed))) {
+                $0.shell.viewer = nil
+                $0.shell.viewerReturnEntry = expectedEntry
+            }
+        case .parentLockRetiresViewer:
+            await store.send(.shell(.viewer(staleToken, .dismissed)))
+            #expect(store.state.phase == .locked)
+            #expect(store.state.shell.viewer == nil)
+            #expect(store.state.shell.viewerReturnEntry == nil)
+        }
+        await store.finish()
+
+        if testCase != .parentLockRetiresViewer {
+            await setupStore.send(.lock)
+        }
+        await setupStore.finish()
+    }
+
+    enum ViewerDismissalAuthorizationCase: CaseIterable {
+        case currentTokenDismissal
+        case staleAfterConcealResume
+        case staleAfterSessionReplacement
+        case parentLockRetiresViewer
+    }
+
     private static func asset(_ index: Int, resources: [MediaResource] = []) -> MediaAsset {
         MediaAsset(
             id: UUID(),
@@ -771,7 +883,7 @@ private final class CollectionFixture: Sendable {
     let observer = LockIsolated<AsyncStream<UInt64>.Continuation?>(nil)
 
     @MainActor
-    func store(retaining asset: MediaAsset) -> TestStoreOf<VaultFeature> {
+    func store(retaining asset: MediaAsset, withIncrementingUUID: Bool = false) -> TestStoreOf<VaultFeature> {
         var state = VaultFeature.State(phase: .locked, configuredKind: .password)
         state.shell.library.assets = [asset]
         let store = TestStore(initialState: state) {
@@ -779,6 +891,9 @@ private final class CollectionFixture: Sendable {
         } withDependencies: {
             $0.mediaLibrary.collections = self.client
             $0.vaultCredential.verify = { _ in .succeeded }
+            if withIncrementingUUID {
+                $0.uuid = .incrementing
+            }
         }
         store.exhaustivity = .off(showSkippedAssertions: false)
         return store
