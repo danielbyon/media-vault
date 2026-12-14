@@ -55,22 +55,23 @@ enum MediaViewerDismissalEvent {
 /// Defines when a viewer gesture may begin and complete dismissal.
 enum MediaViewerDismissalPolicy {
     static func shouldBegin(
-        isDismissGesture: Bool,
-        isEditable: Bool,
-        isAtFit: Bool,
-        hasCurrentAuthority: Bool,
-        isDecelerating: Bool,
-        awaitsPageUpdate: Bool,
-        velocityX: CGFloat,
-        velocityY: CGFloat,
+        isDismissGesture: @autoclosure () -> Bool,
+        isEditable: @autoclosure () -> Bool,
+        isAtFit: @autoclosure () -> Bool,
+        hasCurrentAuthority: @autoclosure () -> Bool,
+        isDecelerating: @autoclosure () -> Bool,
+        awaitsPageUpdate: @autoclosure () -> Bool,
+        velocity: @autoclosure () -> CGPoint,
     ) -> Bool {
-        guard isDismissGesture, isEditable, isAtFit, hasCurrentAuthority,
-              !isDecelerating, !awaitsPageUpdate
-        else {
-            return false
-        }
+        guard isDismissGesture() else { return false }
+        guard isEditable() else { return false }
+        guard isAtFit() else { return false }
+        guard hasCurrentAuthority() else { return false }
+        guard !isDecelerating() else { return false }
+        guard !awaitsPageUpdate() else { return false }
 
-        return velocityY > abs(velocityX)
+        let sampledVelocity = velocity()
+        return sampledVelocity.y > abs(sampledVelocity.x)
     }
 
     static func shouldDismiss(
@@ -804,7 +805,6 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        let velocity = dismissPan.velocity(in: pager)
         return MediaViewerDismissalPolicy.shouldBegin(
             isDismissGesture: gestureRecognizer === dismissPan,
             isEditable: model?.isEditable == true,
@@ -812,8 +812,7 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
             hasCurrentAuthority: model?.isInteractionCurrent() == true,
             isDecelerating: pager.isDecelerating,
             awaitsPageUpdate: awaitsPageUpdate,
-            velocityX: velocity.x,
-            velocityY: velocity.y,
+            velocity: dismissPan.velocity(in: pager),
         )
     }
 

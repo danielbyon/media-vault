@@ -25,8 +25,7 @@ extension MediaViewerPagerTests {
             hasCurrentAuthority: input.hasCurrentAuthority,
             isDecelerating: false,
             awaitsPageUpdate: false,
-            velocityX: input.velocityX,
-            velocityY: input.velocityY,
+            velocity: CGPoint(x: input.velocityX, y: input.velocityY),
         )
         #expect(admitted == (testCase == .downwardDominant))
 
@@ -38,8 +37,7 @@ extension MediaViewerPagerTests {
                 hasCurrentAuthority: true,
                 isDecelerating: false,
                 awaitsPageUpdate: false,
-                velocityX: 80,
-                velocityY: 81,
+                velocity: CGPoint(x: 80, y: 81),
             ))
             #expect(!MediaViewerDismissalPolicy.shouldBegin(
                 isDismissGesture: true,
@@ -48,8 +46,7 @@ extension MediaViewerPagerTests {
                 hasCurrentAuthority: true,
                 isDecelerating: true,
                 awaitsPageUpdate: false,
-                velocityX: 80,
-                velocityY: 81,
+                velocity: CGPoint(x: 80, y: 81),
             ))
             #expect(!MediaViewerDismissalPolicy.shouldBegin(
                 isDismissGesture: true,
@@ -58,9 +55,149 @@ extension MediaViewerPagerTests {
                 hasCurrentAuthority: true,
                 isDecelerating: false,
                 awaitsPageUpdate: true,
-                velocityX: 80,
-                velocityY: 81,
+                velocity: CGPoint(x: 80, y: 81),
             ))
+        }
+
+        if testCase == .downwardDominant {
+            func tracedAdmission(
+                isDismissGesture: Bool = true,
+                isEditable: Bool = true,
+                isAtFit: Bool = true,
+                hasCurrentAuthority: Bool = true,
+                isDecelerating: Bool = false,
+                awaitsPageUpdate: Bool = false,
+                velocity: CGPoint = CGPoint(x: 80, y: 81),
+            ) -> (admitted: Bool, steps: [String], velocityReads: Int) {
+                var steps: [String] = []
+                var velocityReads = 0
+
+                func record(_ name: String, _ value: Bool) -> Bool {
+                    steps.append(name)
+                    return value
+                }
+
+                func sampleVelocity() -> CGPoint {
+                    steps.append("velocity")
+                    velocityReads += 1
+                    return velocity
+                }
+
+                let admitted = MediaViewerDismissalPolicy.shouldBegin(
+                    isDismissGesture: record("recognizer", isDismissGesture),
+                    isEditable: record("editable", isEditable),
+                    isAtFit: record("fit", isAtFit),
+                    hasCurrentAuthority: record("authority", hasCurrentAuthority),
+                    isDecelerating: record("deceleration", isDecelerating),
+                    awaitsPageUpdate: record("page-update", awaitsPageUpdate),
+                    velocity: sampleVelocity(),
+                )
+                return (admitted, steps, velocityReads)
+            }
+
+            let rejectedGuards: [(
+                name: String,
+                isDismissGesture: Bool,
+                isEditable: Bool,
+                isAtFit: Bool,
+                hasCurrentAuthority: Bool,
+                isDecelerating: Bool,
+                awaitsPageUpdate: Bool,
+                expectedSteps: [String],
+            )] = [
+                (
+                    "recognizer",
+                    false,
+                    true,
+                    true,
+                    true,
+                    false,
+                    false,
+                    ["recognizer"],
+                ),
+                (
+                    "editable",
+                    true,
+                    false,
+                    true,
+                    true,
+                    false,
+                    false,
+                    ["recognizer", "editable"],
+                ),
+                (
+                    "fit",
+                    true,
+                    true,
+                    false,
+                    true,
+                    false,
+                    false,
+                    ["recognizer", "editable", "fit"],
+                ),
+                (
+                    "authority",
+                    true,
+                    true,
+                    true,
+                    false,
+                    false,
+                    false,
+                    ["recognizer", "editable", "fit", "authority"],
+                ),
+                (
+                    "deceleration",
+                    true,
+                    true,
+                    true,
+                    true,
+                    true,
+                    false,
+                    ["recognizer", "editable", "fit", "authority", "deceleration"],
+                ),
+                (
+                    "page-update",
+                    true,
+                    true,
+                    true,
+                    true,
+                    false,
+                    true,
+                    ["recognizer", "editable", "fit", "authority", "deceleration", "page-update"],
+                ),
+            ]
+
+            for rejectedGuard in rejectedGuards {
+                let result = tracedAdmission(
+                    isDismissGesture: rejectedGuard.isDismissGesture,
+                    isEditable: rejectedGuard.isEditable,
+                    isAtFit: rejectedGuard.isAtFit,
+                    hasCurrentAuthority: rejectedGuard.hasCurrentAuthority,
+                    isDecelerating: rejectedGuard.isDecelerating,
+                    awaitsPageUpdate: rejectedGuard.awaitsPageUpdate,
+                )
+                #expect(!result.admitted, "guard rejects: \(rejectedGuard.name)")
+                #expect(result.steps == rejectedGuard.expectedSteps, "guard order: \(rejectedGuard.name)")
+                #expect(result.velocityReads == 0, "velocity remains unread: \(rejectedGuard.name)")
+            }
+
+            let acceptedDirection = tracedAdmission(velocity: CGPoint(x: 80, y: 81))
+            let rejectedDirection = tracedAdmission(velocity: CGPoint(x: 100, y: 100))
+            let completePath = [
+                "recognizer",
+                "editable",
+                "fit",
+                "authority",
+                "deceleration",
+                "page-update",
+                "velocity",
+            ]
+            #expect(acceptedDirection.admitted)
+            #expect(acceptedDirection.steps == completePath)
+            #expect(acceptedDirection.velocityReads == 1)
+            #expect(!rejectedDirection.admitted)
+            #expect(rejectedDirection.steps == completePath)
+            #expect(rejectedDirection.velocityReads == 1)
         }
     }
 
