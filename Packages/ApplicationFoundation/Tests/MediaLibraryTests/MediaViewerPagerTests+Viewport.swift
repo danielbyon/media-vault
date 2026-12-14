@@ -83,7 +83,7 @@ extension MediaViewerPagerTests {
                     return velocity
                 }
 
-                let admitted = MediaViewerDismissalPolicy.shouldBegin(
+                let traceAdmitted = MediaViewerDismissalPolicy.shouldBegin(
                     isDismissGesture: record("recognizer", isDismissGesture),
                     isEditable: record("editable", isEditable),
                     isAtFit: record("fit", isAtFit),
@@ -92,7 +92,7 @@ extension MediaViewerPagerTests {
                     awaitsPageUpdate: record("page-update", awaitsPageUpdate),
                     velocity: sampleVelocity(),
                 )
-                return (admitted, steps, velocityReads)
+                return (traceAdmitted, steps, velocityReads)
             }
 
             let rejectedGuards: [(
