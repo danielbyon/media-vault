@@ -63,12 +63,24 @@ enum MediaViewerDismissalPolicy {
         awaitsPageUpdate: @autoclosure () -> Bool,
         velocity: @autoclosure () -> CGPoint,
     ) -> Bool {
-        guard isDismissGesture() else { return false }
-        guard isEditable() else { return false }
-        guard isAtFit() else { return false }
-        guard hasCurrentAuthority() else { return false }
-        guard !isDecelerating() else { return false }
-        guard !awaitsPageUpdate() else { return false }
+        guard isDismissGesture() else {
+            return false
+        }
+        guard isEditable() else {
+            return false
+        }
+        guard isAtFit() else {
+            return false
+        }
+        guard hasCurrentAuthority() else {
+            return false
+        }
+        guard !isDecelerating() else {
+            return false
+        }
+        guard !awaitsPageUpdate() else {
+            return false
+        }
 
         let sampledVelocity = velocity()
         return sampledVelocity.y > abs(sampledVelocity.x)
@@ -805,7 +817,7 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        return MediaViewerDismissalPolicy.shouldBegin(
+        MediaViewerDismissalPolicy.shouldBegin(
             isDismissGesture: gestureRecognizer === dismissPan,
             isEditable: model?.isEditable == true,
             isAtFit: currentCell?.isAtFit == true,
