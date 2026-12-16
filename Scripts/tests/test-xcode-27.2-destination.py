@@ -212,6 +212,9 @@ elif tool == "xcodebuild":
             summary = dict(passing, devicesAndConfigurations=[config], result="Passed", testFailures=[],
                            totalTestCount=method_count, passedTests=method_count)
             scenario = os.environ.get("SCENARIO", "")
+            if scenario == "package-xcode-failure" and bundle.stem == "ApplicationFoundation":
+                print("Simulated package test failure", file=sys.stderr)
+                sys.exit(65)
             if scenario == "inconsistent-summary-total" and bundle.stem == "ApplicationFoundation":
                 summary.update(totalTestCount=3, passedTests=3)
             if scenario == "inconsistent-device-total" and bundle.stem == "App":
@@ -511,9 +514,9 @@ class DestinationTests(unittest.TestCase):
                         self.destination(name=NAME, udid=UDID),
                         self.destination(name=ipad_name, udid=ipad_udid),
                     ]
-                    expected_schemes = ["App", "App", "ApplicationFoundation-Package", "App",
-                                        "BrowserTabOverviewUITests"]
-                    expected_udids = [UDID, UDID, UDID, ipad_udid, UDID]
+                    expected_schemes = ["App", "App", "App", "BrowserTabOverviewUITests",
+                                        "ApplicationFoundation-Package"]
+                    expected_udids = [UDID, UDID, ipad_udid, UDID, UDID]
                 else:
                     self.devices = {"devices": {RUNTIME: [self.device(name=ipad_name)]}}
                     self.destinations = [self.destination(name=ipad_name)]
@@ -548,26 +551,26 @@ class DestinationTests(unittest.TestCase):
                                   for args in commands], expected_udids)
                 if target == "test":
                     self.assertEqual([command[-1] for command in commands],
-                                     ["build-for-testing", "test-without-building", "test",
-                                      "test-without-building", "test"])
+                                     ["build-for-testing", "test-without-building", "test-without-building",
+                                      "test", "test"])
                     app_builds = [args[args.index("-derivedDataPath") + 1]
-                                  for args in (commands[0], commands[1], commands[3])]
+                                  for args in (commands[0], commands[1], commands[2])]
                     self.assertEqual(len(set(app_builds)), 1)
                     self.assertFalse(any(arg.startswith(("-skip-testing:", "-only-testing:"))
                                          for arg in commands[0]))
                     self.assertIn(
                         "-only-testing:AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/"
                         "nativeConcealmentRetiresViewerToken(_:)",
-                        commands[3],
+                        commands[2],
                     )
                     self.assertIn(
                         "-only-testing:AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/"
                         "nativeConcealmentOccludesLoadedViewer(_:_:)",
-                        commands[3],
+                        commands[2],
                     )
                     viewer_suite = "-only-testing:BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/"
                     self.assertEqual(
-                        [arg for arg in commands[4] if arg.startswith("-only-testing:")],
+                        [arg for arg in commands[3] if arg.startswith("-only-testing:")],
                         [
                             viewer_suite + "testMediaViewerNativeGesturesAndChrome",
                             viewer_suite + "testGridPreferenceAlertWaitsForViewerDismissal",
@@ -582,6 +585,45 @@ class DestinationTests(unittest.TestCase):
                     self.assertNotEqual(missing_viewer.returncode, 0)
                     self.assertIn("expected 14 distinct passing cases", missing_viewer.stderr)
 
+
+    def test_make_retains_independent_results_before_package_failure(self):
+        checkout = self.root / "checkout"
+        checkout.mkdir()
+        shutil.copy2(ROOT / "Makefile", checkout / "Makefile")
+        (checkout / "Scripts").symlink_to(ROOT / "Scripts", target_is_directory=True)
+        evidence = self.root / "evidence"
+        command = [MAKE, "test", f"XCODE_WRAPPER={self.wrapper}", f"PATH={self.env['PATH']}",
+                   f"VERIFIED_SIMULATOR_UDID={UDID}", f"VERIFIED_IPAD_SIMULATOR_UDID={OTHER_UDID}"]
+
+        # A missing iPad must stop admission before even the iPhone build.
+        self.write_inventory()
+        rejected = subprocess.run(command, cwd=checkout, env=self.env, text=True, capture_output=True)
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertEqual(self.executions(), [])
+
+        ipad = "iPad Pro 11-inch (M5)"
+        self.devices["devices"][RUNTIME].append(self.device(name=ipad, udid=OTHER_UDID))
+        self.destinations.append(self.destination(name=ipad, udid=OTHER_UDID))
+        self.write_inventory()
+        failed = subprocess.run(
+            [*command, f"TEST_RESULTS_DIRECTORY={evidence}"], cwd=checkout,
+            env=dict(self.env, SCENARIO="package-xcode-failure"), text=True, capture_output=True,
+        )
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("Simulated package test failure", failed.stderr)
+        bundles = [Path(args[args.index("-resultBundlePath") + 1]) for args in self.executions()
+                   if "-resultBundlePath" in args]
+        self.assertEqual([bundle.stem for bundle in bundles],
+                         ["App", "App-iPadPrivacy", "ViewerInteraction", "ApplicationFoundation"])
+        run, = evidence.glob("xcodebuild-test.*")
+        for bundle in bundles:
+            self.assertEqual(bundle.parent, run)
+            self.assertTrue(bundle.is_dir())
+        for bundle in bundles[:-1]:
+            receipt = json.loads(bundle.with_suffix(".validated.json").read_text())
+            self.assertIn(bundle.name, receipt)
+            self.assertTrue(all((run / name).exists() for name in receipt))
+        self.assertFalse(bundles[-1].with_suffix(".validated.json").exists())
 
     def test_make_leaves_callers_ci_evidence_directory_empty(self):
         caller = self.root / "real-job-evidence"
