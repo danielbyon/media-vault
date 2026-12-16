@@ -794,9 +794,12 @@ struct MediaViewerPagerTests {
     func `panel opening cancels active dismissal and rejects late controller events`() throws {
         let controller = MediaViewerPagerController(imageLoader: MediaViewerImageLoader())
         let viewer = makeViewer()
-        let initialViewer = viewer
-        let panelIsOpen = Mutex(false)
-        let isInteractionCurrent = { !panelIsOpen.withLock { $0 } }
+        let liveViewer = Mutex(viewer)
+        let isInteractionCurrent = {
+            liveViewer.withLock {
+                $0.accepts(viewer.token) && $0.panelGeneration == viewer.panelGeneration
+            }
+        }
         var events: [(MediaViewerDismissal, MediaViewerDismissalEvent)] = []
         controller.apply(model(
             viewer,
@@ -807,29 +810,29 @@ struct MediaViewerPagerTests {
         ))
 
         controller.beginDismissal()
-        let identity = try #require(events.first?.0)
-        #expect(events.count == 1)
+        try #require(events.count == 1)
+        let identity = events[0].0
         guard case .moved(0) = events[0].1 else {
             Issue.record("the controller must report active dismissal before panel interruption")
             return
         }
 
         controller.moveDismissal(24)
-        #expect(events.count == 2)
+        try #require(events.count == 2)
         #expect(events[1].0 === identity)
         guard case .moved(24) = events[1].1 else {
             Issue.record("the controller must report nonzero movement before panel interruption")
             return
         }
 
-        let token = viewer.token
-        let initialPanelGeneration = viewer.panelGeneration
-        panelIsOpen.withLock { $0 = true }
-        #expect(panelIsOpen.withLock { $0 })
-        #expect(viewer == initialViewer)
-        #expect(viewer.token == token)
-        #expect(viewer.panelGeneration == initialPanelGeneration)
+        liveViewer.withLock { $0.setPanel(.actions) }
+        let updatedViewer = liveViewer.withLock { $0 }
+        #expect(updatedViewer.panel == .actions)
+        #expect(updatedViewer.panelGeneration == viewer.panelGeneration + 1)
+        #expect(updatedViewer.token == viewer.token)
+        #expect(!isInteractionCurrent())
 
+        // Reapply the original snapshot before the panel change reaches the pager.
         controller.apply(model(
             viewer,
             resources: [:],
@@ -837,9 +840,8 @@ struct MediaViewerPagerTests {
             isInteractionCurrent: isInteractionCurrent,
             onDismissal: { identity, event in events.append((identity, event)) },
         ))
-        #expect(viewer.token == token)
         #expect(identity.isCancelled)
-        #expect(events.count == 3)
+        try #require(events.count == 3)
         #expect(events.allSatisfy { $0.0 === identity })
         #expect(events[2].0 === identity)
         guard case .cancelled = events[2].1 else {
@@ -851,8 +853,6 @@ struct MediaViewerPagerTests {
         controller.finishDismissal(true)
         #expect(events.count == 3)
         #expect(events.allSatisfy { $0.0 === identity })
-        #expect(viewer == initialViewer)
-        #expect(viewer.token == token)
         controller.clear()
     }
 
