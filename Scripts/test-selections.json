@@ -140,6 +140,7 @@
           "`accepted collection projections distinguish temporary gaps from canonical removals`()": {},
           "`favorite and Unfavorite refresh the accepted viewer projection`()": {},
           "`reauthentication requires a new recovered read and rejects edits from the previous presentation`()": {},
+          "`rejected collection reads return ownership to the fixture`()": {},
           "`the shell refreshes on durable changes and publishes only the newest complete read`()": {},
           "`viewer dismissal requires current authorization`(_:)": {
             ".currentTokenDismissal": "2e63757272656e74546f6b656e4469736d697373616c",
