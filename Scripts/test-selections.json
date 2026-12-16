@@ -140,7 +140,13 @@
           "`accepted collection projections distinguish temporary gaps from canonical removals`()": {},
           "`favorite and Unfavorite refresh the accepted viewer projection`()": {},
           "`reauthentication requires a new recovered read and rejects edits from the previous presentation`()": {},
-          "`the shell refreshes on durable changes and publishes only the newest complete read`()": {}
+          "`the shell refreshes on durable changes and publishes only the newest complete read`()": {},
+          "`viewer dismissal requires current authorization`(_:)": {
+            ".currentTokenDismissal": "2e63757272656e74546f6b656e4469736d697373616c",
+            ".staleAfterConcealResume": "2e7374616c654166746572436f6e6365616c526573756d65",
+            ".staleAfterSessionReplacement": "2e7374616c65416674657253657373696f6e5265706c6163656d656e74",
+            ".parentLockRetiresViewer": "2e706172656e744c6f636b52657469726573566965776572"
+          }
         },
         "AppFeatureTests/CollectionIntegrationTests": {
           "blockedTimestampRecoveryKeepsImportFeedback()": {},
@@ -1034,7 +1040,31 @@
             ".viewerReplaced": "2e7669657765725265706c61636564"
           },
           "`viewport resizing clamps a focal point at scroll limits`()": {},
-          "`viewport resizing keeps fit and image focal point through repeated layouts`()": {}
+          "`viewport resizing keeps fit and image focal point through repeated layouts`()": {},
+          "`dismissal threshold honors inclusive boundaries`(_:)": {
+            ".belowQuarter": "2e62656c6f7751756172746572",
+            ".atQuarter": "2e617451756172746572",
+            ".aboveQuarter": "2e61626f766551756172746572",
+            ".belowTenthFast": "2e62656c6f7754656e746846617374",
+            ".atTenthSlow": "2e617454656e7468536c6f77",
+            ".atTenthBoundary": "2e617454656e7468426f756e64617279",
+            ".atTenthFast": "2e617454656e746846617374",
+            ".aboveTenthSlow": "2e61626f766554656e7468536c6f77",
+            ".aboveTenthBoundary": "2e61626f766554656e7468426f756e64617279",
+            ".aboveTenthFast": "2e61626f766554656e746846617374",
+            ".atTenthUpward": "2e617454656e7468557077617264"
+          },
+          "`gesture admission uses strict downward dominance`(_:)": {
+            ".downwardDominant": "2e646f776e77617264446f6d696e616e74",
+            ".diagonalTie": "2e646961676f6e616c546965",
+            ".horizontalDominant": "2e686f72697a6f6e74616c446f6d696e616e74",
+            ".upward": "2e757077617264",
+            ".zoomed": "2e7a6f6f6d6564",
+            ".noneditableWithCurrentAuthority": "2e6e6f6e6564697461626c655769746843757272656e74417574686f72697479",
+            ".editableWithRevokedAuthority": "2e6564697461626c65576974685265766f6b6564417574686f72697479"
+          },
+          "`panel opening cancels active dismissal and rejects late controller events`()": {},
+          "`resource replacement retires held decode`()": {}
         },
         "MediaLibraryTests/MediaViewerStateTests": {
           "canonicalRemovalAdvancesThenFallsBackThenDismisses()": {},
