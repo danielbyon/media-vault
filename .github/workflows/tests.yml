@@ -33,6 +33,109 @@ jobs:
         with:
           persist-credentials: false
 
+      - &cache_identity
+        name: Identify dependencies before Xcode resolves the workspace
+        id: identity
+        run: ./Scripts/with-xcode-27.2.sh ./Scripts/verify-xcode-27.2-destination.sh --cache-identity
+
+      - &restore_packages
+        name: Restore swiftpm cache
+        id: swiftpm
+        uses: actions/cache/restore@v6
+        with:
+          path: .build/cache-swiftpm
+          key: ${{ steps.identity.outputs.swiftpm }}
+
+      - &verify_packages
+        name: Verify swiftpm cache
+        shell: python3 {0}
+        env:
+          KIND: swiftpm
+          CACHE_KEY: ${{ steps.identity.outputs.swiftpm }}
+          MODE: restore
+          HIT: ${{ steps.swiftpm.outputs.cache-hit }}
+        run: &payload |
+          import hashlib
+          import json
+          import os
+          import re
+          from pathlib import Path
+          import shutil
+          import subprocess
+
+          kind = os.environ["KIND"]
+          target = Path({"swiftpm": ".build/SourcePackages/repositories", "mint": ".tools/mint"}[kind])
+          stage = Path(".build/cache-" + kind)
+          files = stage / "files"
+          seal = stage / "sha256"
+          for path in (stage, target):
+              if path.resolve() != Path.cwd() / path:
+                  raise SystemExit("Unsafe cache path")
+
+          # The publisher supplies provenance. The checksum detects damaged transfers.
+          def digest():
+              result = hashlib.sha256(os.environ["CACHE_KEY"].encode())
+              for item in sorted(files.rglob("*")):
+                  if item.is_symlink() or not (item.is_file() or item.is_dir()):
+                      raise ValueError("Unexpected cache entry")
+                  result.update(os.fsencode(item.relative_to(files)) + b"\0")
+                  if item.is_dir():
+                      result.update(b"directory\0")
+                  else:
+                      result.update(str(item.stat().st_size).encode() + b"\0")
+                      result.update(str(item.stat().st_mode & 0o111).encode() + b"\0")
+                      with item.open("rb") as stream:
+                          for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                              result.update(chunk)
+                      result.update(b"\0")
+              return result.hexdigest()
+
+          if os.environ["MODE"] == "save":
+              stage.mkdir(parents=True)
+              if kind == "swiftpm":
+                  # Publish bare mirrors only. Rebuild config without credentials or local Git settings.
+                  lock = Path("App.xcworkspace/xcshareddata/swiftpm/Package.resolved")
+                  allowed = {pin["location"] for pin in json.loads(lock.read_text())["pins"]}
+                  for repo in target.iterdir():
+                      if repo.is_symlink() or not repo.is_dir():
+                          raise ValueError("Unexpected repository path")
+                      url = subprocess.check_output(
+                          ["git", "config", "--file", str(repo / "config"), "--get", "remote.origin.url"],
+                          text=True).strip()
+                      if url not in allowed or not re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+", url):
+                          raise ValueError("Expected a public GitHub URL")
+                      dest = files / repo.name
+                      dest.mkdir(parents=True)
+                      for name in ("HEAD", "packed-refs"):
+                          shutil.copy2(repo / name, dest / name, follow_symlinks=False)
+                      for name in ("objects", "refs"):
+                          shutil.copytree(repo / name, dest / name, symlinks=True)
+                      (dest / "config").write_text(
+                          '[core]\n bare = true\n[remote "origin"]\n'
+                          f' url = {url}\n fetch = +refs/*:refs/*\n mirror = true\n tagOpt = --no-tags\n')
+              else:
+                  for pattern in ("*/mint", "metadata.json", "packages/*/build/*/swiftformat", "packages/*/build/*/swiftlint"):
+                      for tool in target.glob(pattern):
+                          if tool.resolve() != Path.cwd() / tool or not tool.is_file():
+                              raise ValueError("Unsafe Mint input")
+                          dest = files / tool.relative_to(target)
+                          dest.parent.mkdir(parents=True, exist_ok=True)
+                          shutil.copy2(tool, dest)
+              seal.write_text(digest())
+          elif os.environ.get("HIT") == "true":
+              try:
+                  if (files.is_symlink() or not files.is_dir() or seal.is_symlink()
+                          or not seal.is_file() or seal.read_text() != digest()):
+                      raise ValueError("Incomplete cache")
+              except (OSError, ValueError):
+                  print(f"::warning::Ignoring damaged {kind} cache")
+              else:
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  files.rename(target)
+          elif stage.exists():
+              # A partial extraction or prefix match must never seed a new save.
+              stage.rename(stage.with_suffix(".unused"))
+
       - name: Verify toolchain and simulator
         id: toolchain
         shell: bash
@@ -54,26 +157,24 @@ jobs:
       - name: Test clean target
         run: make clean-test
 
-      # Swift tooling bootstraps Mint packages under .tools/mint. Keep compiled
-      # tools isolated by runner OS/architecture, exact Xcode/Swift toolchain,
-      # and the swift-tooling release lock. Do not use restore-keys: a compiled
-      # tool from a different toolchain must never be restored opportunistically.
-      - name: Cache Mint tools
-        uses: actions/cache@v6
+      - name: Restore mint cache
+        id: mint
+        uses: actions/cache/restore@v6
         with:
-          path: .tools/mint
-          key: mint-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.id }}-${{ hashFiles('Scripts/swift-tools.lock') }}
+          path: .build/cache-mint
+          key: ${{ steps.identity.outputs.mint }}
+
+      - name: Verify mint cache
+        shell: python3 {0}
+        env:
+          KIND: mint
+          CACHE_KEY: ${{ steps.identity.outputs.mint }}
+          MODE: restore
+          HIT: ${{ steps.mint.outputs.cache-hit }}
+        run: *payload
 
       - name: Bootstrap Swift tools
         run: make tools
-
-      - name: Cache Swift package checkouts
-        uses: actions/cache@v6
-        with:
-          path: .build/SourcePackages
-          key: swiftpm-${{ runner.os }}-${{ runner.arch }}-xcode-27-${{ hashFiles('**/Package.resolved') }}
-          restore-keys: |
-            swiftpm-${{ runner.os }}-${{ runner.arch }}-xcode-27-
 
       - name: Run tests
         id: functional_tests
@@ -97,6 +198,42 @@ jobs:
           name: iphone-test-evidence${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           outcome: ${{ steps.functional_tests.outcome }}
 
+      - name: Check dependency locks before publishing
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'danielbyon/media-vault'
+        run: git diff --exit-code HEAD -- ':(glob)**/Package.resolved' Scripts/swift-tools.lock
+
+      - name: Prepare swiftpm cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'danielbyon/media-vault' && steps.swiftpm.outputs.cache-hit != 'true'
+        shell: python3 {0}
+        env:
+          KIND: swiftpm
+          CACHE_KEY: ${{ steps.identity.outputs.swiftpm }}
+          MODE: save
+        run: *payload
+
+      - name: Save swiftpm cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'danielbyon/media-vault' && steps.swiftpm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .build/cache-swiftpm
+          key: ${{ steps.identity.outputs.swiftpm }}
+
+      - name: Prepare mint cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'danielbyon/media-vault' && steps.mint.outputs.cache-hit != 'true'
+        shell: python3 {0}
+        env:
+          KIND: mint
+          CACHE_KEY: ${{ steps.identity.outputs.mint }}
+          MODE: save
+        run: *payload
+
+      - name: Save mint cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'danielbyon/media-vault' && steps.mint.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .build/cache-mint
+          key: ${{ steps.identity.outputs.mint }}
+
   # Visual snapshot qualification runs in its own job so its duration and result
   # are independent of the required iPhone test job. The committed 2x references
   # are the automated baseline for this comparison. A PNG mismatch, build error,
@@ -117,8 +254,10 @@ jobs:
         with:
           persist-credentials: false
 
-      # Reuse the Swift package checkout cache so this job does not clone
-      # dependencies from scratch when it runs alongside the iPhone test job.
+      - *cache_identity
+      - *restore_packages
+      - *verify_packages
+
       - name: Verify toolchain and simulator
         id: destination
         shell: bash
@@ -126,14 +265,6 @@ jobs:
           set -o pipefail
           mkdir -p "$TEST_RESULTS_DIRECTORY"
           make verify-snapshot-destination 2>&1 | tee "$TEST_RESULTS_DIRECTORY/verify-snapshot-destination.log"
-
-      - name: Cache Swift package checkouts
-        uses: actions/cache@v6
-        with:
-          path: .build/SourcePackages
-          key: swiftpm-${{ runner.os }}-${{ runner.arch }}-xcode-27-${{ hashFiles('**/Package.resolved') }}
-          restore-keys: |
-            swiftpm-${{ runner.os }}-${{ runner.arch }}-xcode-27-
 
       # The step timeout stays below the job timeout so a hung test run is
       # stopped while the always() upload and summary steps can still execute.
@@ -172,6 +303,10 @@ jobs:
         with:
           persist-credentials: false
 
+      - *cache_identity
+      - *restore_packages
+      - *verify_packages
+
       - name: Verify toolchain and simulator
         id: destination
         shell: bash
@@ -179,14 +314,6 @@ jobs:
           set -o pipefail
           mkdir -p "$TEST_RESULTS_DIRECTORY"
           make verify-test-destination 2>&1 | tee "$TEST_RESULTS_DIRECTORY/verify-test-destination.log"
-
-      - name: Cache Swift package checkouts
-        uses: actions/cache@v6
-        with:
-          path: .build/SourcePackages
-          key: swiftpm-${{ runner.os }}-${{ runner.arch }}-xcode-27-${{ hashFiles('**/Package.resolved') }}
-          restore-keys: |
-            swiftpm-${{ runner.os }}-${{ runner.arch }}-xcode-27-
 
       - name: Run native 3x snapshot qualification
         id: native_tests

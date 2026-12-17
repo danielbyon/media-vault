@@ -8,6 +8,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import unittest
 from unittest.mock import patch
 
@@ -313,6 +314,131 @@ class DestinationTests(unittest.TestCase):
                                       "buildversion": "24B8117", "isAvailable": True}]}
         self.destinations = [self.destination()]
         (self.root / "ineligible.txt").write_text("")
+
+    def test_cache_keys_track_every_lock_and_the_toolchain(self):
+        locks = subprocess.check_output(["git", "ls-files", "*Package.resolved"], cwd=ROOT, text=True).splitlines()
+        self.assertEqual(len(locks), 3)
+        locks.append("Scripts/swift-tools.lock")
+        for path in locks:
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / path, self.root / path)
+
+        def identify(success=True, **changes):
+            output = self.root / "outputs"
+            output.write_text("")
+            env = dict(self.env, RUNNER_OS="macOS", RUNNER_ARCH="ARM64")
+            result = subprocess.run([ROOT / "Scripts/verify-xcode-27.2-destination.sh", "--cache-identity"],
+                                    cwd=self.root, env={**env, **changes}, capture_output=True, text=True)
+            self.assertEqual(result.returncode == 0, success, result.stderr)
+            return dict(line.split("=", 1) for line in output.read_text().splitlines())
+
+        initial = identify()
+        self.assertEqual(initial, identify())
+        self.assertFalse((self.root / "device-reads").exists())
+        for path in locks:
+            (self.root / path).write_text("changed")
+            current = identify()
+            changed = "mint" if path == locks[-1] else "swiftpm"
+            self.assertEqual([k for k in initial if initial[k] != current[k]], [changed])
+            (self.root / path).unlink()
+            self.assertNotIn("swiftpm", identify(False))
+            shutil.copyfile(ROOT / path, self.root / path)
+        for current in (identify(RUNNER_OS="other"), identify(RUNNER_ARCH="X64")):
+            for key in ("swiftpm", "mint"):
+                self.assertNotEqual(initial[key], current[key])
+        swift = self.bin / "swift"
+        swift.write_text(swift.read_text().replace("6.3", "6.4.2"))
+        self.assertNotEqual(initial["swiftpm"], identify()["swiftpm"])
+        swift.write_text("#!/bin/bash\nexit 1\n")
+        self.assertEqual(identify(False), {})
+
+    def test_cache_workflow_order_and_write_boundary(self):
+        workflow = (ROOT / ".github/workflows/tests.yml").read_text()
+        self.assertNotIn("restore-keys", workflow)
+        self.assertEqual(workflow.count("uses: actions/cache/save@v6"), 2)
+        for name in ("test", "snapshot-qualification", "native-snapshot-qualification"):
+            job = workflow.split(f"\n  {name}:\n")[1].split("\n  #", 1)[0].split("\n  native-snapshot-", 1)[0]
+            anchor = "&" if name == "test" else "*"
+            order = [job.index(anchor + step) for step in ("cache_identity", "restore_packages", "verify_packages")]
+            self.assertLess(order[0], order[1])
+            self.assertLess(order[1], order[2])
+            self.assertLess(order[2], job.index("make verify-"))
+            if name != "test":
+                self.assertNotIn("cache/save", job)
+                self.assertNotIn(".build/cache-mint", job)
+        for kind in ("mint", "swiftpm"):
+            save = workflow.split(f"- name: Save {kind} cache")[1].split("\n\n")[0]
+            self.assertIn("if: github.event_name == 'push' && github.ref == 'refs/heads/main' && "
+                          "github.repository == 'danielbyon/media-vault' && steps." + kind +
+                          ".outputs.cache-hit != 'true'", save)
+            self.assertIn("path: .build/cache-" + kind, save)
+            self.assertEqual(workflow.count("key: ${{ steps.identity.outputs." + kind + " }}"), 2)
+
+    def cache_step(self, kind, mode, hit="true", key="test"):
+        workflow = (ROOT / ".github/workflows/tests.yml").read_text()
+        code = textwrap.dedent(workflow.split("run: &payload |\n")[1].split("\n      - ", 1)[0])
+        subprocess.run(["python3", "-B", "-c", code], cwd=self.root, check=True,
+                       env=dict(self.env, KIND=kind, MODE=mode, HIT=hit, CACHE_KEY=key))
+
+    def test_cache_mirror_excludes_local_settings_hooks_and_checkout_state(self):
+        source = self.root / ".build/SourcePackages"
+        repo = source / "repositories/example"
+        lock = self.root / "App.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+        lock.parent.mkdir(parents=True)
+        url = "https://github.com/example/package"
+        lock.write_text(json.dumps({"pins": [{"location": url}]}))
+        subprocess.run(["git", "init", "-q", "--bare", repo], check=True, env=self.env)
+        (repo / "packed-refs").touch()
+        (repo / "config").write_text(f'[remote "origin"]\n url = {url}\n[http]\n extraHeader = private\n')
+        (source / "workspace-state.json").touch()
+        self.cache_step("swiftpm", "save")
+        cached = self.root / ".build/cache-swiftpm/files/example"
+        self.assertEqual({p.name for p in cached.iterdir()}, {"HEAD", "packed-refs", "refs", "objects", "config"})
+        self.assertNotIn("private", (cached / "config").read_text())
+        shutil.rmtree(source)
+        self.cache_step("swiftpm", "restore", key="another")
+        self.assertFalse(repo.exists())
+        # Git needs refs even when packed-refs holds all branch and tag data.
+        shutil.copytree(cached / "refs", self.root / "saved-refs")
+        shutil.rmtree(cached / "refs")
+        self.cache_step("swiftpm", "restore")
+        self.assertFalse(repo.exists(), "missing refs directory promoted")
+        shutil.copytree(self.root / "saved-refs", cached / "refs")
+        self.cache_step("swiftpm", "restore")
+        self.assertTrue((repo / "HEAD").is_file())
+        self.assertFalse((source / "workspace-state.json").exists())
+
+    def test_cache_payload_rejects_damage_partial_matches_and_links(self):
+        def execute(mode, hit="true"):
+            self.cache_step("mint", mode, hit)
+
+        target = self.root / ".tools/mint"
+        stage = self.root / ".build/cache-mint"
+        stage.parent.mkdir()
+        execute("restore", "")
+        self.assertFalse(target.exists())
+        (target / "version").mkdir(parents=True)
+        (target / "version/mint").write_text("tool")
+        execute("save")
+        shutil.rmtree(target)
+        execute("restore")
+        self.assertEqual((target / "version/mint").read_text(), "tool")
+        shutil.rmtree(stage)
+        execute("save")
+        shutil.rmtree(target)
+        item = stage / "files/version/mint"
+        item.write_text("damaged")
+        execute("restore")
+        self.assertFalse(target.exists())
+        item.unlink()
+        item.symlink_to(ROOT / "Makefile")
+        execute("restore")
+        self.assertFalse(target.exists())
+        item.unlink()
+        item.write_text("tool")
+        execute("restore", "false")
+        self.assertFalse(target.exists())
+        self.assertFalse(stage.exists())
 
     def device(self, name=NAME, udid=UDID, available=True):
         return {"name": name, "udid": udid, "isAvailable": available, "state": "Shutdown"}
