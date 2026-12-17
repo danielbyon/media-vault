@@ -55,6 +55,7 @@ jobs:
           MODE: restore
           HIT: ${{ steps.swiftpm.outputs.cache-hit }}
         run: &payload |
+          import errno
           import hashlib
           import json
           import os
@@ -84,9 +85,16 @@ jobs:
                   else:
                       result.update(str(item.stat().st_size).encode() + b"\0")
                       result.update(str(item.stat().st_mode & 0o111).encode() + b"\0")
-                      with item.open("rb") as stream:
-                          for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                              result.update(chunk)
+                      try:
+                          with item.open("rb") as stream:
+                              for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                                  result.update(chunk)
+                      except OSError as error:
+                          # Only a transient read failure on a validated staging file is optional.
+                          if os.environ["MODE"] != "save" or error.errno not in (errno.EIO, errno.EMFILE, errno.ENFILE):
+                              raise
+                          print(f"::warning::Could not read staged {kind} cache. Skipping publication.")
+                          raise SystemExit(0)
                       result.update(b"\0")
               return result.hexdigest()
 

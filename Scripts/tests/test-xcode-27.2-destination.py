@@ -403,6 +403,35 @@ class DestinationTests(unittest.TestCase):
         self.assertEqual(eligibility, "")
         self.assertFalse((self.root / ".build/cache-mint/sha256").exists())
 
+    def test_cache_staged_read_error_skips_only_operational_failures(self):
+        tool = self.root / ".tools/mint/version/mint"
+        tool.parent.mkdir(parents=True)
+        tool.write_text("valid tool")
+        stage = self.root / ".build/cache-mint"
+        prelude = """import errno
+from pathlib import Path
+original_open = Path.open
+def fail_staged_read(path, mode="r", *args, **kwargs):
+    if path == Path(".build/cache-mint/files/version/mint") and mode == "rb":
+        raise OSError(errno.CODE, "injected staged read failure")
+    return original_open(path, mode, *args, **kwargs)
+Path.open = fail_staged_read
+"""
+        try:
+            warning, eligibility = self.cache_step("mint", "save", prelude=prelude.replace("CODE", "EIO"))
+        except subprocess.CalledProcessError as error:
+            self.fail(f"Staged read should suppress publication without failing the job: {error.stderr}")
+        self.assertEqual((stage / "files/version/mint").read_text(), "valid tool")
+        self.assertIn("::warning::", warning)
+        self.assertEqual(eligibility, "")
+        self.assertFalse((stage / "sha256").exists())
+        shutil.rmtree(stage)
+        with self.assertRaises(subprocess.CalledProcessError) as raised:
+            self.cache_step("mint", "save", prelude=prelude.replace("CODE", "ELOOP"))
+        self.assertIn("injected staged read failure", raised.exception.stderr)
+        self.assertEqual((self.root / "outputs").read_text(), "")
+        self.assertFalse((stage / "sha256").exists())
+
     def test_unsafe_cache_input_remains_fatal(self):
         tool = self.root / ".tools/mint/version/mint"
         tool.parent.mkdir(parents=True)
