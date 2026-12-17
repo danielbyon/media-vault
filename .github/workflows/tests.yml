@@ -90,8 +90,18 @@ jobs:
                       result.update(b"\0")
               return result.hexdigest()
 
+          # Only staging I/O is optional. Validation and isolation failures must stop the job.
+          def package(operation, *args, **kwargs):
+              try:
+                  operation(*args, **kwargs)
+              except FileExistsError:
+                  raise
+              except OSError:
+                  print(f"::warning::Could not stage {kind} cache. Skipping publication.")
+                  raise SystemExit(0)
+
           if os.environ["MODE"] == "save":
-              stage.mkdir(parents=True)
+              package(stage.mkdir, parents=True)
               if kind == "swiftpm":
                   # Publish bare mirrors only. Rebuild config without credentials or local Git settings.
                   lock = Path("App.xcworkspace/xcshareddata/swiftpm/Package.resolved")
@@ -99,18 +109,29 @@ jobs:
                   for repo in target.iterdir():
                       if repo.is_symlink() or not repo.is_dir():
                           raise ValueError("Unexpected repository path")
+                      for name in ("config", "HEAD", "packed-refs", "objects", "refs"):
+                          entry = repo / name
+                          valid = entry.is_dir() if name in ("objects", "refs") else entry.is_file()
+                          if entry.is_symlink() or not valid:
+                              raise ValueError("Unsafe or incomplete mirror")
                       url = subprocess.check_output(
                           ["git", "config", "--file", str(repo / "config"), "--get", "remote.origin.url"],
                           text=True).strip()
                       if url not in allowed or not re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+", url):
                           raise ValueError("Expected a public GitHub URL")
+                      # copytree wraps special-file rejections in an OSError.
+                      # Reject them before treating copy failures as optional.
+                      for directory in ("objects", "refs"):
+                          for entry in (repo / directory).rglob("*"):
+                              if entry.is_symlink() or not (entry.is_file() or entry.is_dir()):
+                                  raise ValueError("Unexpected cache entry")
                       dest = files / repo.name
-                      dest.mkdir(parents=True)
+                      package(dest.mkdir, parents=True)
                       for name in ("HEAD", "packed-refs"):
-                          shutil.copy2(repo / name, dest / name, follow_symlinks=False)
+                          package(shutil.copy2, repo / name, dest / name, follow_symlinks=False)
                       for name in ("objects", "refs"):
-                          shutil.copytree(repo / name, dest / name, symlinks=True)
-                      (dest / "config").write_text(
+                          package(shutil.copytree, repo / name, dest / name, symlinks=True)
+                      package((dest / "config").write_text,
                           '[core]\n bare = true\n[remote "origin"]\n'
                           f' url = {url}\n fetch = +refs/*:refs/*\n mirror = true\n tagOpt = --no-tags\n')
               else:
@@ -119,9 +140,13 @@ jobs:
                           if tool.resolve() != Path.cwd() / tool or not tool.is_file():
                               raise ValueError("Unsafe Mint input")
                           dest = files / tool.relative_to(target)
-                          dest.parent.mkdir(parents=True, exist_ok=True)
-                          shutil.copy2(tool, dest)
-              seal.write_text(digest())
+                          package(dest.parent.mkdir, parents=True, exist_ok=True)
+                          package(shutil.copy2, tool, dest)
+              if not files.is_dir():
+                  raise ValueError("Empty cache payload")
+              package(seal.write_text, digest())
+              with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+                  print("eligible=true", file=output)
           elif os.environ.get("HIT") == "true":
               try:
                   if (files.is_symlink() or not files.is_dir() or seal.is_symlink()
@@ -203,6 +228,7 @@ jobs:
         run: git diff --exit-code HEAD -- ':(glob)**/Package.resolved' Scripts/swift-tools.lock
 
       - name: Prepare swiftpm cache
+        id: prepare_swiftpm
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'danielbyon/media-vault' && steps.swiftpm.outputs.cache-hit != 'true'
         shell: python3 {0}
         env:
@@ -212,13 +238,20 @@ jobs:
         run: *payload
 
       - name: Save swiftpm cache
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'danielbyon/media-vault' && steps.swiftpm.outputs.cache-hit != 'true'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'danielbyon/media-vault' && steps.swiftpm.outputs.cache-hit != 'true' && steps.prepare_swiftpm.outcome == 'success' && steps.prepare_swiftpm.outputs.eligible == 'true'
+        id: save_swiftpm
+        continue-on-error: true
         uses: actions/cache/save@v6
         with:
           path: .build/cache-swiftpm
           key: ${{ steps.identity.outputs.swiftpm }}
 
+      - name: Warn on swiftpm transport failure
+        if: steps.save_swiftpm.outcome == 'failure'
+        run: echo "::warning::Could not upload swiftpm cache."
+
       - name: Prepare mint cache
+        id: prepare_mint
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'danielbyon/media-vault' && steps.mint.outputs.cache-hit != 'true'
         shell: python3 {0}
         env:
@@ -228,11 +261,17 @@ jobs:
         run: *payload
 
       - name: Save mint cache
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'danielbyon/media-vault' && steps.mint.outputs.cache-hit != 'true'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'danielbyon/media-vault' && steps.mint.outputs.cache-hit != 'true' && steps.prepare_mint.outcome == 'success' && steps.prepare_mint.outputs.eligible == 'true'
+        id: save_mint
+        continue-on-error: true
         uses: actions/cache/save@v6
         with:
           path: .build/cache-mint
           key: ${{ steps.identity.outputs.mint }}
+
+      - name: Warn on mint transport failure
+        if: steps.save_mint.outcome == 'failure'
+        run: echo "::warning::Could not upload mint cache."
 
   # Visual snapshot qualification runs in its own job so its duration and result
   # are independent of the required iPhone test job. The committed 2x references

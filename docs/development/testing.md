@@ -514,6 +514,11 @@ The keys include the runner OS and architecture, Xcode build and Swift compiler.
 SwiftPM uses all three tracked `Package.resolved` files. Mint uses
 `Scripts/swift-tools.lock`. A miss, a partial match or a damaged payload leaves
 the dependency directory empty for normal setup. Unsafe paths stop the job.
+Lock drift and failed validation still fail the job. If staging or uploading
+a cache fails, inspect the warning before using the run to measure performance.
+A successful save step alone cannot confirm publication. Check the cache entry
+for the expected ref, key, version and size, then verify an exact warm restore.
+
 For a local bypass, start with fresh dependency directories and omit both
 cache actions. Compare the first destination log’s fetches and prebuilt
 downloads with the restore duration and bytes in the job log. A cache hit

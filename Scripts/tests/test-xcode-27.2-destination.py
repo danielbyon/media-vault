@@ -371,14 +371,46 @@ class DestinationTests(unittest.TestCase):
             self.assertIn("if: github.event_name == 'push' && github.ref == 'refs/heads/main' && "
                           "github.repository == 'danielbyon/media-vault' && steps." + kind +
                           ".outputs.cache-hit != 'true'", save)
+            self.assertIn(f"&& steps.prepare_{kind}.outcome == 'success' && "
+                          f"steps.prepare_{kind}.outputs.eligible == 'true'\n", save)
+            self.assertIn("continue-on-error: true", save)
+            self.assertIn(f"if: steps.save_{kind}.outcome == 'failure'", workflow)
             self.assertIn("path: .build/cache-" + kind, save)
             self.assertEqual(workflow.count("key: ${{ steps.identity.outputs." + kind + " }}"), 2)
 
-    def cache_step(self, kind, mode, hit="true", key="test"):
+        self.assertEqual(workflow.count("continue-on-error:"), 2)
+        self.assertLess(workflow.index("Retain iPhone test evidence"), workflow.index("Check dependency locks"))
+        self.assertLess(workflow.index("Check dependency locks"), workflow.index("Prepare swiftpm cache"))
+
+    def cache_step(self, kind, mode, hit="true", key="test", prelude=""):
         workflow = (ROOT / ".github/workflows/tests.yml").read_text()
         code = textwrap.dedent(workflow.split("run: &payload |\n")[1].split("\n      - ", 1)[0])
-        subprocess.run(["python3", "-B", "-c", code], cwd=self.root, check=True,
-                       env=dict(self.env, KIND=kind, MODE=mode, HIT=hit, CACHE_KEY=key))
+        output = self.root / "outputs"
+        output.write_text("")
+        result = subprocess.run(["python3", "-B", "-c", prelude + code], cwd=self.root, check=True,
+                                capture_output=True, text=True,
+                                env=dict(self.env, KIND=kind, MODE=mode, HIT=hit, CACHE_KEY=key))
+        return result.stdout, output.read_text()
+
+    def test_optional_cache_staging_error_cannot_authorize_upload(self):
+        tool = self.root / ".tools/mint/version/mint"
+        tool.parent.mkdir(parents=True)
+        tool.write_text("tool")
+        warning, eligibility = self.cache_step(
+            "mint", "save", prelude="import shutil, unittest.mock as mock\n"
+            "shutil.copy2 = mock.Mock(side_effect=OSError('disk full'))\n")
+        self.assertIn("::warning::", warning)
+        self.assertEqual(eligibility, "")
+        self.assertFalse((self.root / ".build/cache-mint/sha256").exists())
+
+    def test_unsafe_cache_input_remains_fatal(self):
+        tool = self.root / ".tools/mint/version/mint"
+        tool.parent.mkdir(parents=True)
+        tool.symlink_to(ROOT / "Makefile")
+        with self.assertRaises(subprocess.CalledProcessError) as raised:
+            self.cache_step("mint", "save")
+        self.assertIn("Unsafe Mint input", raised.exception.stderr)
+        self.assertEqual((self.root / "outputs").read_text(), "")
 
     def test_cache_mirror_excludes_local_settings_hooks_and_checkout_state(self):
         source = self.root / ".build/SourcePackages"
@@ -391,7 +423,23 @@ class DestinationTests(unittest.TestCase):
         (repo / "packed-refs").touch()
         (repo / "config").write_text(f'[remote "origin"]\n url = {url}\n[http]\n extraHeader = private\n')
         (source / "workspace-state.json").touch()
-        self.cache_step("swiftpm", "save")
+        (repo / "refs").rename(self.root / "refs")
+        with self.assertRaises(subprocess.CalledProcessError) as raised:
+            self.cache_step("swiftpm", "save")
+        self.assertIn("Unsafe or incomplete mirror", raised.exception.stderr)
+        self.assertEqual((self.root / "outputs").read_text(), "")
+        (self.root / "refs").rename(repo / "refs")
+        shutil.rmtree(self.root / ".build/cache-swiftpm")
+        pipe = repo / "objects/info/pipe"
+        pipe.parent.mkdir(parents=True, exist_ok=True)
+        os.mkfifo(pipe)
+        with self.assertRaises(subprocess.CalledProcessError) as raised:
+            self.cache_step("swiftpm", "save")
+        self.assertIn("Unexpected cache entry", raised.exception.stderr)
+        self.assertEqual((self.root / "outputs").read_text(), "")
+        pipe.unlink()
+        shutil.rmtree(self.root / ".build/cache-swiftpm")
+        self.assertEqual(self.cache_step("swiftpm", "save"), ("", "eligible=true\n"))
         cached = self.root / ".build/cache-swiftpm/files/example"
         self.assertEqual({p.name for p in cached.iterdir()}, {"HEAD", "packed-refs", "refs", "objects", "config"})
         self.assertNotIn("private", (cached / "config").read_text())
@@ -410,7 +458,7 @@ class DestinationTests(unittest.TestCase):
 
     def test_cache_payload_rejects_damage_partial_matches_and_links(self):
         def execute(mode, hit="true"):
-            self.cache_step("mint", mode, hit)
+            return self.cache_step("mint", mode, hit)
 
         target = self.root / ".tools/mint"
         stage = self.root / ".build/cache-mint"
@@ -419,12 +467,12 @@ class DestinationTests(unittest.TestCase):
         self.assertFalse(target.exists())
         (target / "version").mkdir(parents=True)
         (target / "version/mint").write_text("tool")
-        execute("save")
+        self.assertEqual(execute("save"), ("", "eligible=true\n"))
         shutil.rmtree(target)
         execute("restore")
         self.assertEqual((target / "version/mint").read_text(), "tool")
         shutil.rmtree(stage)
-        execute("save")
+        self.assertEqual(execute("save"), ("", "eligible=true\n"))
         shutil.rmtree(target)
         item = stage / "files/version/mint"
         item.write_text("damaged")
