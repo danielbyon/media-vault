@@ -406,7 +406,23 @@ final class BrowserTabOverviewScrollUITests: XCTestCase {
         XCTAssertTrue(back.waitForExistence(timeout: 5))
         app.buttons["media-viewer.more"].tap()
         app.buttons["Remove from Album"].tap()
-        assertCommandRecorded("remove:Road Trip:album-action-item.png", in: commandLog)
+        let expectedRemovalLog = [
+            "favorite:library-action-item.png:true",
+            "add:Road Trip:library-action-item.png",
+            favoriteCommand,
+            favoriteCommand,
+            "remove:Road Trip:album-action-item.png",
+        ].joined(separator: "|")
+        let removalPredicate = NSPredicate(
+            format: "identifier == %@ AND label == %@",
+            "organization-command-log",
+            expectedRemovalLog,
+        )
+        let removalRecorded = app.staticTexts.matching(removalPredicate).firstMatch
+        XCTAssertTrue(
+            removalRecorded.waitForExistence(timeout: 5),
+            "Expected exact removal history: \(expectedRemovalLog)\nObserved: \(commandLog.label)",
+        )
     }
 
     func testGridPreferenceAlertWaitsForViewerDismissal() {
