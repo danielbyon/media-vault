@@ -1,0 +1,483 @@
+name: Dependency measurement
+on:
+  push:
+    branches:
+      - codex/ci-cache-measurement-8b13e0c720f6488daefeaa0be603d404
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-measurement-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    # Keep cold readers ahead of publication, including after an acquisition retry.
+    needs: [snapshot-qualification, native-snapshot-qualification]
+    name: iOS tests
+    if: github.repository == 'danielbyon/media-vault' && github.event_name == 'push' && github.ref == 'refs/heads/codex/ci-cache-measurement-8b13e0c720f6488daefeaa0be603d404' && github.actor == 'danielbyon' && github.triggering_actor == 'danielbyon' && !github.event.forced && !github.event.deleted
+    runs-on: xcode-27
+    # The prior successful iOS job took 56m59s (51m46s in make test). The
+    # longest observed job took 63m38s, including 57m36s before cancellation
+    # for an unspecified reason. An 80-minute budget leaves 16m22s over that.
+    timeout-minutes: 80
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      TEST_RESULTS_DIRECTORY: ${{ github.workspace }}/.build/TestResults/run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+
+      - &phase
+        name: Verify measurement ancestry and phase
+        id: phase
+        env:
+          CREATED: ${{ github.event.created }}
+          BEFORE: ${{ github.event.before }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          base=cfe966ec00d81e318cd6badc6e35cace4bacae57
+          case "$(git log -1 --format=%s)" in
+            'Measure dependencies cold') phase=cold; depth=1 ;;
+            'Measure dependencies warm') phase=warm; depth=2 ;;
+            'Measure dependencies bypass') phase=bypass; depth=3 ;;
+            *) exit 1 ;;
+          esac
+          test "$(git rev-parse "HEAD~$depth")" = "$base"
+          test "$(git rev-list --count "$base..HEAD")" = "$depth"
+          test -z "$(git rev-list --merges "$base..HEAD")"
+          if [[ "$phase" == cold ]]; then
+            test "$CREATED" = true
+            test "$BEFORE" = 0000000000000000000000000000000000000000
+          else
+            test "$CREATED" = false
+            test "$(git rev-parse HEAD^)" = "$BEFORE"
+          fi
+          for ((n=1; n<=depth; n++)); do
+            rev="HEAD~$((depth-n))"
+            expected=(unused cold warm bypass)
+            test "$(git log -1 --format=%s "$rev")" = "Measure dependencies ${expected[n]}"
+            test "$(git rev-parse "$rev^{tree}")" = "$(git rev-parse "HEAD^{tree}")"
+          done
+          for path in .build/SourcePackages .tools/mint .build/cache-swiftpm .build/cache-mint; do
+            [[ ! -e "$path" && ! -L "$path" ]] || exit 1
+          done
+          test "$(git diff --name-only "$base" HEAD)" = .github/workflows/dependency-measurement.yml
+          echo "mode=$phase" >> "$GITHUB_OUTPUT"
+
+      - &cache_identity
+        name: Identify dependencies before Xcode resolves the workspace
+        id: identity
+        run: ./Scripts/with-xcode-27.2.sh ./Scripts/verify-xcode-27.2-destination.sh --cache-identity
+
+      - &restore_packages
+        name: Restore swiftpm cache
+        if: steps.phase.outputs.mode == 'cold' || steps.phase.outputs.mode == 'warm'
+        id: swiftpm
+        uses: actions/cache/restore@v6
+        with:
+          path: .build/cache-swiftpm
+          key: measure-8b13e0c720f6488daefeaa0be603d404-${{ steps.identity.outputs.swiftpm }}
+
+      - &verify_packages
+        name: Verify swiftpm cache
+        if: steps.phase.outputs.mode == 'cold' || steps.phase.outputs.mode == 'warm'
+        shell: python3 {0}
+        env:
+          KIND: swiftpm
+          CACHE_KEY: measure-8b13e0c720f6488daefeaa0be603d404-${{ steps.identity.outputs.swiftpm }}
+          MODE: restore
+          HIT: ${{ steps.swiftpm.outputs.cache-hit }}
+          PHASE: ${{ steps.phase.outputs.mode }}
+        run: &payload |
+          import errno
+          import hashlib
+          import json
+          import os
+          import re
+          from pathlib import Path
+          import shutil
+          import subprocess
+
+          kind = os.environ["KIND"]
+          target = Path({"swiftpm": ".build/SourcePackages/repositories", "mint": ".tools/mint"}[kind])
+          stage = Path(".build/cache-" + kind)
+          files = stage / "files"
+          seal = stage / "sha256"
+          for path in (stage, target):
+              if path.resolve() != Path.cwd() / path:
+                  raise SystemExit("Unsafe cache path")
+
+          # The publisher supplies provenance. The checksum detects damaged transfers.
+          def digest():
+              result = hashlib.sha256(os.environ["CACHE_KEY"].encode())
+              for item in sorted(files.rglob("*")):
+                  if item.is_symlink() or not (item.is_file() or item.is_dir()):
+                      raise ValueError("Unexpected cache entry")
+                  result.update(os.fsencode(item.relative_to(files)) + b"\0")
+                  if item.is_dir():
+                      result.update(b"directory\0")
+                  else:
+                      result.update(str(item.stat().st_size).encode() + b"\0")
+                      result.update(str(item.stat().st_mode & 0o111).encode() + b"\0")
+                      try:
+                          with item.open("rb") as stream:
+                              for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                                  result.update(chunk)
+                      except OSError as error:
+                          # Only a transient read failure on a validated staging file is optional.
+                          if os.environ["MODE"] != "save" or error.errno not in (errno.EIO, errno.EMFILE, errno.ENFILE):
+                              raise
+                          print(f"::warning::Could not read staged {kind} cache. Skipping publication.")
+                          raise SystemExit(0)
+                      result.update(b"\0")
+              return result.hexdigest()
+
+          # Only staging I/O is optional. Validation and isolation failures must stop the job.
+          def package(operation, *args, **kwargs):
+              try:
+                  operation(*args, **kwargs)
+              except FileExistsError:
+                  raise
+              except OSError:
+                  print(f"::warning::Could not stage {kind} cache. Skipping publication.")
+                  raise SystemExit(0)
+
+          phase = os.environ.get("PHASE")
+          if phase == "cold" and (os.environ.get("HIT") or stage.exists()):
+              raise SystemExit("Cold key already present or partial restore")
+          if phase == "warm" and os.environ.get("HIT") != "true":
+              raise SystemExit("Missing warm key")
+          if os.environ["MODE"] == "save":
+              package(stage.mkdir, parents=True)
+              if kind == "swiftpm":
+                  # Publish bare mirrors only. Rebuild config without credentials or local Git settings.
+                  lock = Path("App.xcworkspace/xcshareddata/swiftpm/Package.resolved")
+                  allowed = {pin["location"] for pin in json.loads(lock.read_text())["pins"]}
+                  for repo in target.iterdir():
+                      if repo.is_symlink() or not repo.is_dir():
+                          raise ValueError("Unexpected repository path")
+                      for name in ("config", "HEAD", "packed-refs", "objects", "refs"):
+                          entry = repo / name
+                          valid = entry.is_dir() if name in ("objects", "refs") else entry.is_file()
+                          if entry.is_symlink() or not valid:
+                              raise ValueError("Unsafe or incomplete mirror")
+                      url = subprocess.check_output(
+                          ["git", "config", "--file", str(repo / "config"), "--get", "remote.origin.url"],
+                          text=True).strip()
+                      if url not in allowed or not re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+", url):
+                          raise ValueError("Expected a public GitHub URL")
+                      # copytree wraps special-file rejections in an OSError.
+                      # Reject them before treating copy failures as optional.
+                      for directory in ("objects", "refs"):
+                          for entry in (repo / directory).rglob("*"):
+                              if entry.is_symlink() or not (entry.is_file() or entry.is_dir()):
+                                  raise ValueError("Unexpected cache entry")
+                      dest = files / repo.name
+                      package(dest.mkdir, parents=True)
+                      for name in ("HEAD", "packed-refs"):
+                          package(shutil.copy2, repo / name, dest / name, follow_symlinks=False)
+                      for name in ("objects", "refs"):
+                          package(shutil.copytree, repo / name, dest / name, symlinks=True)
+                      package((dest / "config").write_text,
+                          '[core]\n bare = true\n[remote "origin"]\n'
+                          f' url = {url}\n fetch = +refs/*:refs/*\n mirror = true\n tagOpt = --no-tags\n')
+              else:
+                  for pattern in ("*/mint", "metadata.json", "packages/*/build/*/swiftformat", "packages/*/build/*/swiftlint"):
+                      for tool in target.glob(pattern):
+                          if tool.resolve() != Path.cwd() / tool or not tool.is_file():
+                              raise ValueError("Unsafe Mint input")
+                          dest = files / tool.relative_to(target)
+                          package(dest.parent.mkdir, parents=True, exist_ok=True)
+                          package(shutil.copy2, tool, dest)
+              if not files.is_dir():
+                  raise ValueError("Empty cache payload")
+              package(seal.write_text, digest())
+              # Reserve 2 GB total for both archives including tar overhead.
+              limit = {"swiftpm": 1300000000, "mint": 150000000}[kind]
+              entries = list(stage.rglob("*"))
+              if any(len(os.fsencode(item)) > 1024 for item in entries):
+                  raise SystemExit("Archive path exceeds measurement budget")
+              if sum(item.stat().st_size + 8192 for item in entries) > limit:
+                  raise SystemExit("Payload exceeds qualification storage budget")
+              with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+                  print("eligible=true", file=output)
+          elif os.environ.get("HIT") == "true":
+              try:
+                  if (files.is_symlink() or not files.is_dir() or seal.is_symlink()
+                          or not seal.is_file() or seal.read_text() != digest()):
+                      raise ValueError("Incomplete cache")
+              except (OSError, ValueError):
+                  raise SystemExit("Damaged measurement cache")
+              else:
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  files.rename(target)
+          if phase == "warm" and (not target.is_dir() or files.exists()):
+              raise SystemExit("Warm payload unavailable")
+
+
+      - name: Verify toolchain and simulator
+        id: toolchain
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p "$TEST_RESULTS_DIRECTORY"
+          make verify-test-destination 2>&1 | tee "$TEST_RESULTS_DIRECTORY/verify-test-destination.log"
+
+      - name: Verify iPad privacy destination
+        id: privacy_destination
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p "$TEST_RESULTS_DIRECTORY"
+          make verify-snapshot-destination 2>&1 | tee "$TEST_RESULTS_DIRECTORY/verify-snapshot-destination.log"
+
+      - name: Test destination resolver
+        run: make destination-test
+      - name: Test clean target
+        run: make clean-test
+
+      - name: Restore mint cache
+        if: steps.phase.outputs.mode == 'cold' || steps.phase.outputs.mode == 'warm'
+        id: mint
+        uses: actions/cache/restore@v6
+        with:
+          path: .build/cache-mint
+          key: measure-8b13e0c720f6488daefeaa0be603d404-${{ steps.identity.outputs.mint }}
+
+      - name: Verify mint cache
+        if: steps.phase.outputs.mode == 'cold' || steps.phase.outputs.mode == 'warm'
+        shell: python3 {0}
+        env:
+          KIND: mint
+          CACHE_KEY: measure-8b13e0c720f6488daefeaa0be603d404-${{ steps.identity.outputs.mint }}
+          MODE: restore
+          HIT: ${{ steps.mint.outputs.cache-hit }}
+          PHASE: ${{ steps.phase.outputs.mode }}
+        run: *payload
+
+      - name: Bootstrap Swift tools
+        run: make tools
+
+      - name: Run tests
+        id: functional_tests
+        shell: bash
+        env:
+          DEVICE: ${{ steps.toolchain.outputs.simulator_udid }}
+          IPAD: ${{ steps.privacy_destination.outputs.simulator_udid }}
+        run: |
+          set -o pipefail
+          mkdir -p "$TEST_RESULTS_DIRECTORY"
+          make test VERIFIED_SIMULATOR_UDID="$DEVICE" VERIFIED_IPAD_SIMULATOR_UDID="$IPAD" 2>&1 | tee "$TEST_RESULTS_DIRECTORY/command.log"
+
+      - name: Retain iPhone test evidence
+        if: always()
+        uses: ./.github/actions/retain-test-evidence
+        with:
+          command: test
+          directory: ${{ env.TEST_RESULTS_DIRECTORY }}
+          device: ${{ steps.toolchain.outputs.simulator_udid }}
+          ipad-device: ${{ steps.privacy_destination.outputs.simulator_udid }}
+          name: iphone-test-evidence${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
+          outcome: ${{ steps.functional_tests.outcome }}
+
+      - name: Check dependency locks before publishing
+        run: git diff --exit-code HEAD -- ':(glob)**/Package.resolved' Scripts/swift-tools.lock
+
+      - name: Prepare swiftpm cache
+        id: prepare_swiftpm
+        if: steps.phase.outputs.mode == 'cold' && steps.swiftpm.outputs.cache-hit != 'true'
+        shell: python3 {0}
+        env:
+          KIND: swiftpm
+          CACHE_KEY: measure-8b13e0c720f6488daefeaa0be603d404-${{ steps.identity.outputs.swiftpm }}
+          MODE: save
+        run: *payload
+
+      - name: Save swiftpm cache
+        if: steps.phase.outputs.mode == 'cold' && steps.swiftpm.outputs.cache-hit != 'true' && steps.prepare_swiftpm.outcome == 'success' && steps.prepare_swiftpm.outputs.eligible == 'true'
+        id: save_swiftpm
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: .build/cache-swiftpm
+          key: measure-8b13e0c720f6488daefeaa0be603d404-${{ steps.identity.outputs.swiftpm }}
+
+      - name: Warn on swiftpm transport failure
+        if: steps.save_swiftpm.outcome == 'failure'
+        run: echo "::warning::Could not upload swiftpm cache."
+
+      - name: Prepare mint cache
+        id: prepare_mint
+        if: steps.phase.outputs.mode == 'cold' && steps.mint.outputs.cache-hit != 'true'
+        shell: python3 {0}
+        env:
+          KIND: mint
+          CACHE_KEY: measure-8b13e0c720f6488daefeaa0be603d404-${{ steps.identity.outputs.mint }}
+          MODE: save
+        run: *payload
+
+      - name: Save mint cache
+        if: steps.phase.outputs.mode == 'cold' && steps.mint.outputs.cache-hit != 'true' && steps.prepare_mint.outcome == 'success' && steps.prepare_mint.outputs.eligible == 'true'
+        id: save_mint
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: .build/cache-mint
+          key: measure-8b13e0c720f6488daefeaa0be603d404-${{ steps.identity.outputs.mint }}
+
+      - name: Warn on mint transport failure
+        if: steps.save_mint.outcome == 'failure'
+        run: echo "::warning::Could not upload mint cache."
+
+      - name: Confirm swiftpm entry is discoverable
+        if: steps.phase.outputs.mode == 'cold' && steps.save_swiftpm.outcome == 'success'
+        id: lookup_swiftpm
+        uses: actions/cache/restore@v6
+        with:
+          lookup-only: true
+          fail-on-cache-miss: true
+          path: .build/cache-swiftpm
+          key: measure-8b13e0c720f6488daefeaa0be603d404-${{ steps.identity.outputs.swiftpm }}
+
+      - name: Require swiftpm publication evidence
+        if: steps.phase.outputs.mode == 'cold'
+        env:
+          ELIGIBLE: ${{ steps.prepare_swiftpm.outputs.eligible }}
+          SAVED: ${{ steps.save_swiftpm.outcome }}
+          EXACT: ${{ steps.lookup_swiftpm.outputs.cache-hit }}
+        run: test "$ELIGIBLE" = true && test "$SAVED" = success && test "$EXACT" = true
+
+      - name: Confirm mint entry is discoverable
+        if: steps.phase.outputs.mode == 'cold' && steps.save_mint.outcome == 'success'
+        id: lookup_mint
+        uses: actions/cache/restore@v6
+        with:
+          lookup-only: true
+          fail-on-cache-miss: true
+          path: .build/cache-mint
+          key: measure-8b13e0c720f6488daefeaa0be603d404-${{ steps.identity.outputs.mint }}
+
+      - name: Require mint publication evidence
+        if: steps.phase.outputs.mode == 'cold'
+        env:
+          ELIGIBLE: ${{ steps.prepare_mint.outputs.eligible }}
+          SAVED: ${{ steps.save_mint.outcome }}
+          EXACT: ${{ steps.lookup_mint.outputs.cache-hit }}
+        run: test "$ELIGIBLE" = true && test "$SAVED" = success && test "$EXACT" = true
+
+  # Visual snapshot qualification runs in its own job so its duration and result
+  # are independent of the required iPhone test job. The committed 2x references
+  # are the automated baseline for this comparison. A PNG mismatch, build error,
+  # unavailable simulator destination, or timeout fails this job and the Tests
+  # workflow. The job keeps its own timeout and preserves evidence for every
+  # outcome.
+  snapshot-qualification:
+    name: Snapshot qualification (2x iPad)
+    if: github.repository == 'danielbyon/media-vault' && github.event_name == 'push' && github.ref == 'refs/heads/codex/ci-cache-measurement-8b13e0c720f6488daefeaa0be603d404' && github.actor == 'danielbyon' && github.triggering_actor == 'danielbyon' && !github.event.forced && !github.event.deleted
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      TEST_RESULTS_DIRECTORY: ${{ github.workspace }}/.build/TestResults/run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+
+      - *phase
+      - *cache_identity
+      - *restore_packages
+      - *verify_packages
+
+      - name: Verify toolchain and simulator
+        id: destination
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p "$TEST_RESULTS_DIRECTORY"
+          make verify-snapshot-destination 2>&1 | tee "$TEST_RESULTS_DIRECTORY/verify-snapshot-destination.log"
+
+      # The step timeout stays below the job timeout so a hung test run is
+      # stopped while the always() upload and summary steps can still execute.
+      - name: Run 2x iPad snapshot tests
+        id: snapshot_tests
+        timeout-minutes: 45
+        shell: bash
+        env:
+          DEVICE: ${{ steps.destination.outputs.simulator_udid }}
+        run: |
+          set -o pipefail
+          mkdir -p "$TEST_RESULTS_DIRECTORY"
+          make test-snapshots VERIFIED_SIMULATOR_UDID="$DEVICE" 2>&1 | tee "$TEST_RESULTS_DIRECTORY/command.log"
+
+      - name: Retain 2x iPad snapshot evidence
+        if: always()
+        uses: ./.github/actions/retain-test-evidence
+        with:
+          command: test-snapshots
+          directory: ${{ env.TEST_RESULTS_DIRECTORY }}
+          device: ${{ steps.destination.outputs.simulator_udid }}
+          name: 2x-ipad-snapshot-evidence${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
+          outcome: ${{ steps.snapshot_tests.outcome }}
+
+  native-snapshot-qualification:
+    name: Native snapshot qualification (3x iPhone)
+    if: github.repository == 'danielbyon/media-vault' && github.event_name == 'push' && github.ref == 'refs/heads/codex/ci-cache-measurement-8b13e0c720f6488daefeaa0be603d404' && github.actor == 'danielbyon' && github.triggering_actor == 'danielbyon' && !github.event.forced && !github.event.deleted
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      TEST_RESULTS_DIRECTORY: ${{ github.workspace }}/.build/NativeSnapshotResults/run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+
+      - *phase
+      - *cache_identity
+      - *restore_packages
+      - *verify_packages
+
+      - name: Verify toolchain and simulator
+        id: destination
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p "$TEST_RESULTS_DIRECTORY"
+          make verify-test-destination 2>&1 | tee "$TEST_RESULTS_DIRECTORY/verify-test-destination.log"
+
+      - name: Run native 3x snapshot qualification
+        id: native_tests
+        timeout-minutes: 45
+        shell: bash
+        env:
+          DEVICE: ${{ steps.destination.outputs.simulator_udid }}
+        run: |
+          set -o pipefail
+          mkdir -p "$TEST_RESULTS_DIRECTORY"
+          make test-native-snapshots VERIFIED_SIMULATOR_UDID="$DEVICE" 2>&1 | tee "$TEST_RESULTS_DIRECTORY/command.log"
+
+      - name: Retain native 3x snapshot evidence
+        if: always()
+        uses: ./.github/actions/retain-test-evidence
+        with:
+          command: test-native-snapshots
+          directory: ${{ env.TEST_RESULTS_DIRECTORY }}
+          device: ${{ steps.destination.outputs.simulator_udid }}
+          name: native-3x-iphone-snapshot-evidence-run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          outcome: ${{ steps.native_tests.outcome }}
