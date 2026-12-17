@@ -931,6 +931,79 @@ struct AuthenticatedCollectionTests {
         case parentLockRetiresViewer
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func `rejected collection reads return ownership to the fixture`() async {
+        enum Rescue: Error {
+            case unexpectedRejectionCount
+        }
+
+        let projection = Self.projection(Self.asset(1))
+        for finished in [false, true] {
+            let fixture = CollectionFixture()
+            if finished {
+                fixture.pendingRead.finish()
+            }
+
+            var rejections: [CancellationError] = []
+            var enqueued = false
+            var terminated = false
+            var loaded: CollectionProjection?
+            var cancelled = false
+            do {
+                loaded = try await withCheckedThrowingContinuation { read in
+                    let result = fixture.handOff(read) { rejections.append($0) }
+                    if case .enqueued = result {
+                        enqueued = true
+                    }
+                    if case .terminated = result {
+                        terminated = true
+                    }
+                    fixture.pendingRead.finish()
+
+                    // Keep completion under test control so a missing or repeated rejection fails without hanging.
+                    if !finished, rejections.isEmpty {
+                        read.resume(returning: projection)
+                    } else if rejections.count == 1 {
+                        read.resume(throwing: rejections[0])
+                    } else {
+                        read.resume(throwing: Rescue.unexpectedRejectionCount)
+                    }
+                }
+            } catch is CancellationError {
+                cancelled = true
+            } catch {
+                // The rejection count below reports the failed handoff after the rescue resumes the read.
+            }
+
+            var buffered = 0
+            for await _ in fixture.reads {
+                buffered += 1
+            }
+            if finished {
+                #expect(terminated)
+                #expect(buffered == 0)
+                #expect(rejections.count == 1 && cancelled)
+            } else {
+                #expect(enqueued)
+                #expect(rejections.isEmpty)
+                #expect(buffered == 1)
+                #expect(loaded == projection)
+            }
+        }
+
+        let fixture = CollectionFixture()
+        let client = fixture.client
+        let session = client.beginSession()
+        defer { client.endSession() }
+        fixture.pendingRead.finish()
+
+        await #expect(throws: CancellationError.self) {
+            try await client.load(session)
+        }
+        var reads = fixture.reads.makeAsyncIterator()
+        #expect(await reads.next() == nil)
+    }
+
     private static func asset(_ index: Int, resources: [MediaResource] = []) -> MediaAsset {
         MediaAsset(
             id: UUID(),
@@ -1104,6 +1177,21 @@ private final class CollectionFixture: Sendable {
         observer.value?.yield(revision)
     }
 
+    private enum ReadHandoffError: Error {
+        case unexpectedRejectionCount(Int)
+    }
+
+    func handOff(
+        _ read: Read,
+        reject: (CancellationError) -> Void,
+    ) -> AsyncStream<Read>.Continuation.YieldResult {
+        let result = pendingRead.yield(read)
+        if case .terminated = result {
+            reject(CancellationError())
+        }
+        return result
+    }
+
     var client: MediaCollectionsClient {
         .init(
             beginSession: {
@@ -1118,7 +1206,18 @@ private final class CollectionFixture: Sendable {
             currentSession: { self.active.value },
             load: { _ in
                 try await withCheckedThrowingContinuation { continuation in
-                    self.pendingRead.yield(continuation)
+                    var rejections: [CancellationError] = []
+                    let result = self.handOff(continuation) { rejections.append($0) }
+                    // The consumer owns an enqueued read. Only a terminated stream returns ownership here.
+                    guard case .terminated = result else {
+                        return
+                    }
+                    guard rejections.count == 1 else {
+                        continuation.resume(throwing: ReadHandoffError.unexpectedRejectionCount(rejections.count))
+                        return
+                    }
+
+                    continuation.resume(throwing: rejections[0])
                 }
             },
             apply: { command, _, _ in
