@@ -504,6 +504,26 @@ you are investigating. [Tests workflow](../../.github/workflows/tests.yml)
 | `snapshot-qualification` · Snapshot qualification (2x iPad) | `make test-snapshots` | `App` and `ApplicationFoundation` on iPad |
 | `native-snapshot-qualification` · Native snapshot qualification (3x iPhone) | `make test-native-snapshots` | `AppTests` and `AppHostedTests` on iPhone |
 
+Xcode can fetch packages during destination verification. Each job restores
+SwiftPM’s bare Git repositories before that first query. Xcode recreates working
+copies and resolves the workspace normally. The functional job also restores
+Mint tools and always runs `make tools`. Only a successful functional job on a
+push to `main` can publish caches, after it retains the test evidence.
+
+The keys include the runner OS and architecture, Xcode build and Swift compiler.
+SwiftPM uses all three tracked `Package.resolved` files. Mint uses
+`Scripts/swift-tools.lock`. A miss, a partial match or a damaged payload leaves
+the dependency directory empty for normal setup. Unsafe paths stop the job.
+Lock drift and failed validation still fail the job. If staging or uploading
+a cache fails, inspect the warning before using the run to measure performance.
+A successful save step alone cannot confirm publication. Check the cache entry
+for the expected ref, key, version and size, then verify an exact warm restore.
+
+For a local bypass, start with fresh dependency directories and omit both
+cache actions. Compare the first destination log’s fetches and prebuilt
+downloads with the restore duration and bytes in the job log. A cache hit
+alone says nothing about time saved.
+
 On attempt 1, download `iphone-test-evidence` for the functional job or
 `2x-ipad-snapshot-evidence` for the canonical job. Reruns append `-attempt-N`
 to those names. Native runs always use
