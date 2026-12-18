@@ -2260,6 +2260,118 @@ struct MediaLibraryImportTests {
         #expect(try await environment.store.ingestionJournal.snapshot().entries.isEmpty)
     }
 
+    @Test("Accepted timestamp round-trip does not fail importer recovery")
+    func acceptedTimestampRoundTripDoesNotFailImporterRecovery() async throws {
+        let importedAt = Date(timeIntervalSinceReferenceDate: 817_987_654.0000001)
+        let environment = try makeEnvironment(importedAt: importedAt)
+
+        let outcome: MediaAsset
+        do {
+            outcome = try await environment.importer.importFile(at: environment.sourceURL)
+        } catch {
+            let failedEntry = try await environment.store.ingestionJournal.snapshot().entries.first
+            #expect(failedEntry?.state == .received, "Failure left journal at \(String(describing: failedEntry?.state))")
+            throw error
+        }
+
+        #expect(outcome.id == TestFixtures.assetID)
+        let assets = try await environment.store.loadAssets()
+        #expect(assets.count == 1)
+        #expect(
+            assets.first?.importedAt
+                == Date(timeIntervalSince1970: importedAt.timeIntervalSince1970),
+        )
+        #expect(try await environment.store.ingestionJournal.snapshot().entries.isEmpty)
+    }
+
+    @Test("Current-format accepted timestamp recovers after SQLite reopen")
+    func currentFormatAcceptedTimestampRecoversAfterSQLiteReopen() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("accepted-timestamp-reopen-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let databaseURL = root.appendingPathComponent("library.sqlite")
+        let resourceRoot = root.appendingPathComponent("resources", isDirectory: true)
+        let importedAt = Date(timeIntervalSinceReferenceDate: 817_987_654.0000001)
+        let accepted = MediaIngestionJournalEntry(
+            id: TestFixtures.assetID,
+            resourceID: TestFixtures.resourceID,
+            state: .received,
+            sourceFilename: "accepted-timestamp.png",
+            importedAt: importedAt,
+        )
+        let initialDatabase = try PersistenceStore.makePersistent(at: databaseURL)
+        let initialStore = SQLiteMediaLibraryStore(database: initialDatabase)
+        let initialResources = try FileMediaResourceRepository(rootURL: resourceRoot)
+        try TestFixtures.pngData.write(to: initialResources.stagingURL(for: accepted.resourceID))
+        try initialResources.protectStaging(for: accepted.resourceID)
+        try await initialStore.ingestionJournal.accept(accepted)
+
+        let reopenedDatabase = try PersistenceStore.makePersistent(at: databaseURL)
+        let reopenedStore = SQLiteMediaLibraryStore(database: reopenedDatabase)
+        let reopenedResources = try FileMediaResourceRepository(rootURL: resourceRoot)
+        let importer = makeImporter(store: reopenedStore, resources: reopenedResources)
+        let expectedTimestamp = Date(timeIntervalSince1970: importedAt.timeIntervalSince1970)
+
+        let recoveredAssets = try await importer.loadAssets()
+        #expect(recoveredAssets.count == 1)
+        #expect(recoveredAssets.first?.id == accepted.id)
+        #expect(recoveredAssets.first?.importedAt == expectedTimestamp)
+        #expect(try await reopenedStore.ingestionJournal.snapshot().entries.isEmpty)
+
+        #expect(try await importer.loadAssets() == recoveredAssets)
+        #expect(try await reopenedStore.ingestionJournal.snapshot().entries.isEmpty)
+    }
+
+    @Test("Accepted timestamp comparison rejects a different persisted second")
+    func acceptedTimestampComparisonRejectsDifferentPersistedSecond() async throws {
+        let environment = try makeEnvironment()
+        let entry = MediaIngestionJournalEntry(
+            id: TestFixtures.assetID,
+            resourceID: TestFixtures.resourceID,
+            state: .received,
+            sourceFilename: "accepted.png",
+            importedAt: TestFixtures.importedAt,
+        )
+        try await environment.store.ingestionJournal.accept(entry)
+        let differentTimestamp = MediaIngestionJournalEntry(
+            id: entry.id,
+            resourceID: entry.resourceID,
+            state: entry.state,
+            sourceFilename: entry.sourceFilename,
+            importedAt: Date(timeIntervalSince1970: entry.importedAt.timeIntervalSince1970 + 1),
+        )
+
+        await #expect(throws: MediaLibraryStoreError.corrupt) {
+            try await environment.store.ingestionJournal.transition(differentTimestamp, to: .validating)
+        }
+        #expect(try await environment.store.ingestionJournal.snapshot().entries.first?.state == .received)
+    }
+
+    @Test("Persisted timestamp ties retain journal identifier ordering")
+    func persistedTimestampTiesRetainJournalIdentifierOrdering() async throws {
+        let environment = try makeEnvironment()
+        let importedAt = Date(timeIntervalSinceReferenceDate: 817_987_654.0000001)
+        let lowerID = requiredUUID("00000000-0000-0000-0000-000000000201")
+        let higherID = requiredUUID("00000000-0000-0000-0000-000000000202")
+        let entries = [higherID, lowerID].enumerated().map { index, id in
+            MediaIngestionJournalEntry(
+                id: id,
+                resourceID: requiredUUID("00000000-0000-0000-0000-00000000020\(index + 3)"),
+                state: .received,
+                sourceFilename: "tie-\(index).png",
+                importedAt: importedAt,
+            )
+        }
+        for entry in entries {
+            try await environment.store.ingestionJournal.accept(entry)
+        }
+
+        let snapshot = try await environment.store.ingestionJournal.snapshot()
+        #expect(snapshot.entries.map(\.id) == [lowerID, higherID])
+    }
+
     @Test("Recovery resumes every active journal boundary idempotently")
     func resumesEveryActiveJournalBoundary() async throws {
         let environment = try makeEnvironment()
@@ -3866,6 +3978,7 @@ private func makeEnvironment(
         try FileMediaResourceRepository(rootURL: $0)
     },
     logicalAssetCountOperation: (@Sendable () async throws -> Int)? = nil,
+    importedAt: Date = TestFixtures.importedAt,
 ) throws -> ImportEnvironment {
     let fileManager = FileManager.default
     let root = fileManager.temporaryDirectory
@@ -3891,7 +4004,12 @@ private func makeEnvironment(
         database: database,
         store: mediaStore,
         resources: resources,
-        importer: makeImporter(store: mediaStore, resources: resources, entitlement: entitlement),
+        importer: makeImporter(
+            store: mediaStore,
+            resources: resources,
+            entitlement: entitlement,
+            importedAt: importedAt,
+        ),
     )
 }
 
@@ -3936,6 +4054,7 @@ private func makeImporter(
     identifiers: [UUID] = [TestFixtures.assetID, TestFixtures.resourceID],
     sessionIsCurrent: @escaping @Sendable (UInt64) -> Bool = { _ in true },
     sessionAdmission: @escaping @Sendable (UInt64) -> MediaLibraryImportAdmission? = { _ in nil },
+    importedAt: Date = TestFixtures.importedAt,
 ) -> MediaLibraryImporter {
     let ids = IDSequence(ids: identifiers)
     return MediaLibraryImporter(
@@ -3944,7 +4063,7 @@ private func makeImporter(
         source: source,
         entitlement: entitlement,
         id: { ids.next() },
-        now: { TestFixtures.importedAt },
+        now: { importedAt },
         sessionIsCurrent: sessionIsCurrent,
         sessionAdmission: sessionAdmission,
     )

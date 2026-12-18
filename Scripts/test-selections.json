@@ -150,7 +150,7 @@
           }
         },
         "AppFeatureTests/CollectionIntegrationTests": {
-          "blockedTimestampRecoveryKeepsImportFeedback()": {},
+          "blockedAcceptedImportKeepsFeedbackUntilResourceRecovery()": {},
           "competingFavoriteValues(_:)": {
             "false": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
             "true": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
@@ -894,6 +894,8 @@
           "unsupportedSelectionDoesNotAddAsset()": {}
         },
         "MediaLibraryTests/MediaLibraryImportTests": {
+          "acceptedTimestampComparisonRejectsDifferentPersistedSecond()": {},
+          "acceptedTimestampRoundTripDoesNotFailImporterRecovery()": {},
           "admissionRecoversAcceptedWorkBeforeFreeLimitCheck()": {},
           "admittedImportRecoversAfterInterruptionAndRevocation()": {},
           "animatedImageRejectionDoesNotBlockLaterImport()": {},
@@ -901,6 +903,7 @@
           "canceledAdmissionDoesNotStageNewImport()": {},
           "cancelledStagingProtectionRemovesCopiedBytes()": {},
           "cancellingQueuedOperationDoesNotStrandGate()": {},
+          "currentFormatAcceptedTimestampRecoversAfterSQLiteReopen()": {},
           "databaseFailureBlocksBeforeStaging()": {},
           "databaseFailurePreservesEvidenceAndCanRecover()": {},
           "duplicateDecisionPrecedesQuotaAndDoesNotBlockImports()": {},
@@ -937,6 +940,7 @@
           "notEntitledImportDeniedAtFreeLimit()": {},
           "overrideIntentSurvivesInterruptionAndQuotaDenial()": {},
           "pendingImportIsDeniedAfterRevocation()": {},
+          "persistedTimestampTiesRetainJournalIdentifierOrdering()": {},
           "preservesPostMoveFinalizationFailure()": {},
           "quotaDenialPreservesStagedResource()": {},
           "reconciliationDefersLaterOverrideAfterBlockedAdmission()": {},

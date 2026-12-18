@@ -203,7 +203,7 @@ elif tool == "xcodebuild":
                 result_device["osBuildNumber"] = "wrong"
             # Xcode 27.2 counts test methods overall and expanded parameter cases per device.
             method_count, case_count = {
-                "test": {"App": (89, 101), "ApplicationFoundation": (677, 775),
+                "test": {"App": (89, 101), "ApplicationFoundation": (681, 779),
                          "App-iPadPrivacy": (3, 18), "ViewerInteraction": (2, 2)},
                 "test-snapshots": {"App": (5, 5), "ApplicationFoundation": (47, 47)},
                 "test-native-snapshots": {"AppTests": (4, 4), "AppHostedTests": (1, 1)},

@@ -225,7 +225,7 @@ struct CollectionIntegrationTests {
         await lock(store)
     }
 
-    @Test("Coordinated recovery clears feedback from its recovered timestamped import", arguments: [false, true])
+    @Test("Timestamped import stays visible across coordinated reads", arguments: [false, true])
     func timestampRoundTripRecoveryClearsImportFeedback(importCompletesFirst: Bool) async throws {
         let importedAt = Date(timeIntervalSinceReferenceDate: 817_987_654.0000001)
         let fixture = try CollectionDatabaseFixture { database, resourceRoot in
@@ -285,10 +285,10 @@ struct CollectionIntegrationTests {
         try bytes.write(to: file)
 
         await store.send(.shell(.library(.fileSelected(file)))).finish(timeout: .seconds(10))
+        await store.skipReceivedActions(strict: false)
         let recovered: CollectionProjection
         if importCompletesFirst {
-            await store.receive(\.shell.library.acceptedImportFailed, timeout: .seconds(10))
-            #expect(store.state.shell.library.error == .importFailed)
+            #expect(store.state.shell.library.error == nil)
             withholdChanges.setValue(false)
             let session = try #require(store.state.shell.collections.session)
             await store.send(.shell(.collections(.retry(session: session)))).finish(timeout: .seconds(10))
@@ -309,17 +309,10 @@ struct CollectionIntegrationTests {
         await lock(store)
     }
 
-    @Test("A blocked timestamped recovery keeps its import feedback until the journal item commits")
-    func blockedTimestampRecoveryKeepsImportFeedback() async throws {
-        let importedAt = Date(timeIntervalSinceReferenceDate: 817_987_654.0000001)
-        let resourceRoot = LockIsolated<URL?>(nil)
-        let fixture = try CollectionDatabaseFixture { database, root in
-            resourceRoot.setValue(root)
-            return try .forCollectionsTesting(
-                database: database,
-                resourceRoot: root,
-                now: { importedAt },
-            )
+    @Test("A blocked accepted import keeps feedback until its resource is restored")
+    func blockedAcceptedImportKeepsFeedbackUntilResourceRecovery() async throws {
+        let fixture = try CollectionDatabaseFixture { database, resourceRoot in
+            try .forCollectionsTesting(database: database, resourceRoot: resourceRoot)
         }
         let withholdChanges = LockIsolated(false)
         var client = fixture.client
@@ -350,28 +343,50 @@ struct CollectionIntegrationTests {
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
         try bytes.write(to: file)
 
+        try await fixture.database.write { database in
+            try database.execute(sql: """
+            CREATE TRIGGER reject_test_asset_commit BEFORE INSERT ON media_assets
+            BEGIN SELECT RAISE(ABORT, 'test blocks canonical commit'); END
+            """)
+        }
+
         await store.send(.shell(.library(.fileSelected(file)))).finish(timeout: .seconds(10))
         await store.receive(\.shell.library.acceptedImportFailed, timeout: .seconds(10))
         #expect(store.state.shell.library.error == .importFailed)
 
-        let root = try #require(resourceRoot.value)
+        let accepted = try await fixture.readPersisted { database -> (String, String, String)? in
+            guard let row = try Row.fetchOne(
+                database,
+                sql: """
+                SELECT id, resource_id, state
+                FROM media_ingestion_journal
+                ORDER BY imported_at DESC LIMIT 1
+                """,
+            ) else {
+                return nil
+            }
+            return (row["id"], row["resource_id"], row["state"])
+        }
+        let (assetIDString, resourceIDString, persistedState) = try #require(accepted)
+        #expect(persistedState != "complete")
+        let assetID = try #require(UUID(uuidString: assetIDString))
+        let resourceID = try #require(UUID(uuidString: resourceIDString))
+        let resourceRoot = URL(fileURLWithPath: fixture.database.path)
+            .deletingLastPathComponent()
+            .appendingPathComponent("resources", isDirectory: true)
         let resources = try FileMediaResourceRepository(
-            rootURL: root,
+            rootURL: resourceRoot,
             protectionOperation: { _ in },
         )
-        let stagingDirectory = root.appendingPathComponent(".staging", isDirectory: true)
-        let stagedFiles = try FileManager.default.contentsOfDirectory(
-            at: stagingDirectory,
-            includingPropertiesForKeys: nil,
-        )
-        #expect(stagedFiles.count == 1)
-        let stagingURL = try #require(stagedFiles.first)
-        let resourceID = try #require(UUID(uuidString: stagingURL.lastPathComponent))
-        let finalURL = root.appendingPathComponent(resourceID.uuidString.lowercased())
+        let stagingURL = resources.stagingURL(for: resourceID)
+        let finalURL = resourceRoot.appendingPathComponent(resourceID.uuidString.lowercased())
         resources.removeStagingIfPresent(at: stagingURL)
         resources.removeFinalizedResourceIfPresent(for: resourceID)
         #expect(!FileManager.default.fileExists(atPath: stagingURL.path))
         #expect(!FileManager.default.fileExists(atPath: finalURL.path))
+        try await fixture.database.write { database in
+            try database.execute(sql: "DROP TRIGGER reject_test_asset_commit")
+        }
 
         let session = try #require(store.state.shell.collections.session)
         await store.send(.shell(.collections(.retry(session: session)))).finish(timeout: .seconds(10))
@@ -381,25 +396,41 @@ struct CollectionIntegrationTests {
         #expect(store.state.shell.library.assets.isEmpty)
         #expect(store.state.shell.collections.projection?.library.assets.isEmpty == true)
         #expect(try await SQLiteMediaLibraryStore(database: fixture.database).loadAssets().isEmpty)
+        #expect(try await fixture.readPersisted { database in
+            try Int.fetchOne(
+                database,
+                sql: "SELECT COUNT(*) FROM media_ingestion_journal WHERE id = ?",
+                arguments: [assetIDString],
+            ) ?? -1
+        } == 1)
 
-        try bytes.write(to: stagingURL)
+        try bytes.write(to: resources.stagingURL(for: resourceID))
         try resources.protectStaging(for: resourceID)
         await store.send(.shell(.collections(.retry(session: session)))).finish(timeout: .seconds(10))
         await receiveRead(store)
 
         let committedAssets = try await SQLiteMediaLibraryStore(database: fixture.database).loadAssets()
         #expect(committedAssets.count == 1)
-        #expect(committedAssets[0].importedAt == Date(timeIntervalSinceReferenceDate: 817_987_654))
+        #expect(committedAssets[0].id == assetID)
         #expect(store.state.shell.collections.projection?.library.assets == committedAssets)
+        #expect(store.state.shell.library.error == nil)
+
+        await store.send(.shell(.collections(.retry(session: session)))).finish(timeout: .seconds(10))
+        await receiveRead(store)
+        #expect(try await SQLiteMediaLibraryStore(database: fixture.database).loadAssets() == committedAssets)
+        #expect(try await fixture.readPersisted { database in
+            try Int.fetchOne(
+                database,
+                sql: "SELECT COUNT(*) FROM media_ingestion_journal WHERE id = ?",
+                arguments: [assetIDString],
+            ) ?? -1
+        } == 0)
         #expect(store.state.shell.library.error == nil)
         withholdChanges.setValue(false)
         await lock(store)
     }
 
-    @Test(
-        "A replacement read reconciles feedback after compacted timestamp recovery",
-        arguments: [false, true],
-    )
+    @Test("A replacement read preserves a compacted timestamped import", arguments: [false, true])
     func replacementReadReconcilesCompactedTimestampRecovery(replacementReadFails: Bool) async throws {
         let importedAt = Date(timeIntervalSinceReferenceDate: 817_987_654.0000001)
         let fixture = try CollectionDatabaseFixture { database, resourceRoot in
@@ -462,8 +493,8 @@ struct CollectionIntegrationTests {
         try bytes.write(to: file)
 
         await store.send(.shell(.library(.fileSelected(file)))).finish(timeout: .seconds(10))
-        await store.receive(\.shell.library.acceptedImportFailed, timeout: .seconds(10))
-        #expect(store.state.shell.library.error == .importFailed)
+        await store.skipReceivedActions(strict: false)
+        #expect(store.state.shell.library.error == nil)
 
         let session = try #require(store.state.shell.collections.session)
         holdNextRead.setValue(true)
@@ -490,7 +521,7 @@ struct CollectionIntegrationTests {
         if replacementReadFails {
             #expect(store.state.shell.collections.failed)
             #expect(store.state.shell.collections.projection == nil)
-            #expect(store.state.shell.library.error == .importFailed)
+            #expect(store.state.shell.library.error == nil)
 
             // A result from the canceled recovery read must not replace the failed replacement read.
             await store.send(.shell(.collections(.loaded(
@@ -500,7 +531,7 @@ struct CollectionIntegrationTests {
             ))))
             #expect(store.state.shell.collections.failed)
             #expect(store.state.shell.collections.projection == nil)
-            #expect(store.state.shell.library.error == .importFailed)
+            #expect(store.state.shell.library.error == nil)
 
             let retryTask = await store.send(.shell(.collections(.retry(session: session))))
             await receiveRead(store)
@@ -582,18 +613,15 @@ struct CollectionIntegrationTests {
         try bytes.write(to: file)
 
         let generation = client.currentResourceLoadGeneration
-        var importFailed = false
-        do {
-            _ = try await client.importFileOutcomeIfCurrent(file, generation: generation)
-        } catch {
-            importFailed = true
+        let outcome = try await client.importFileOutcomeIfCurrent(file, generation: generation)
+        guard case let .imported(importedAsset) = outcome else {
+            Issue.record("The timestamp fixture should commit as a normal import")
+            return
         }
-        #expect(importFailed)
-        let journalIDs = try await fixture.readPersisted { database in
-            try String.fetchAll(database, sql: "SELECT id FROM media_ingestion_journal WHERE state = 'received'")
-        }
-        #expect(journalIDs.count == 1)
-        let ingestionID = try #require(journalIDs.first.flatMap(UUID.init(uuidString:)))
+        let ingestionID = importedAsset.id
+        #expect(try await fixture.readPersisted { database in
+            try Int.fetchOne(database, sql: "SELECT COUNT(*) FROM media_ingestion_journal") ?? -1
+        } == 0)
 
         let session = try #require(store.state.shell.collections.session)
         holdNextRead.setValue(true)
