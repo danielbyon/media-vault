@@ -342,14 +342,14 @@ actor SQLiteMediaLibraryIngestionJournal {
                 let sameJournalIdentity = persisted.id == entry.id
                     && persisted.resourceID == entry.resourceID
                     && persisted.sourceFilename == entry.sourceFilename
-                    && persisted.importedAt == entry.importedAt
+                    && samePersistedTimestamp(persisted.importedAt, entry.importedAt)
                 if persisted.state == updated.state,
                    persisted.duplicateDecision == updated.duplicateDecision,
                    persisted.quotaAdmission == updated.quotaAdmission,
                    sameJournalIdentity {
                     return persisted
                 }
-                guard persisted == entry else {
+                guard samePersistedEntry(persisted, entry) else {
                     throw MediaLibraryStoreError.corrupt
                 }
 
@@ -672,4 +672,26 @@ actor SQLiteMediaLibraryIngestionJournal {
             false
         }
     }
+}
+
+private func samePersistedEntry(
+    _ persisted: MediaIngestionJournalEntry,
+    _ expected: MediaIngestionJournalEntry,
+) -> Bool {
+    persisted.id == expected.id
+        && persisted.resourceID == expected.resourceID
+        && persisted.state == expected.state
+        && persisted.sourceFilename == expected.sourceFilename
+        && samePersistedTimestamp(persisted.importedAt, expected.importedAt)
+        && persisted.sourceUTI == expected.sourceUTI
+        && persisted.byteCount == expected.byteCount
+        && persisted.sha256 == expected.sha256
+        && persisted.capturedAt == expected.capturedAt
+        && persisted.duplicateDecision == expected.duplicateDecision
+        && persisted.quotaAdmission == expected.quotaAdmission
+}
+
+private func samePersistedTimestamp(_ lhs: Date, _ rhs: Date) -> Bool {
+    Date(timeIntervalSince1970: lhs.timeIntervalSince1970)
+        == Date(timeIntervalSince1970: rhs.timeIntervalSince1970)
 }

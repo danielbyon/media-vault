@@ -1145,7 +1145,7 @@ public actor MediaLibraryImporter {
                 )
                 let storedAssets = try await store.loadAssets()
                 if let storedAsset = storedAssets.first(where: { $0.id == entry.id }) {
-                    guard storedAsset == asset else {
+                    guard samePersistedAsset(storedAsset, asset) else {
                         throw MediaLibraryStoreError.corrupt
                     }
                 } else {
@@ -1312,6 +1312,15 @@ struct ImageInspection: Sendable {
     let byteCount: Int64
     let sha256: String
     let capturedAt: Date?
+}
+
+private func samePersistedAsset(_ stored: MediaAsset, _ expected: MediaAsset) -> Bool {
+    stored.id == expected.id
+        && stored.kind == expected.kind
+        && Date(timeIntervalSince1970: stored.importedAt.timeIntervalSince1970)
+            == Date(timeIntervalSince1970: expected.importedAt.timeIntervalSince1970)
+        && stored.capturedAt == expected.capturedAt
+        && stored.resources == expected.resources
 }
 
 extension SHA256.Digest {
