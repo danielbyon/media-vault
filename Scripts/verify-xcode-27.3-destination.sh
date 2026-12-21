@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ -z "${DEVELOPER_DIR:-}" ]]; then
-  printf '%s\n' 'DEVELOPER_DIR is not set; invoke this check through with-xcode-27.2.sh.' >&2
+  printf '%s\n' 'DEVELOPER_DIR is not set; invoke this check through with-xcode-27.3.sh.' >&2
   exit 1
 fi
 
@@ -24,7 +24,7 @@ fi
 
 # Xcode resolves dependencies even for -showdestinations. CI needs the keys first.
 if [[ "$1" == --cache-identity ]]; then
-  [[ "$xcode_version" == $'Xcode 27.2\nBuild version 27B52' && "$swift_version" == *"Apple Swift version "* ]] || exit 1
+  [[ "$xcode_version" == $'Xcode 27.3\nBuild version 27C47' && "$swift_version" == *"Apple Swift version "* ]] || exit 1
   lockfiles=(
     App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
     App.xcworkspace/xcshareddata/swiftpm/Package.resolved
@@ -41,4 +41,4 @@ if [[ "$1" == --cache-identity ]]; then
 fi
 
 script_directory=$(cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-exec python3 -B "$script_directory/resolve-xcode-27.2-destination.py" "$@"
+exec python3 -B "$script_directory/resolve-xcode-27.3-destination.py" "$@"

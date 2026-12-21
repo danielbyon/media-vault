@@ -4,7 +4,7 @@ set -o pipefail
 
 script_directory=$(cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repository_root=$(cd -- "$script_directory/.." && pwd)
-xcode_wrapper="$script_directory/with-xcode-27.2.sh"
+xcode_wrapper="$script_directory/with-xcode-27.3.sh"
 swift_tools_adapter="$script_directory/swift-tools.sh"
 swift_tools_local_config="$script_directory/swift-tools-local.sh"
 compiler_log_directory="$repository_root/.build/swiftlint"

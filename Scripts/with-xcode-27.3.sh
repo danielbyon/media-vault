@@ -7,7 +7,7 @@ if [[ "$#" -eq 0 ]]; then
 fi
 
 script_directory=$(cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-developer_directory=$("$script_directory/select-xcode-27.2.sh")
+developer_directory=$("$script_directory/select-xcode-27.3.sh")
 export DEVELOPER_DIR="$developer_directory"
 export PATH="$DEVELOPER_DIR/Toolchains/XcodeDefault.xctoolchain/usr/bin:$DEVELOPER_DIR/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 

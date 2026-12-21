@@ -176,7 +176,7 @@ elif tool == "xcrun":
         sys.exit("Unexpected xcrun arguments: " + repr(args))
 elif tool == "xcodebuild":
     if args == ["-version"]:
-        print("Xcode 27.2\nBuild version 27B52")
+        print("Xcode 27.3\nBuild version 27C47")
     elif "-showdestinations" in args:
         scheme = args[args.index("-scheme") + 1]
         print('Destinations compatible with the "' + scheme + '" scheme:')
@@ -201,7 +201,7 @@ elif tool == "xcodebuild":
                              "osBuildNumber": "24B8117", "platform": "iOS Simulator"}
             if os.environ.get("SCENARIO") == "wrong-result-runtime":
                 result_device["osBuildNumber"] = "wrong"
-            # Xcode 27.2 counts test methods overall and expanded parameter cases per device.
+            # The result contract counts test methods and expanded parameter cases per device.
             method_count, case_count = {
                 "test": {"App": (89, 101), "ApplicationFoundation": (681, 779),
                          "App-iPadPrivacy": (3, 18), "ViewerInteraction": (2, 2)},
@@ -327,7 +327,7 @@ class DestinationTests(unittest.TestCase):
             output = self.root / "outputs"
             output.write_text("")
             env = dict(self.env, RUNNER_OS="macOS", RUNNER_ARCH="ARM64")
-            result = subprocess.run([ROOT / "Scripts/verify-xcode-27.2-destination.sh", "--cache-identity"],
+            result = subprocess.run([ROOT / "Scripts/verify-xcode-27.3-destination.sh", "--cache-identity"],
                                     cwd=self.root, env={**env, **changes}, capture_output=True, text=True)
             self.assertEqual(result.returncode == 0, success, result.stderr)
             return dict(line.split("=", 1) for line in output.read_text().splitlines())
@@ -530,7 +530,7 @@ Path.open = fail_staged_read
 
     def verify(self, expected="", destination=NAME, execute=False, flags=(), actions=("test",)):
         self.write_inventory()
-        command = ["bash", str(ROOT / "Scripts/verify-xcode-27.2-destination.sh"), destination, expected]
+        command = ["bash", str(ROOT / "Scripts/verify-xcode-27.3-destination.sh"), destination, expected]
         if execute:
             command += ["--", "xcodebuild", *flags, "-workspace", "App.xcworkspace", "-scheme", "App", *actions]
         return subprocess.run(command, env=self.env, cwd=ROOT, text=True, capture_output=True)
