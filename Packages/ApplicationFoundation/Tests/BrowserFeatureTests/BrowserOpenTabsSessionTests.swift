@@ -20,6 +20,8 @@ struct BrowserOpenTabsSessionTests {
     func projectionUsesCommittedURLBeforeRecoveryURL() throws {
         let committed = try #require(URL(string: "https://committed.example/path"))
         let requested = try #require(URL(string: "https://requested.example"))
+        let pendingRequested = try #require(URL(string: "https://pending-request.example/article"))
+        let pendingCommitted = try #require(URL(string: "https://pending-committed.example/article"))
         let terminated = try #require(URL(string: "https://terminated.example"))
         let failed = try #require(URL(string: "https://failed.example"))
         let invalid = try #require(URL(string: "file:///private/page"))
@@ -27,6 +29,7 @@ struct BrowserOpenTabsSessionTests {
         let committedID = BrowserTabID()
         let terminatedID = BrowserTabID()
         let failedID = BrowserTabID()
+        let pendingID = BrowserTabID()
         let invalidID = BrowserTabID()
         let tabs = [
             .startPage(id: startID),
@@ -40,16 +43,23 @@ struct BrowserOpenTabsSessionTests {
                 content: .terminated(lastCommittedURL: terminated),
             ),
             BrowserTab(id: failedID, content: .error(.connectionFailed(failed))),
+            BrowserTab(
+                id: pendingID,
+                content: .web(requestedURL: pendingRequested),
+                metadata: .init(committedURL: pendingCommitted),
+            ),
             BrowserTab(id: invalidID, content: .web(requestedURL: invalid)),
         ]
 
         let session = BrowserOpenTabsSession.project(from: tabs, selectedTabID: committedID)
 
-        #expect(session.entries.map(\.position) == [0, 1, 2, 3])
+        #expect(session.entries.map(\.position) == [0, 1, 2, 3, 4])
         #expect(session.entries[0].kind == .startPage)
         #expect(session.entries[1].kind == .web(committed))
         #expect(session.entries[2].kind == .web(terminated))
         #expect(session.entries[3].kind == .web(failed))
+        #expect(session.entries[4].kind == .web(pendingCommitted))
+        #expect(!session.entries.contains(where: { $0.kind == .web(pendingRequested) }))
         #expect(session.selectedEntryPosition == 1)
         #expect(!session.entries.contains(where: { $0.kind == .web(requested) }))
     }
