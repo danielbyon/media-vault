@@ -451,17 +451,23 @@ struct BrowserOpenTabsReducerTests {
         #expect(store.state.tabs.map(\.isStartPage) == [true, false])
         #expect(store.state.selectedTab?.content == .web(requestedURL: savedURL))
         #expect(store.state.selectedTabID != initialTabID)
-        #expect(commands.value.contains {
-            if case let .load(_, url, _) = $0 {
-                url == savedURL
-            } else {
-                false
-            }
-        })
+        let restoredTabID = try #require(store.state.selectedTabID)
+        let firstLoads = commands.value.compactMap { command -> (BrowserTabID, URL)? in
+            guard case let .load(tabID, url, _) = command else { return nil }
+            return (tabID, url)
+        }
+        #expect(firstLoads.count == 1)
+        #expect(firstLoads.first?.0 == restoredTabID)
+        #expect(firstLoads.first?.1 == savedURL)
+        let restoredTabs = store.state.tabs
+        let firstCommands = commands.value
 
         await store.send(.browserEntered)
         await store.finish()
         #expect(loadCount.value == 1)
+        #expect(commands.value == firstCommands)
+        #expect(store.state.tabs == restoredTabs)
+        #expect(store.state.selectedTabID == restoredTabID)
     }
 
     @Test("An unusable saved envelope falls back to one fresh Start Page")
