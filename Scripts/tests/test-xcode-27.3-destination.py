@@ -7,6 +7,7 @@ from pathlib import Path
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import textwrap
 import unittest
@@ -21,6 +22,69 @@ MAKE = str(Path(subprocess.check_output(
     ["/usr/bin/xcrun", "--find", "make"], text=True).strip()).with_name("gnumake"))
 NAME = "iPhone 17"
 DESTINATION = "platform=iOS Simulator,name=iPhone 17,OS=27.2"
+
+
+class XcodeSwiftPathTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.developer_directory = self.root / "Xcode-27.3.app/Contents/Developer"
+        self.swift_path = self.developer_directory / "Toolchains/XcodeDefault.xctoolchain/usr/bin/swift"
+        self.swift_path.parent.mkdir(parents=True)
+        self.swift_path.write_text("#!/bin/sh\nexit 0\n")
+        self.swift_path.chmod(0o755)
+        self.alias = self.root / "Xcode_27.3.0.app"
+        self.alias.symlink_to(self.developer_directory.parents[1], target_is_directory=True)
+        self.helper = ROOT / "Scripts/verify-xcode-swift-path.py"
+
+    def verify(self, developer_directory, swift_path):
+        return subprocess.run(
+            [sys.executable, str(self.helper), str(developer_directory), str(swift_path)],
+            capture_output=True,
+            text=True,
+        )
+
+    def test_accepts_swift_from_same_canonical_developer_directory(self):
+        result = self.verify(self.alias / "Contents/Developer", self.swift_path)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_rejects_swift_from_different_canonical_developer_directory(self):
+        other_swift = self.root / "Xcode-27.3-other.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift"
+        other_swift.parent.mkdir(parents=True)
+        other_swift.write_text("#!/bin/sh\nexit 0\n")
+        other_swift.chmod(0o755)
+        result = self.verify(self.alias / "Contents/Developer", other_swift)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("outside the selected Xcode", result.stderr)
+
+    def test_rejects_malformed_selected_swift_path(self):
+        result = self.verify(self.alias / "Contents/Developer", self.root / "missing/swift")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Unable to resolve Xcode Swift paths", result.stderr)
+
+    def test_rejects_missing_developer_directory(self):
+        result = self.verify(self.root / "missing/Contents/Developer", self.swift_path)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Unable to resolve Xcode Swift paths", result.stderr)
+
+    def test_rejects_missing_expected_swift_file(self):
+        developer_without_swift = self.root / "No-Swift-Xcode/Contents/Developer"
+        developer_without_swift.mkdir(parents=True)
+        result = self.verify(developer_without_swift, self.swift_path)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Unable to resolve Xcode Swift paths", result.stderr)
+
+    def test_rejects_selected_swift_symlink_to_another_xcode(self):
+        other_swift = self.root / "Other-Xcode/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift"
+        other_swift.parent.mkdir(parents=True)
+        other_swift.write_text("#!/bin/sh\nexit 0\n")
+        other_swift.chmod(0o755)
+        escaped_swift = self.root / "selected-swift"
+        escaped_swift.symlink_to(other_swift)
+        result = self.verify(self.alias / "Contents/Developer", escaped_swift)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("outside the selected Xcode", result.stderr)
 
 # Only process boundaries are replaced. The resolver, shell entry point, and
 # Make recipes run unchanged against these inventories and command recordings.
@@ -176,7 +240,7 @@ elif tool == "xcrun":
         sys.exit("Unexpected xcrun arguments: " + repr(args))
 elif tool == "xcodebuild":
     if args == ["-version"]:
-        print("Xcode 27.2\nBuild version 27B52")
+        print("Xcode 27.3\nBuild version 27C47")
     elif "-showdestinations" in args:
         scheme = args[args.index("-scheme") + 1]
         print('Destinations compatible with the "' + scheme + '" scheme:')
@@ -201,7 +265,7 @@ elif tool == "xcodebuild":
                              "osBuildNumber": "24B8117", "platform": "iOS Simulator"}
             if os.environ.get("SCENARIO") == "wrong-result-runtime":
                 result_device["osBuildNumber"] = "wrong"
-            # Xcode 27.2 counts test methods overall and expanded parameter cases per device.
+            # The result contract counts test methods and expanded parameter cases per device.
             method_count, case_count = {
                 "test": {"App": (89, 101), "ApplicationFoundation": (681, 779),
                          "App-iPadPrivacy": (3, 18), "ViewerInteraction": (2, 2)},
@@ -327,7 +391,7 @@ class DestinationTests(unittest.TestCase):
             output = self.root / "outputs"
             output.write_text("")
             env = dict(self.env, RUNNER_OS="macOS", RUNNER_ARCH="ARM64")
-            result = subprocess.run([ROOT / "Scripts/verify-xcode-27.2-destination.sh", "--cache-identity"],
+            result = subprocess.run([ROOT / "Scripts/verify-xcode-27.3-destination.sh", "--cache-identity"],
                                     cwd=self.root, env={**env, **changes}, capture_output=True, text=True)
             self.assertEqual(result.returncode == 0, success, result.stderr)
             return dict(line.split("=", 1) for line in output.read_text().splitlines())
@@ -530,7 +594,7 @@ Path.open = fail_staged_read
 
     def verify(self, expected="", destination=NAME, execute=False, flags=(), actions=("test",)):
         self.write_inventory()
-        command = ["bash", str(ROOT / "Scripts/verify-xcode-27.2-destination.sh"), destination, expected]
+        command = ["bash", str(ROOT / "Scripts/verify-xcode-27.3-destination.sh"), destination, expected]
         if execute:
             command += ["--", "xcodebuild", *flags, "-workspace", "App.xcworkspace", "-scheme", "App", *actions]
         return subprocess.run(command, env=self.env, cwd=ROOT, text=True, capture_output=True)

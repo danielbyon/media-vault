@@ -4,7 +4,7 @@ set -euo pipefail
 expected_runtime_line='iOS 27.2 (27.2 - 24B8117) - com.apple.CoreSimulator.SimRuntime.iOS-27-2'
 
 if [[ -z "${DEVELOPER_DIR:-}" ]]; then
-  printf '%s\n' 'DEVELOPER_DIR must identify the verified Xcode 27.2 installation.' >&2
+  printf '%s\n' 'DEVELOPER_DIR must identify the verified Xcode 27.3 installation.' >&2
   exit 1
 fi
 

@@ -1,8 +1,8 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := all
 
-XCODE_WRAPPER := ./Scripts/with-xcode-27.2.sh
-DESTINATION_VERIFIER := ./Scripts/verify-xcode-27.2-destination.sh
+XCODE_WRAPPER := ./Scripts/with-xcode-27.3.sh
+DESTINATION_VERIFIER := ./Scripts/verify-xcode-27.3-destination.sh
 # CI may supply verified device IDs; local runs resolve one per destination.
 VERIFIED_SIMULATOR_UDID ?=
 VERIFIED_IPAD_SIMULATOR_UDID ?=
@@ -299,4 +299,4 @@ verify-snapshot-destination:
 destination-test:
 	python3 -B ./Scripts/tests/test-test-selection.py
 	python3 -B ./Scripts/tests/test-snapshot-captures.py
-	python3 -B ./Scripts/tests/test-xcode-27.2-destination.py
+	python3 -B ./Scripts/tests/test-xcode-27.3-destination.py

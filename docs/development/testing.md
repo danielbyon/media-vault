@@ -5,11 +5,11 @@ a test. The [test and qualification audit](../testing-audit.md) identifies the
 test families, their required arguments and captures, and the checks that run
 separately from CI.
 
-Local and CI test gates require Xcode 27.2 release build `27B52` and the iOS
-27.2 simulator runtime build `24B8117`. The toolchain wrapper checks both before
-running a command and stops if either is missing. It does not download simulator
-runtimes. CI also records the runner image, source revision, and selected
-simulator UDID.
+Local and CI test gates require Xcode 27.3 release build `27C47` and the iOS
+27.2 simulator runtime build `24B8117`. The toolchain wrapper checks the Xcode
+version and SDKs, then checks the simulator runtime before running a command. It
+does not download simulator runtimes. CI also records the runner image, source
+revision, and selected simulator UDID.
 
 Three test commands run as blocking CI gates. `make test` checks functional
 behavior on iPhone and hosted privacy behavior on iPad.
@@ -247,7 +247,7 @@ The hosted Layer C selector is:
 The separate shell UI command targets the simulator's default layout:
 
 ```sh
-./Scripts/with-xcode-27.2.sh xcodebuild \
+./Scripts/with-xcode-27.3.sh xcodebuild \
   -workspace App.xcworkspace \
   -scheme BrowserTabOverviewUITests \
   -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' \
@@ -551,7 +551,7 @@ succeeds. [Retention action](../../.github/actions/retain-test-evidence/action.y
 The functional job has an 80-minute budget. Both snapshot jobs allow 45
 minutes for Make within a 60-minute job, leaving time to upload after a test
 step timeout. If preflight fails before any tests start, use the job log to
-check the destination, Xcode 27.2 build `27B52` and runtime build `24B8117`.
+  check the destination, Xcode 27.3 build `27C47` and runtime build `24B8117`.
 A successful automated comparison establishes agreement with the reviewed
 reference. The owner decides whether that reference depicts the intended appearance.
 
@@ -574,7 +574,7 @@ and rechecks simulator availability, then executes
 the expected and resolved names, runtime identifier and build, UDID, and executed
 command. A device that becomes unavailable causes that invocation to fail.
 
-The [destination helper](../../Scripts/resolve-xcode-27.2-destination.py)
+The [destination helper](../../Scripts/resolve-xcode-27.3-destination.py)
 passes `-skipMacroValidation` exactly once for builds and tests, including
 `test -enumerate-tests`. It leaves inspection commands and enumeration with
 `test-without-building` alone. It preserves option values, even filenames
