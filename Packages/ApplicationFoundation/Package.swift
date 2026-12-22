@@ -47,7 +47,7 @@ let package = Package(
         ),
         .package(
             url: "https://github.com/pointfreeco/swift-dependencies",
-            exact: "1.17.1",
+            exact: "1.17.2",
         ),
         .package(
             url: "https://github.com/pointfreeco/swift-snapshot-testing",
