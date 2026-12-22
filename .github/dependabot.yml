@@ -8,7 +8,13 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: github.com/pointfreeco/swift-composable-architecture
+      - dependency-name: github.com/pointfreeco/swift-snapshot-testing
   - package-ecosystem: swift
     directory: /Packages/ApplicationFoundation
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: github.com/pointfreeco/swift-composable-architecture
+      - dependency-name: github.com/pointfreeco/swift-snapshot-testing
