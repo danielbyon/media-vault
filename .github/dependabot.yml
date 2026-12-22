@@ -4,3 +4,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  - package-ecosystem: swift
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: swift
+    directory: /Packages/ApplicationFoundation
+    schedule:
+      interval: weekly
