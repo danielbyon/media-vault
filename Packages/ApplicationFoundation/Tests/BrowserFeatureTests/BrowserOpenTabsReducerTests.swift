@@ -428,6 +428,8 @@ struct BrowserOpenTabsReducerTests {
 
         await store.send(.browserEntered)
         #expect(store.state.openTabsEntryLifecycle == .waitingForProfile)
+        await store.send(.browserEntered)
+        #expect(store.state.openTabsEntryLifecycle == .waitingForProfile)
         #expect(loadCount.value == 0)
 
         await store.send(.profileInitializationRequested)
