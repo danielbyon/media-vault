@@ -169,7 +169,7 @@ def main(arguments):
     separator = arguments.index("--") if "--" in arguments else len(arguments)
     selection, command = arguments[:separator], arguments[separator + 1:]
     if not 1 <= len(selection) <= 2 or (separator < len(arguments) and not command):
-        raise ValueError("Usage: verify-xcode-27.2-destination.sh <destination or name> [expected UDID]"
+        raise ValueError("Usage: verify-xcode-27.3-destination.sh <destination or name> [expected UDID]"
                          " [-- xcodebuild <options> <action>]")
     if command and (command[0] != "xcodebuild" or any(
             item == "-destination" or item.startswith("-destination=") for item in command[1:])):

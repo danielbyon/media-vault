@@ -24,7 +24,7 @@ jobs:
     # for an unspecified reason. An 80-minute budget leaves 16m22s over that.
     timeout-minutes: 80
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.3.0.app/Contents/Developer
       TEST_RESULTS_DIRECTORY: ${{ github.workspace }}/.build/TestResults/run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
 
     steps:
@@ -36,7 +36,7 @@ jobs:
       - &cache_identity
         name: Identify dependencies before Xcode resolves the workspace
         id: identity
-        run: ./Scripts/with-xcode-27.2.sh ./Scripts/verify-xcode-27.2-destination.sh --cache-identity
+        run: ./Scripts/with-xcode-27.3.sh ./Scripts/verify-xcode-27.3-destination.sh --cache-identity
 
       - &restore_packages
         name: Restore swiftpm cache
@@ -292,7 +292,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 60
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.3.0.app/Contents/Developer
       TEST_RESULTS_DIRECTORY: ${{ github.workspace }}/.build/TestResults/run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
 
     steps:
@@ -341,7 +341,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 60
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.3.0.app/Contents/Developer
       TEST_RESULTS_DIRECTORY: ${{ github.workspace }}/.build/NativeSnapshotResults/run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
 
     steps:

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-expected_version="27.2"
-expected_build="27B52"
+expected_version="27.3"
+expected_build="27C47"
 
 validate_developer_directory() {
   local developer_directory="$1"
@@ -35,9 +35,9 @@ validate_developer_directory() {
     printf 'Unable to list SDKs from %s:\n%s\n' "$xcodebuild_path" "$sdk_output" >&2
     return 1
   fi
-  if ! grep -Fq 'iphoneos27.2' <<<"$sdk_output" \
-    || ! grep -Fq 'iphonesimulator27.2' <<<"$sdk_output"; then
-    printf 'Xcode %s build %s at %s does not provide both iOS 27.2 SDKs.\n' \
+  if ! grep -Fq 'iphoneos27.3' <<<"$sdk_output" \
+    || ! grep -Fq 'iphonesimulator27.3' <<<"$sdk_output"; then
+    printf 'Xcode %s build %s at %s does not provide both iOS 27.3 SDKs.\n' \
       "$expected_version" "$expected_build" "$developer_directory" >&2
     return 1
   fi
@@ -51,9 +51,9 @@ fi
 
 observations=""
 for developer_directory in \
-  /Applications/Xcode-27.2.0.app/Contents/Developer \
-  /Applications/Xcode_27.2.0.app/Contents/Developer \
-  /Applications/Xcode_27.2.app/Contents/Developer; do
+  /Applications/Xcode-27.3.0.app/Contents/Developer \
+  /Applications/Xcode_27.3.0.app/Contents/Developer \
+  /Applications/Xcode_27.3.app/Contents/Developer; do
   [[ -d "$developer_directory" ]] || continue
   if observation=$(validate_developer_directory "$developer_directory" 2>&1); then
     printf '%s\n' "$developer_directory"
@@ -62,11 +62,11 @@ for developer_directory in \
   observations+="$observation"$'\n'
 done
 
-printf 'Xcode 27.2 release build %s is required. Set DEVELOPER_DIR to its Developer directory.\n' \
+printf 'Xcode 27.3 release build %s is required. Set DEVELOPER_DIR to its Developer directory.\n' \
   "$expected_build" >&2
 if [[ -n "$observations" ]]; then
   printf '%s' "$observations" >&2
 else
-  printf '%s\n' 'No supported Xcode 27.2 installation was found under /Applications.' >&2
+  printf '%s\n' 'No supported Xcode 27.3 installation was found under /Applications.' >&2
 fi
 exit 1
