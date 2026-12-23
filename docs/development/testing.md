@@ -158,6 +158,25 @@ five snapshot suites:
 4. `BrowserFeatureTests/BrowserViewSnapshotTests`
 5. `PresentationSupportTests/ScenePrivacyCoverCalculatorSnapshotTests`
 
+The functional iPhone package selection includes `CalculatorDatabaseSnapshotTests`.
+Its first load creates the table. Compare the empty database with GRDBSnapshotTesting
+so a changed column, missing constraint or unexpected default row is visible in
+[`freshCalculatorSchema.1.txt`](../../Packages/ApplicationFoundation/Tests/CalculatorFeatureTests/__Snapshots__/CalculatorDatabaseSnapshotTests/freshCalculatorSchema.1.txt).
+Check saved values through the production decoder after closing and reopening
+the file. JSON key order has no bearing on the restored calculator state.
+
+Keep `record: .never` throughout. For an approved new database reference, run
+only the named comparison locally and retain the initial missing-reference
+failure. SnapshotTesting attaches the candidate to the Xcode test result
+without writing the reference file.
+
+Export the attachment and compare its contents with the expected schema.
+If they match, copy the file unchanged to the approved reference path.
+For `freshCalculatorSchema`, use the exact path linked above. Review the
+full change list, then immediately rerun the same comparison with recording
+disabled and confirm it passes. An accepted reference can change only with
+approval of the contract change and review of its diff.
+
 The original functional-gate baseline recorded 77 passing App tests and 446
 passing ApplicationFoundation tests. These are baseline counts, not results
 for the current candidate. `make test` also runs the sentinel-occlusion test
