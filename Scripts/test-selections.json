@@ -592,6 +592,15 @@
           "copyAndPasteAreInjected()": {},
           "malformedPasteFailsSafely()": {}
         },
+        "CalculatorFeatureTests/CalculatorDatabaseSnapshotTests": {
+          "calculatorDatabaseRejectsAdditionalRows()": {},
+          "calculatorSnapshotSurvivesClosedDatabase()": {},
+          "freshCalculatorSchema()": {},
+          "malformedCalculatorPayloadRemainsIntact(_:)": {
+            ".invalidBase64": "2e696e76616c6964426173653634",
+            ".invalidJSON": "2e696e76616c69644a534f4e"
+          }
+        },
         "CalculatorFeatureTests/CalculatorDecoyAdapterTests": {
           "acceptedCandidateDoesNotReachCalculatorStateOrPersistence()": {},
           "calculatorDefinitionDeclaresItsSupportedTriggers()": {},
