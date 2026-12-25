@@ -2270,7 +2270,10 @@ struct MediaLibraryImportTests {
             outcome = try await environment.importer.importFile(at: environment.sourceURL)
         } catch {
             let failedEntry = try await environment.store.ingestionJournal.snapshot().entries.first
-            #expect(failedEntry?.state == .received, "Failure left journal at \(String(describing: failedEntry?.state))")
+            #expect(
+                failedEntry?.state == .received,
+                "Failure left journal at \(String(describing: failedEntry?.state))",
+            )
             throw error
         }
 
@@ -2286,7 +2289,8 @@ struct MediaLibraryImportTests {
 
     @Test("Current-format accepted timestamp recovers after SQLite reopen")
     func currentFormatAcceptedTimestampRecoversAfterSQLiteReopen() async throws {
-        let root = FileManager.default.temporaryDirectory
+        let root = FileManager.default
+            .temporaryDirectory
             .appendingPathComponent("accepted-timestamp-reopen-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }

@@ -15,7 +15,7 @@ import sys
 from urllib.parse import unquote
 
 
-BUNDLES = ("Unit test bundle", "UI test bundle")
+BUNDLES = ("Unit test bundle",)
 RUNS = ("Test Case Run", "Repetition")
 WRAPPERS = ("Device", "Test Plan Configuration", "Test Suite")
 INVENTORY = Path(__file__).with_name("test-selections.json")
@@ -151,6 +151,8 @@ def validate_selection(tree, profile, device_id, runtime, *, summary=None):
     expected = {f"{suite}/{method}": rows for suite, methods in profile["suites"].items()
                 for method, rows in methods.items()}
     bundles = child_nodes(plans[0])
+    if any(bundle.get("nodeType") == "UI test bundle" for bundle in bundles):
+        raise ValueError("unexpected UI test bundle")
     expected_bundles = {suite.split("/", 1)[0] for suite in profile["suites"]}
     actual_bundles = [bundle["name"] for bundle in bundles]
     if set(actual_bundles) - expected_bundles or len(actual_bundles) != len(set(actual_bundles)):

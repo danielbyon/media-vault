@@ -507,16 +507,25 @@ struct BrowserTabTests {
         let adapter = BrowserTabOverviewScrollPosition(persistedPosition: first)
 
         #expect(!adapter.isPersistedTargetFullyVisible)
+        #expect(!adapter.scrollObservation.state.isSettled)
         adapter.updatePersistedTargetVisibility(true)
         #expect(adapter.isPersistedTargetFullyVisible)
+        #expect(adapter.scrollObservation.state.isSettled)
+
+        adapter.updateScrollPhase(.interacting)
+        #expect(!adapter.scrollObservation.state.isSettled)
+        adapter.updateScrollPhase(.idle)
+        #expect(adapter.scrollObservation.state.isSettled)
 
         #expect(adapter.synchronize(with: second, liveTabIDs: [first, second]))
         #expect(!adapter.isPersistedTargetFullyVisible)
+        #expect(!adapter.scrollObservation.state.isSettled)
         adapter.updatePersistedTargetVisibility(true)
         #expect(adapter.isPersistedTargetFullyVisible)
 
         adapter.restore(with: first, liveTabIDs: [first, second])
         #expect(!adapter.isPersistedTargetFullyVisible)
+        #expect(!adapter.scrollObservation.state.isSettled)
     }
 
     @Test("Reducer-owned restoration and reconciliation targets ignore exact binding echoes")

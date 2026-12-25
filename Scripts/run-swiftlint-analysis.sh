@@ -64,7 +64,6 @@ trap 'exit 143' INT TERM
 compiler_log="$analysis_directory/compiler.log"
 app_derived_data="$analysis_directory/DerivedData/App"
 package_derived_data="$analysis_directory/DerivedData/ApplicationFoundation"
-overview_ui_test_derived_data="$analysis_directory/DerivedData/BrowserTabOverviewUITests"
 : > "$compiler_log"
 
 run_xcodebuild() {
@@ -87,18 +86,6 @@ run_xcodebuild \
   -destination "$iphone_destination" \
   -clonedSourcePackagesDirPath "$source_packages_directory" \
   -derivedDataPath "$package_derived_data" \
-  clean build-for-testing
-
-# The overview UI test target has its own scheme; the `App` scheme does not build
-# it, so this invocation is what makes its host and test sources appear in the
-# compiler log analyzed below.
-run_xcodebuild \
-  -workspace "$repository_root/App.xcworkspace" \
-  -scheme BrowserTabOverviewUITests \
-  -configuration Debug \
-  -destination "$iphone_destination" \
-  -clonedSourcePackagesDirPath "$source_packages_directory" \
-  -derivedDataPath "$overview_ui_test_derived_data" \
   clean build-for-testing
 
 cd "$repository_root"
@@ -210,8 +197,8 @@ for analyzer_rule in "${analyzer_rules[@]}"; do
     printf '%s\n' "SwiftLint analyzer rule '$analyzer_rule' printed no completion summary (exit status $analysis_status); treating the pass as failed." >&2
     exit 1
   fi
-  rule_violations=$(printf '%s\n' "$summary_line" | sed -n 's/^Done analyzing! Found \([0-9][0-9]*\) violations,.*$/\1/p')
-  rule_files=$(printf '%s\n' "$summary_line" | sed -n 's/^Done analyzing! Found [0-9][0-9]* violations, [0-9][0-9]* serious in \([0-9][0-9]*\) files\{0,1\}\.$/\1/p')
+  rule_violations=$(printf '%s\n' "$summary_line" | sed -n 's/^Done analyzing! Found \([0-9][0-9]*\) violations\{0,1\},.*$/\1/p')
+  rule_files=$(printf '%s\n' "$summary_line" | sed -n 's/^Done analyzing! Found [0-9][0-9]* violations\{0,1\}, [0-9][0-9]* serious in \([0-9][0-9]*\) files\{0,1\}\.$/\1/p')
   if [ -z "$rule_violations" ] || [ -z "$rule_files" ]; then
     printf '%s\n' "SwiftLint analyzer rule '$analyzer_rule' printed an unrecognized summary: $summary_line" >&2
     exit 1

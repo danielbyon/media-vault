@@ -1129,15 +1129,6 @@
         }
       }
     },
-    "viewer-ui": {
-      "scheme": "BrowserTabOverviewUITests",
-      "suites": {
-        "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests": {
-          "testGridPreferenceAlertWaitsForViewerDismissal()": {},
-          "testMediaViewerNativeGesturesAndChrome()": {}
-        }
-      }
-    },
     "canonical-app": {
       "scheme": "App",
       "suites": {
@@ -1235,27 +1226,38 @@
     }
   },
   "separatelySelectable": [
-    "AppHostedTests/AppHostedUITests/MediaGridPreferencesProtectionTests/atomicPublicationPreservesVaultProtection()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testAuthenticatedShellTabsAreAccessibleAndChangeDestinations()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testCompactLibraryFavoritesAndAlbumActionsRemainAvailable()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testContextualQuotaUpgradePresentationCapturesSimulatorEvidence()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testDismissingOnePreferenceAlertShowsTheNextQueuedAlert()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testFailedPreferenceSaveShowsAlertAndKeepsSessionChoice()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testLibraryGridOptionsAreAccessibleAndChangePreferences()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testPersistentLockControlIsAccessibleAcrossAuthenticatedDestinations()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testReducerAnchorRestorationDoesNotPersistProgrammaticScrollEchoes()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testRevokedEntitlementPresentationCapturesSimulatorEvidence()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testSettingsLockReturnsToCalculatorFromTopLevelAndBrowserSettings()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementAlreadyVisibleControlFixtureC()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementCompactAlreadyVisibleControlFixtureC()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementCompactControlFixtureB()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementCompactRegressionFixtureA()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementControlFixtureB()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementRegressionFixtureA()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testTabRemovalReconciliationDoesNotPersistProgrammaticScrollEchoes()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testUnavailablePreferenceLoadShowsAlertAndKeepsSessionChoice()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testUserScrollCommitsLogicalAnchorThroughStablePositionCallback()",
-    "BrowserTabOverviewUITests/CalculatorHardwareKeyboardUITests/testCalculatorControlsExposeAccessibleNamesAndActions()",
-    "BrowserTabOverviewUITests/CalculatorHardwareKeyboardUITests/testHardwareKeyboardUsesCalculatorActionsAndPreservesNativeActivation()"
-  ]
+    "AppHostedTests/AppHostedUITests/MediaGridPreferencesProtectionTests/atomicPublicationPreservesVaultProtection()"
+  ],
+  "historicalXCUITestReferences": {
+    "status": "reference-only-not-executed",
+    "formerScheme": "BrowserTabOverviewUITests",
+    "formerResultBundle": "ViewerInteraction.xcresult",
+    "formerMandatorySelectors": [
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testGridPreferenceAlertWaitsForViewerDismissal()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testMediaViewerNativeGesturesAndChrome()"
+    ],
+    "formerSeparatelySelectableSelectors": [
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testAuthenticatedShellTabsAreAccessibleAndChangeDestinations()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testCompactLibraryFavoritesAndAlbumActionsRemainAvailable()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testContextualQuotaUpgradePresentationCapturesSimulatorEvidence()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testDismissingOnePreferenceAlertShowsTheNextQueuedAlert()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testFailedPreferenceSaveShowsAlertAndKeepsSessionChoice()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testLibraryGridOptionsAreAccessibleAndChangePreferences()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testPersistentLockControlIsAccessibleAcrossAuthenticatedDestinations()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testReducerAnchorRestorationDoesNotPersistProgrammaticScrollEchoes()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testRevokedEntitlementPresentationCapturesSimulatorEvidence()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testSettingsLockReturnsToCalculatorFromTopLevelAndBrowserSettings()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementAlreadyVisibleControlFixtureC()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementCompactAlreadyVisibleControlFixtureC()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementCompactControlFixtureB()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementCompactRegressionFixtureA()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementControlFixtureB()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementRegressionFixtureA()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testTabRemovalReconciliationDoesNotPersistProgrammaticScrollEchoes()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testUnavailablePreferenceLoadShowsAlertAndKeepsSessionChoice()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testUserScrollCommitsLogicalAnchorThroughStablePositionCallback()",
+      "BrowserTabOverviewUITests/CalculatorHardwareKeyboardUITests/testCalculatorControlsExposeAccessibleNamesAndActions()",
+      "BrowserTabOverviewUITests/CalculatorHardwareKeyboardUITests/testHardwareKeyboardUsesCalculatorActionsAndPreservesNativeActivation()"
+    ]
+  }
 }

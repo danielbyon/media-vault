@@ -468,8 +468,6 @@
 			targets = (
 				D10000000000000000000001 /* App */,
 				D10000000000000000000002 /* AppTests */,
-				D10000000000000000000003 /* BrowserTabOverviewUITestHost */,
-				D10000000000000000000004 /* BrowserTabOverviewUITests */,
 				D10000000000000000000005 /* AppHostedTestHost */,
 				D10000000000000000000006 /* AppHostedTests */,
 			);
