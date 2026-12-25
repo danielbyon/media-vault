@@ -28,9 +28,6 @@ HOSTED_PROTECTION_TEST := AppHostedTests/AppHostedUITests/MediaGridPreferencesPr
 APP_HOSTED_VIEWER_PRIVACY_TESTS := \
 	AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/nativeConcealmentRetiresViewerToken(_:) \
 	$(APP_HOSTED_VIEWER_PIXELS_TEST)
-VIEWER_UI_TESTS := \
-	BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testMediaViewerNativeGesturesAndChrome \
-	BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testGridPreferenceAlertWaitsForViewerDismissal
 PACKAGE_SNAPSHOT_SUITES := \
 	AppFeatureTests/VaultFeatureViewSnapshotTests \
 	CalculatorFeatureTests/CalculatorViewSnapshotTests \
@@ -109,8 +106,6 @@ test:
 	$(call validate_test_result,$$result_root/App.xcresult,$$simulator_udid); \
 	$(XCODE_WRAPPER) $(DESTINATION_VERIFIER) '$(IPAD_DESTINATION)' "$$ipad_simulator_udid" -- xcodebuild $(XCODEBUILD_OPTIONS) -workspace App.xcworkspace -scheme App -configuration Debug -clonedSourcePackagesDirPath "$(SOURCE_PACKAGES_DIRECTORY)" -derivedDataPath "$$test_root/App" -resultBundlePath "$$result_root/App-iPadPrivacy.xcresult" -parallel-testing-enabled NO -only-testing:'$(APP_HOSTED_PRIVACY_OCCLUSION_TEST)' $(foreach test,$(APP_HOSTED_VIEWER_PRIVACY_TESTS),-only-testing:'$(test)') test-without-building; \
 	$(call validate_test_result,$$result_root/App-iPadPrivacy.xcresult,$$ipad_simulator_udid); \
-	$(XCODE_WRAPPER) $(DESTINATION_VERIFIER) '$(IPHONE_DESTINATION)' "$$simulator_udid" -- xcodebuild $(XCODEBUILD_OPTIONS) -workspace App.xcworkspace -scheme BrowserTabOverviewUITests -configuration Debug -clonedSourcePackagesDirPath "$(SOURCE_PACKAGES_DIRECTORY)" -derivedDataPath "$$test_root/App" -resultBundlePath "$$result_root/ViewerInteraction.xcresult" -parallel-testing-enabled NO $(foreach test,$(VIEWER_UI_TESTS),-only-testing:$(test)) test; \
-	$(call validate_test_result,$$result_root/ViewerInteraction.xcresult,$$simulator_udid); \
 	$(XCODE_WRAPPER) $(DESTINATION_VERIFIER) '$(IPHONE_DESTINATION)' "$$simulator_udid" -- xcodebuild $(XCODEBUILD_OPTIONS) -workspace $(PACKAGE_WORKSPACE) -scheme $(PACKAGE_SCHEME) -configuration Debug -clonedSourcePackagesDirPath "$(SOURCE_PACKAGES_DIRECTORY)" -derivedDataPath "$$test_root/ApplicationFoundation" -resultBundlePath "$$result_root/ApplicationFoundation.xcresult" $(foreach suite,$(PACKAGE_SNAPSHOT_SUITES),-skip-testing:$(suite)) test; \
 	$(call validate_test_result,$$result_root/ApplicationFoundation.xcresult,$$simulator_udid)
 

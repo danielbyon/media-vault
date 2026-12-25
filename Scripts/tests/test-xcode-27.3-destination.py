@@ -129,7 +129,7 @@ elif tool == "xcrun":
         # must also expose an accidentally added method when a recipe drops a skip or filter.
         inventory = json.loads(pathlib.Path("Scripts/test-selections.json").read_text())
         catalog = {}
-        profiles = ["functional-app", "functional-package", "viewer-ui", "canonical-app", "canonical-package"]
+        profiles = ["functional-app", "functional-package", "canonical-app", "canonical-package"]
         if device["name"].startswith("iPad"):
             profiles.append("ipad-privacy")
         for name in profiles:
@@ -138,7 +138,7 @@ elif tool == "xcrun":
                 for suite, methods in profile["suites"].items():
                     catalog.update({suite + "/" + method: rows for method, rows in methods.items()})
         for method in inventory["separatelySelectable"]:
-            if scheme == ("BrowserTabOverviewUITests" if method.startswith("BrowserTabOverviewUITests/") else "App"):
+            if scheme == "App":
                 catalog[method] = {}
 
         def matches(selector, method):
@@ -161,7 +161,6 @@ elif tool == "xcrun":
         root_image = "AppTests/RootSurfaceSnapshotTests/compactPhoneSnapshot()"
         host = "AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/"
         snapshots = "MediaLibraryTests/MediaLibrarySnapshotTests/"
-        viewer = "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testMediaViewerNativeGesturesAndChrome()"
         omissions = {
             "missing-root-method": root_image,
             "missing-hosted-snapshot-method": host + "rootPresentationSnapshotsCoverPrimaryShellStates()",
@@ -169,7 +168,6 @@ elif tool == "xcrun":
             "missing-snapshot-sibling": "AppFeatureTests/VaultFeatureViewSnapshotTests/authenticationLargePhone()",
             "missing-protection": "MediaLibraryTests/MediaGridPreferencesStoreTests/atomicPublicationPreservesVaultProtection()",
             "missing-functional-hosted-method": "AppHostedTests/AppHostedUITests/AppHostedBrowserProfileTests/browserMountRestoresSelectedTabAfterEntry()",
-            "missing-native-gesture": viewer,
         }
         if scenario in omissions:
             selected.pop(omissions[scenario], None)
@@ -178,16 +176,6 @@ elif tool == "xcrun":
         if scenario == "duplicate-root-method" and root_image in selected:
             selected[root_image + "#duplicate"] = selected[root_image]
         repetitions = [dict(nodeType="Repetition", name=str(n), result="Passed") for n in (1, 2)]
-        if viewer in selected:
-            runs = selected[viewer]["children"]
-            if scenario == "duplicate-viewer-run":
-                runs.extend(repetitions)
-            if scenario == "nested-duplicate-viewer-run":
-                runs.append(dict(nodeType="Device", children=[dict(nodeType="Test Plan Configuration", children=repetitions)]))
-            if scenario == "failed-nested-wrapper":
-                runs.append(dict(nodeType="Test Suite", result="Failed", children=repetitions[:1]))
-            if scenario == "missing-run-result":
-                runs.append(dict(nodeType="Test Case Run"))
         if bundle.stem == "App-iPadPrivacy":
             pixels = selected[host + "nativeConcealmentOccludesLoadedViewer(_:_:)"]["children"]
             if scenario == "nested-privacy-argument":
@@ -211,14 +199,18 @@ elif tool == "xcrun":
             suite = method.rsplit("/", 1)[0]
             target = suite.split("/", 1)[0]
             if target not in bundles:
-                kind = "UI test bundle" if target == "BrowserTabOverviewUITests" else "Unit test bundle"
-                bundles[target] = dict(nodeType=kind, name=target, result="Passed",
+                bundles[target] = dict(nodeType="Unit test bundle", name=target, result="Passed",
                                        nodeIdentifierURL=base_url + target, children=[])
             if suite not in suites:
                 suites[suite] = dict(nodeType="Test Suite", name=suite, result="Passed",
                                      nodeIdentifierURL=base_url + suite, children=[])
                 bundles[target]["children"].append(suites[suite])
             suites[suite]["children"].append(case)
+        if scenario == "unexpected-ui-bundle" and bundle.stem == "App":
+            bundles["BrowserTabOverviewUITests"] = dict(
+                nodeType="UI test bundle", name="BrowserTabOverviewUITests", result="Passed",
+                nodeIdentifierURL=base_url + "BrowserTabOverviewUITests", children=[],
+            )
         result_device = dict(deviceId=udid, osVersion="27.2", platform="iOS Simulator")
         if scenario == "wrong-selection-device":
             result_device["deviceId"] = "33333333-3333-4333-8333-333333333333"
@@ -227,7 +219,7 @@ elif tool == "xcrun":
         plan = dict(nodeType="Test Plan", name=scheme, result="Passed", children=list(bundles.values()))
         print("{" if scenario == "unreadable-selection" else json.dumps(dict(testNodes=[plan], devices=[result_device])))
         failed_bundles = {"selection-command-failed": "App", "package-selection-command-failed": "ApplicationFoundation",
-                          "privacy-selection-command-failed": "App-iPadPrivacy", "viewer-selection-command-failed": "ViewerInteraction",
+                          "privacy-selection-command-failed": "App-iPadPrivacy",
                           "native-root-selection-command-failed": "AppTests", "native-hosted-selection-command-failed": "AppHostedTests"}
         if failed_bundles.get(scenario) == bundle.stem:
             sys.exit("fixture could not export selection for " + bundle.stem)
@@ -268,7 +260,7 @@ elif tool == "xcodebuild":
             # The result contract counts test methods and expanded parameter cases per device.
             method_count, case_count = {
                 "test": {"App": (89, 101), "ApplicationFoundation": (681, 779),
-                         "App-iPadPrivacy": (3, 18), "ViewerInteraction": (2, 2)},
+                         "App-iPadPrivacy": (3, 18)},
                 "test-snapshots": {"App": (5, 5), "ApplicationFoundation": (47, 47)},
                 "test-native-snapshots": {"AppTests": (4, 4), "AppHostedTests": (1, 1)},
             }[os.environ["TEST_EVIDENCE_COMMAND"]][bundle.stem]
@@ -781,9 +773,8 @@ Path.open = fail_staged_read
                         self.destination(name=NAME, udid=UDID),
                         self.destination(name=ipad_name, udid=ipad_udid),
                     ]
-                    expected_schemes = ["App", "App", "App", "BrowserTabOverviewUITests",
-                                        "ApplicationFoundation-Package"]
-                    expected_udids = [UDID, UDID, ipad_udid, UDID, UDID]
+                    expected_schemes = ["App", "App", "App", "ApplicationFoundation-Package"]
+                    expected_udids = [UDID, UDID, ipad_udid, UDID]
                 else:
                     self.devices = {"devices": {RUNTIME: [self.device(name=ipad_name)]}}
                     self.destinations = [self.destination(name=ipad_name)]
@@ -818,8 +809,7 @@ Path.open = fail_staged_read
                                   for args in commands], expected_udids)
                 if target == "test":
                     self.assertEqual([command[-1] for command in commands],
-                                     ["build-for-testing", "test-without-building", "test-without-building",
-                                      "test", "test"])
+                                     ["build-for-testing", "test-without-building", "test-without-building", "test"])
                     app_builds = [args[args.index("-derivedDataPath") + 1]
                                   for args in (commands[0], commands[1], commands[2])]
                     self.assertEqual(len(set(app_builds)), 1)
@@ -835,22 +825,6 @@ Path.open = fail_staged_read
                         "nativeConcealmentOccludesLoadedViewer(_:_:)",
                         commands[2],
                     )
-                    viewer_suite = "-only-testing:BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/"
-                    self.assertEqual(
-                        [arg for arg in commands[3] if arg.startswith("-only-testing:")],
-                        [
-                            viewer_suite + "testMediaViewerNativeGesturesAndChrome",
-                            viewer_suite + "testGridPreferenceAlertWaitsForViewerDismissal",
-                        ],
-                    )
-                    missing_viewer = subprocess.run(
-                        [MAKE, target, f"XCODE_WRAPPER={self.wrapper}",
-                         f"VERIFIED_SIMULATOR_UDID={UDID}", f"PATH={self.env['PATH']}"],
-                        cwd=checkout, env=dict(self.env, SCENARIO="missing-viewer-case"),
-                        text=True, capture_output=True,
-                    )
-                    self.assertNotEqual(missing_viewer.returncode, 0)
-                    self.assertIn("expected 14 distinct passing cases", missing_viewer.stderr)
 
 
     def test_make_retains_independent_results_before_package_failure(self):
@@ -881,7 +855,7 @@ Path.open = fail_staged_read
         bundles = [Path(args[args.index("-resultBundlePath") + 1]) for args in self.executions()
                    if "-resultBundlePath" in args]
         self.assertEqual([bundle.stem for bundle in bundles],
-                         ["App", "App-iPadPrivacy", "ViewerInteraction", "ApplicationFoundation"])
+                         ["App", "App-iPadPrivacy", "ApplicationFoundation"])
         run, = evidence.glob("xcodebuild-test.*")
         for bundle in bundles:
             self.assertEqual(bundle.parent, run)
@@ -929,14 +903,12 @@ Path.open = fail_staged_read
         self.write_inventory()
         environments = (
             ("test", "duplicate-case"), ("test", "skip-layout"), ("test", "fail-retirement"),
-            ("test", "missing-protection"), ("test", "duplicate-viewer-run"),
-            ("test", "duplicate-privacy-run"), ("test", "nested-duplicate-viewer-run"),
-            ("test", "nested-privacy-argument"), ("test", "missing-run-result"),
-            ("test", "failed-nested-wrapper"),
+            ("test", "missing-protection"), ("test", "duplicate-privacy-run"),
+            ("test", "nested-privacy-argument"), ("test", "missing-viewer-case"),
             ("test", "missing-functional-hosted-method"), ("test", "missing-package-argument"),
-            ("test", "missing-native-gesture"), ("test", "wrong-selection-device"),
+            ("test", "unexpected-ui-bundle"), ("test", "wrong-selection-device"),
             ("test", "wrong-selection-runtime"),
-            ("test", "viewer-selection-command-failed"), ("test", "package-selection-command-failed"),
+            ("test", "package-selection-command-failed"),
             ("test", "privacy-selection-command-failed"), ("test-snapshots", "missing-root-method"),
             ("test-snapshots", "missing-regular-ipad-image"),
             ("test-snapshots", "missing-comparison"), ("test-snapshots", "duplicate-comparison-phase"),
@@ -948,6 +920,12 @@ Path.open = fail_staged_read
         )
         hosted_snapshot = "AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/rootPresentationSnapshotsCoverPrimaryShellStates()"
         required_stderr = {
+            "unexpected-ui-bundle": ("unexpected UI test bundle",),
+            "missing-viewer-case": (
+                "expected 14 distinct passing cases for "
+                "AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/"
+                "nativeConcealmentOccludesLoadedViewer(_:_:)",
+            ),
             "missing-comparison": (
                 f"missing comparison: {hosted_snapshot} [expired]",
                 "missing comparison: MediaLibraryTests/MediaLibrarySnapshotTests/adaptiveLibraryGridSnapshots() [comparison]",
@@ -976,7 +954,6 @@ Path.open = fail_staged_read
                     diagnostic = {
                         "missing-functional-hosted-method": "missing required methods (1): AppHostedTests",
                         "missing-package-argument": "distinct passing cases for FoundationTestSupportTests/NativeSnapshotScaleTests/unsupportedScale",
-                        "missing-native-gesture": "missing required methods (1): BrowserTabOverviewUITests",
                         "missing-snapshot-sibling": "missing required methods (1): AppFeatureTests/VaultFeatureViewSnapshotTests/authenticationLargePhone",
                     }.get(scenario, "fixture could not export selection" if scenario.endswith("command-failed")
                           else "Required test selection invalid")

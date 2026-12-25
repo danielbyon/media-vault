@@ -455,7 +455,10 @@ struct BrowserOpenTabsReducerTests {
         #expect(store.state.selectedTabID != initialTabID)
         let restoredTabID = try #require(store.state.selectedTabID)
         let firstLoads = commands.value.compactMap { command -> (BrowserTabID, URL)? in
-            guard case let .load(tabID, url, _) = command else { return nil }
+            guard case let .load(tabID, url, _) = command else {
+                return nil
+            }
+
             return (tabID, url)
         }
         #expect(firstLoads.count == 1)

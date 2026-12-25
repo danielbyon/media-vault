@@ -17,13 +17,24 @@ behavior on iPhone and hosted privacy behavior on iPad.
 baseline. `make test-native-snapshots` qualifies the focused root and hosted
 snapshots at the destination's native scale, defaulting to the 3x iPhone.
 
-The functional gate also runs the still-image viewer's focused interaction
-tests in the `BrowserTabOverviewUITests` scheme. These tests drive UIKit
-gestures through the authenticated shell and check that queued grid alerts
-wait until the viewer closes. The iPad hosted privacy selection checks that
-native scene concealment retires the viewer's presentation token. The
-canonical snapshot gate includes the viewer references in
-`MediaLibrarySnapshotTests`.
+Owner direction for [issue #143](https://github.com/danielbyon/media-vault/issues/143#issuecomment-8061682069)
+disables all XCUITest execution. The dedicated `BrowserTabOverviewUITests`
+scheme is removed from active shared schemes, and its test and host targets
+are detached from the project's active target list. Their Swift source files
+remain unchanged as read-only reference material. `AppHostedTests` remains an
+in-process test bundle under the App scheme; it is not an XCUITest target.
+
+The current functional gate retains only `App`, `App-iPadPrivacy` and
+`ApplicationFoundation` result bundles. The former 23 XCUITest selectors and
+the `ViewerInteraction.xcresult` name remain in the selection manifest as
+reference-only, not executed. F06 selection, destination and retention checks
+remain active for the three functional bundles, including rejection of an
+unexpected UI bundle and a missing non-UI bundle. This cutover adds no replacement coverage. Existing package and AppHosted tests
+still cover deterministic viewer and privacy behavior. The former XCUITest
+claims for native control delivery, complete mounted viewer journeys and alert
+presentation remain open in the active gate. The R9 physical campaign remains stopped: R1 and R2
+are accepted for that exact candidate, R3 and R4 are unverified, and H2 remains
+stopped and unverified. The physical qualification obligations remain in place.
 
 ## Privacy test layers
 
@@ -33,22 +44,22 @@ pixel-perfect full-window images.
 | Layer | Purpose and coverage | Command |
 | --- | --- | --- |
 | A. Policy and session state | `ScenePrivacyCoverPolicyTests`, `RootFeatureTests`, and `VaultShellFeatureTests.navigationStateTracksTabsAndSettings` cover policy transitions, lock timing, cancellation, verification ordering, expired returns, tab selection, and Settings state transitions with deterministic state and clocks. | `make test` |
-| B. UIKit protection behavior | App-hosted `ScenePrivacyCoverTests` exercise the real `RootView`, TCA store, scene, primary window, calculator decoy, and separate cover window. The hosted suites check attachment, occlusion, hit-test and accessibility isolation, reveal ordering, expiry, and cleanup without golden full-window snapshot comparisons. The sentinel-occlusion test runs on both the iPhone and canonical iPad destinations to exercise compact and regular fixtures. `BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests.testAuthenticatedShellTabsAreAccessibleAndChangeDestinations` checks Collections, Browser, and Library navigation in the simulator's default layout; it does not establish the two-layout privacy fixture matrix. | `make test` for hosted behavior; separate `BrowserTabOverviewUITests` selectors below |
+| B. UIKit protection behavior | App-hosted `ScenePrivacyCoverTests` exercise the real `RootView`, TCA store, scene, primary window, calculator decoy, and separate cover window. The hosted suites check attachment, occlusion, hit-test and accessibility isolation, reveal ordering, expiry, and cleanup without golden full-window snapshot comparisons. The sentinel-occlusion test runs on both the iPhone and canonical iPad destinations to exercise compact and regular fixtures. Former shell-navigation XCUITest observations are historical; the current gate does not establish user-driven navigation through native controls. | `make test` for hosted behavior; legacy UI observations are not executed |
 | C. Native presentation snapshots | SnapshotTesting compares production calculator and Library content at compact and regular sizes. Locked and expired states share calculator references; authenticated and resumed states share Library references. The shell's rendered controls are covered by Layer B. Separate calculator snapshots cover the overlay's glyphs, keys, colors, and layout. Comparisons are exact. | `make test-snapshots`; focused root/hosted native-scale checks use `make test-native-snapshots` |
 
 `make test` runs Layer A and the app-hosted part of Layer B. The iPhone
-invocations skip root-surface snapshots, hosted presentation snapshots, and
+invocation skips root-surface snapshots, hosted presentation snapshots, and
 the five package snapshot suites. A separate App invocation on the canonical
 iPad runs sentinel occlusion, viewer-token retirement and loaded-viewer pixel
-occlusion with both compact and regular fixtures. Shell navigation and
-Lock-control UI tests run separately in the `BrowserTabOverviewUITests`
-scheme. `make test-snapshots` runs Layer C and the repository's other exact
-visual suites. UIKit protection is checked through state, accessibility,
-hit-testing, and synthetic private-pixel occlusion assertions.
+occlusion with both compact and regular fixtures. `make test-snapshots` runs
+Layer C and the repository's other exact visual suites. UIKit protection is
+checked through state, accessibility, hit-testing, and synthetic private-pixel
+occlusion assertions. Former shell navigation and Lock-control XCUITests are
+preserved as historical references and are not part of the current gate.
 
 The hosted privacy behavior tests cover compact and regular fixtures in
-`make test`. Shell-control UI tests run in the separate
-`BrowserTabOverviewUITests` scheme.
+`make test`. No XCUITest scheme or selector runs in the current local or CI
+gates.
 
 Fail the hosted test if teardown times out or any restoration or absence
 check fails. Verify that the cover and decoy are gone before detaching the
@@ -57,8 +68,8 @@ every check succeeds. If setup failed, keep that error and report any cleanup
 failures separately.
 
 Layer B privacy fixtures use 320x568 compact and 1024x1366 regular dimensions.
-`BrowserTabOverviewUITests` use simulator-default geometry and do not assert a
-compact/regular trait pair. Layer C regular content snapshots use the 834x1194
+The former `BrowserTabOverviewUITests` used simulator-default geometry and did
+not assert a compact/regular trait pair; those observations are historical. Layer C regular content snapshots use the 834x1194
 iPad Pro fixture. The regular-width layouts use distinct dimensions for the
 behavior and snapshot layers.
 
@@ -123,8 +134,9 @@ The App scheme includes the `AppTests` and `AppHostedTests` test bundles.
 The functional gate builds the Debug App test products once on the verified
 iPhone destination, then runs separate iPhone and iPad selections with
 `test-without-building`. Each selection revalidates its destination and writes
-its own result bundle. The package and viewer interaction selections keep
-their existing build and test commands.
+its own result bundle. The ApplicationFoundation package selection runs on
+iPhone. The current functional result set is `App`, `App-iPadPrivacy` and
+`ApplicationFoundation`; it has no Viewer interaction selection.
 The iPhone App invocation skips the root-surface and hosted presentation
 snapshots, plus the hosted grid-preference protection test. Their selectors
 are:
@@ -164,19 +176,21 @@ for the current candidate. `make test` also runs the sentinel-occlusion test
 on `IPAD_DESTINATION`, which defaults to the canonical iPad Pro 11-inch (M5).
 Set `VERIFIED_IPAD_SIMULATOR_UDID` to select a verified device explicitly.
 The iPad result must contain both sentinel and viewer-token retirement layouts
-and all 14 viewer-pixel surface and layout combinations. The viewer UI result
-must contain both selected methods. Each required test and argument must pass.
-A positive bundle count alone cannot detect a partially matched selection.
+and all 14 viewer-pixel surface and layout combinations. No ViewerInteraction
+bundle is expected or accepted. Each active test and argument must pass. A
+positive bundle count alone cannot detect a partially matched selection.
 
-The viewer gesture test waits for the selected image to zoom, return to fit,
+### Historical Viewer XCUITest observations
+
+The former gesture test waited for the selected image to zoom, return to fit,
 and hold the same presentation geometry across two consecutive display
-samples before reading the Back button's reference rectangle. The opted-in
-test host observes the existing UIKit dismissal pan and samples the pager
-and image in window coordinates. The short drag must begin dismissal, move
-both surfaces down, and end with both surfaces settled at their original
-geometry. The same five-second waiter also requires an exact match for the
-Back rectangle. XCTest keeps the fit, displacement, and reset measurements
-in the result bundle.
+samples before reading the Back button's reference rectangle. Its test host
+observed the UIKit dismissal pan and sampled the pager and image in window
+coordinates. The short drag was required to begin dismissal, move both
+surfaces down, and end with both surfaces settled at their original geometry.
+A shared five-second waiter required an exact Back rectangle match. These
+observations and result bundles are historical; the current gate does not run
+this XCUITest.
 
 For a reused grid cell, check for the placeholder itself. Rejecting only the
 new blue image can miss the old red image still on screen. Test eligible
@@ -230,33 +244,16 @@ default non-window capture. Locked and expired-return states snapshot
 reference identity at compact phone and regular iPad sizes. These images cover
 calculator and Library content, not shell toolbar, tabs, or material surfaces.
 `VaultShellFeatureTests.navigationStateTracksTabsAndSettings` checks tab and
-Settings reducer transitions. The separate `BrowserTabOverviewUITests` scheme
-contains
-`BrowserTabOverviewScrollUITests.testAuthenticatedShellTabsAreAccessibleAndChangeDestinations`,
-which navigates among Collections, Browser, and Library;
-`testPersistentLockControlIsAccessibleAcrossAuthenticatedDestinations`, which
-checks the persistent Lock control in selected authenticated destinations; and
-`testSettingsLockReturnsToCalculatorFromTopLevelAndBrowserSettings`, which
-checks the Settings Lock action from top-level Settings and Browser Settings.
-These UI tests are outside `make test`; they do not prove the two-layout
-fixture matrix or PAC-1/TAC-5, which remain deferred to Issue #59.
-The hosted Layer C selector is:
+Settings reducer transitions.
+
+The former shell selectors covered Collections, Browser and Library
+navigation, the persistent Lock control, and Settings lock behavior. Their
+identities remain in `Scripts/test-selections.json` under
+`historicalXCUITestReferences`; they are not executable selections. This
+historical audit does not establish those native interactions under the
+current gate. The hosted Layer C selector remains:
 
 `-only-testing:'AppHostedTests/AppHostedUITests/ScenePrivacyCoverTests/rootPresentationSnapshotsCoverPrimaryShellStates()'`
-
-The separate shell UI command targets the simulator's default layout:
-
-```sh
-./Scripts/with-xcode-27.3.sh xcodebuild \
-  -workspace App.xcworkspace \
-  -scheme BrowserTabOverviewUITests \
-  -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' \
-  -parallel-testing-enabled NO \
-  -only-testing:BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testAuthenticatedShellTabsAreAccessibleAndChangeDestinations \
-  -only-testing:BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testPersistentLockControlIsAccessibleAcrossAuthenticatedDestinations \
-  -only-testing:BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testSettingsLockReturnsToCalculatorFromTopLevelAndBrowserSettings \
-  test
-```
 
 The ApplicationFoundation scheme runs these five package snapshot suites:
 
@@ -500,7 +497,7 @@ you are investigating. [Tests workflow](../../.github/workflows/tests.yml)
 
 | Actions job | Make command | Required `.xcresult` bundles |
 | --- | --- | --- |
-| `test` · iOS tests | `make test` | `App`, `ApplicationFoundation` and `ViewerInteraction` on iPhone, `App-iPadPrivacy` on iPad |
+| `test` · iOS tests | `make test` | `App` and `ApplicationFoundation` on iPhone; `App-iPadPrivacy` on iPad |
 | `snapshot-qualification` · Snapshot qualification (2x iPad) | `make test-snapshots` | `App` and `ApplicationFoundation` on iPad |
 | `native-snapshot-qualification` · Native snapshot qualification (3x iPhone) | `make test-native-snapshots` | `AppTests` and `AppHostedTests` on iPhone |
 
@@ -538,7 +535,7 @@ Make run for this candidate, job and attempt, and the exact bundle set for
 the command. It checks each bundle against its launch and the independently
 verified destination, then recomputes the digests in its `.validated.json`.
 For the functional job, `App-iPadPrivacy` must match the separately verified
-iPad UDID. The three other bundles must match the iPhone UDID.
+iPad UDID. `App` and `ApplicationFoundation` must match the iPhone UDID.
 
 Validation, upload and reporting each use `always()` so a failed test or
 validation can still leave an artifact for diagnosis. The job summary records

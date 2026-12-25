@@ -365,6 +365,7 @@ struct CollectionIntegrationTests {
             ) else {
                 return nil
             }
+
             return (row["id"], row["resource_id"], row["state"])
         }
         let (assetIDString, resourceIDString, persistedState) = try #require(accepted)
@@ -618,6 +619,7 @@ struct CollectionIntegrationTests {
             Issue.record("The timestamp fixture should commit as a normal import")
             return
         }
+
         let ingestionID = importedAsset.id
         #expect(try await fixture.readPersisted { database in
             try Int.fetchOne(database, sql: "SELECT COUNT(*) FROM media_ingestion_journal") ?? -1

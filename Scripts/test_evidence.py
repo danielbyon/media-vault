@@ -16,7 +16,7 @@ import uuid
 SCRIPTS = Path(__file__).resolve().parent
 PROFILES = {
     "test": {"App": "functional-app", "ApplicationFoundation": "functional-package",
-             "App-iPadPrivacy": "ipad-privacy", "ViewerInteraction": "viewer-ui"},
+             "App-iPadPrivacy": "ipad-privacy"},
     "test-snapshots": {"App": "canonical-app", "ApplicationFoundation": "canonical-package"},
     "test-native-snapshots": {"AppTests": "native-root", "AppHostedTests": "native-hosted"},
 }
@@ -184,7 +184,11 @@ def retained(command, directory, primary_device, ipad_device=None):
     require(run["command"] == command and run["workflow"] == workflow(), "evidence belongs to another command or job")
     require(all(run[k] == v for k, v in checkout().items()), "evidence belongs to another candidate")
     bundles = {path.stem: path for path in invocation.glob("*.xcresult")}
-    require(set(bundles) == set(PROFILES[command]), f"expected {list(PROFILES[command])}, found {list(bundles)}")
+    expected = set(PROFILES[command])
+    unexpected = sorted(set(bundles) - expected)
+    require(not unexpected, f"unexpected result bundle(s): {unexpected}")
+    missing = sorted(expected - set(bundles))
+    require(not missing, f"missing required result bundle(s): {missing}")
     if command == "test":
         require(ipad_device and ipad_device.lower() != primary_device.lower(), "expected separate iPhone and iPad destinations")
     for name, bundle in bundles.items():
