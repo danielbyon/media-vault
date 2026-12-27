@@ -129,6 +129,12 @@
           "teardownRequiresControllerDisappearance()": {},
           "validatedCallerUpdateBeforeActivationRevealsAfterActivation()": {},
           "validatedCallerUpdateRevealsAfterInactiveCoverage()": {}
+        },
+        "AppHostedTests/AppHostedUITests/ViewerInteractionTests": {
+          "`a failed preference save stays queued until the visible Viewer closes`()": {},
+          "`mounted page identity and interrupted dismissal return to the same Viewer geometry`()": {},
+          "`mounted Viewer controls preserve selected asset and command identity`()": {},
+          "authenticatedAlbumRemovalRefreshesAttachedViewer()": {}
         }
       }
     },
@@ -147,7 +153,12 @@
             ".staleAfterConcealResume": "2e7374616c654166746572436f6e6365616c526573756d65",
             ".staleAfterSessionReplacement": "2e7374616c65416674657253657373696f6e5265706c6163656d656e74",
             ".parentLockRetiresViewer": "2e706172656e744c6f636b52657469726573566965776572"
-          }
+          },
+          "collectionFixtureKeepsProjectionAndRevisionInSync()": {},
+          "`collection submissions reject stale authority and duplicates while saving`()": {},
+          "`viewer organization commands preserve the five action history`()": {},
+          "`writer drift reloads before a collection command can apply`()": {},
+          "roadTripRemovalFollowsLiveRevision()": {}
         },
         "AppFeatureTests/CollectionIntegrationTests": {
           "blockedAcceptedImportKeepsFeedbackUntilResourceRecovery()": {},
@@ -310,7 +321,9 @@
           "browserSettingsRequestPresentsAuthenticatedSettings()": {},
           "leavingBrowserDeactivatesTransientPresentation()": {},
           "lockedShellRejectsNavigationAndSettings()": {},
-          "navigationStateTracksTabsAndSettings()": {}
+          "navigationStateTracksTabsAndSettings()": {},
+          "`a panel callback cannot submit after the same viewer opens its next panel`()": {},
+          "removeRequiresCurrentPanelAndVisibleViewer()": {}
         },
         "AppIdentityTests/AppIdentityClientTests": {
           "displayNameUsesInjectedValue()": {},
@@ -778,7 +791,10 @@
           "lockClearsPendingAlert()": {},
           "successfulPruneDoesNotClearOtherDestinationFailure()": {},
           "successfulSaveClearsOnlyItsCurrentFailure()": {},
-          "unavailableArchiveLoadShowsSaveFeedback()": {}
+          "unavailableArchiveLoadShowsSaveFeedback()": {},
+          "`an old OK callback cannot acknowledge a replacement session`()": {},
+          "`one displayed OK acknowledges the sole warning once`()": {},
+          "`only the displayed OK acknowledges its keyed warning`()": {}
         },
         "MediaLibraryTests/MediaGridPreferencesStoreTests": {
           "atomicPublicationPreservesVaultProtection()": {},

@@ -29,12 +29,39 @@ The current functional gate retains only `App`, `App-iPadPrivacy` and
 the `ViewerInteraction.xcresult` name remain in the selection manifest as
 reference-only, not executed. F06 selection, destination and retention checks
 remain active for the three functional bundles, including rejection of an
-unexpected UI bundle and a missing non-UI bundle. This cutover adds no replacement coverage. Existing package and AppHosted tests
-still cover deterministic viewer and privacy behavior. The former XCUITest
-claims for native control delivery, complete mounted viewer journeys and alert
-presentation remain open in the active gate. The R9 physical campaign remains stopped: R1 and R2
-are accepted for that exact candidate, R3 and R4 are unverified, and H2 remains
-stopped and unverified. The physical qualification obligations remain in place.
+unexpected UI bundle and a missing non-UI bundle. The in-process Viewer checks run inside
+AppHostedTests and ApplicationFoundation. The iPhone App selection expects
+93 methods and 105 executions, the iPad privacy selection 3 and 18, and the
+package selection 691 and 789. The destination harness maintains these counts
+independently of the selection manifest.
+
+### Viewer behavior
+
+The authenticated Road Trip test starts with a locked vault. Unlock installs
+the production revision observer. The test must see the accepted initial read,
+one authorized Remove, a successful edit and the newer projection before Back.
+The writer can publish a change before its completion reaches the reducer.
+Test both orders and reject a failed write without changing membership.
+During loading, the Viewer keeps its ID and selected asset but retires the old
+presentation token. Use the current token for dismissal.
+
+Keep the five-command history separate. It includes two deliberate Favorite-off
+commands and checks the settled history after lock. The mounted host also checks
+image readiness within ten seconds of the second command, measured pager and
+image reset, and suppression of queued preference warnings until dismissal.
+The one-warning and paired-warning paths use a single five-second budget from
+Back through alert settlement. The package tests exercise the displayed OK
+callback and binding dismissal writes.
+
+For Favorites, require the exact label `Remove from Favorites` when the correct
+image and Back first satisfy readiness. A wrong or missing label fails immediately.
+Enablement has five seconds from that same decision. A later label or a later
+successful tap cannot repair a missed checkpoint. Keep the four-second Info
+deadline and the other original interaction deadlines.
+
+The R9 physical campaign remains stopped. R1 and R2 were accepted for that
+candidate. R3, R4 and physical H2 remain unverified. See the
+[coverage audit](../testing-audit.md) for the limits of the hosted observations.
 
 ## Privacy test layers
 
@@ -136,7 +163,7 @@ iPhone destination, then runs separate iPhone and iPad selections with
 `test-without-building`. Each selection revalidates its destination and writes
 its own result bundle. The ApplicationFoundation package selection runs on
 iPhone. The current functional result set is `App`, `App-iPadPrivacy` and
-`ApplicationFoundation`; it has no Viewer interaction selection.
+`ApplicationFoundation`. The in-process Viewer suite runs in `App`.
 The iPhone App invocation skips the root-surface and hosted presentation
 snapshots, plus the hosted grid-preference protection test. Their selectors
 are:
