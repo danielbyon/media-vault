@@ -195,6 +195,14 @@ def retained(command, directory, primary_device, ipad_device=None):
         launch = provenance(bundle, run)
         expected_device = ipad_device if name == "App-iPadPrivacy" else primary_device
         require(expected_device and launch["deviceID"].lower() == expected_device.lower(), f"{name}: wrong job destination")
+        with bundle.with_suffix(".xcresult.selection.json").open("rb") as selection:
+            subprocess.run(
+                [sys.executable, "-B", SCRIPTS / "validate-test-selection.py",
+                 "--profile", PROFILES[command][name], "--device-id", launch["deviceID"],
+                 "--runtime", launch["runtime"], "--summary", bundle.with_name(bundle.stem + "-summary.json")],
+                stdin=selection,
+                check=True,
+            )
         require(read(bundle.with_suffix(".validated.json")) == outputs(bundle, command),
                 f"{name}: retained files differ from the validated exports")
     if os.getenv("GITHUB_ACTIONS") == "true":

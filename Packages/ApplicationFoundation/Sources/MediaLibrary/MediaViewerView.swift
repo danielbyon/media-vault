@@ -11,6 +11,43 @@ import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Binds panel actions to the visit that opened the visible panel.
+@MainActor
+package struct MediaViewerPanelCallbacks {
+    package let token: MediaViewerToken
+    package let generation: UInt64
+
+    private let isCurrentPanel: (MediaViewerToken, UInt64) -> Bool
+    private let isCurrent: (MediaViewerToken) -> Bool
+    private let onAction: (MediaViewerToken, MediaViewerAction) -> Void
+
+    package init(
+        token: MediaViewerToken,
+        generation: UInt64,
+        isCurrentPanel: @escaping (MediaViewerToken, UInt64) -> Bool,
+        isCurrent: @escaping (MediaViewerToken) -> Bool,
+        onAction: @escaping (MediaViewerToken, MediaViewerAction) -> Void,
+    ) {
+        self.token = token
+        self.generation = generation
+        self.isCurrentPanel = isCurrentPanel
+        self.isCurrent = isCurrent
+        self.onAction = onAction
+    }
+
+    package var canSubmit: Bool {
+        isCurrentPanel(token, generation)
+    }
+
+    package func send(_ action: MediaViewerAction) {
+        guard canSubmit, isCurrent(token) else {
+            return
+        }
+
+        onAction(token, action)
+    }
+}
+
 /// Renders the viewer inside the authenticated shell's protected hierarchy.
 @MainActor
 public struct MediaViewerView: View {
@@ -160,18 +197,18 @@ public struct MediaViewerView: View {
         switch panel {
         case .actions:
             panelCard("Photo Actions") {
-                Button("Info", systemImage: "info.circle") { sendFromPanel(.panelChanged(.info)) }
+                Button("Info", systemImage: "info.circle") { panelCallbacks.send(.panelChanged(.info)) }
                     .disabled(currentAsset == nil)
                 switch viewer.entry.destination {
                 case .library,
                      .favorites:
                     Button("Add to Album", systemImage: "rectangle.stack.badge.plus") {
-                        sendFromPanel(.panelChanged(.addToAlbum))
+                        panelCallbacks.send(.panelChanged(.addToAlbum))
                     }
                     .disabled(!canEdit)
                 case let .album(albumID):
                     Button("Remove from Album", systemImage: "minus.circle") {
-                        sendFromPanel(.removeFromAlbumTapped)
+                        panelCallbacks.send(.removeFromAlbumTapped)
                     }
                     .disabled(!canEdit || collections.projection?.contents.memberships.contains {
                         $0.albumID == albumID && $0.assetID == viewer.currentID
@@ -192,8 +229,13 @@ public struct MediaViewerView: View {
                         let height = Int(dimensions.size.height).formatted()
                         LabeledContent("Dimensions", value: "\(width) × \(height)")
                     }
-                    LabeledContent("Date Added", value: asset.importedAt.formatted())
-                        .accessibilityIdentifier("media-viewer.info.date-added")
+                    if let dateAddedText = Self.dateAddedText(
+                        for: viewer.currentID,
+                        in: library?.assets ?? [],
+                    ) {
+                        LabeledContent("Date Added", value: dateAddedText)
+                            .accessibilityIdentifier("media-viewer.info.date-added")
+                    }
                     if let capturedAt = asset.capturedAt {
                         LabeledContent("Date Captured", value: capturedAt.formatted())
                     }
@@ -207,15 +249,11 @@ public struct MediaViewerView: View {
                     readID: collections.readID,
                 )
                 AlbumEditorView(
-                    route: .init(purpose: .addToAlbum([viewer.currentID]), authority: authority),
+                    route: Self.addToAlbumRoute(for: viewer, authority: authority),
                     store: collections,
                     onLock: lock,
-                    canSubmit: { isPanelCurrent },
-                    close: {
-                        if isPanelCurrent {
-                            send(.panelChanged(nil))
-                        }
-                    },
+                    canSubmit: { panelCallbacks.canSubmit },
+                    close: { panelCallbacks.send(.panelChanged(nil)) },
                 )
             } else {
                 panelCard("Add to Album") {
@@ -235,9 +273,7 @@ public struct MediaViewerView: View {
                 }
                 content()
                 Button("Done") {
-                    if isPanelCurrent {
-                        send(.panelChanged(nil))
-                    }
+                    panelCallbacks.send(.panelChanged(nil))
                 }
                 .accessibilityIdentifier("media-viewer.panel.done")
             }
@@ -249,8 +285,36 @@ public struct MediaViewerView: View {
         .padding(24)
     }
 
-    private var isPanelCurrent: Bool {
-        isCurrentPanel(viewer.token, viewer.panelGeneration)
+    private var panelCallbacks: MediaViewerPanelCallbacks {
+        Self.makePanelCallbacks(
+            viewer: viewer,
+            isCurrentPanel: isCurrentPanel,
+            isCurrent: isCurrent,
+            onAction: onAction,
+        )
+    }
+
+    package static func makePanelCallbacks(
+        viewer: MediaViewerState,
+        isCurrentPanel: @escaping (MediaViewerToken, UInt64) -> Bool,
+        isCurrent: @escaping (MediaViewerToken) -> Bool,
+        onAction: @escaping (MediaViewerToken, MediaViewerAction) -> Void,
+    ) -> MediaViewerPanelCallbacks {
+        MediaViewerPanelCallbacks(
+            token: viewer.token,
+            generation: viewer.panelGeneration,
+            isCurrentPanel: isCurrentPanel,
+            isCurrent: isCurrent,
+            onAction: onAction,
+        )
+    }
+
+    /// Captures the selected asset and current edit authority when album choice begins.
+    static func addToAlbumRoute(
+        for viewer: MediaViewerState,
+        authority: CollectionEditAuthority,
+    ) -> AlbumEditorRoute {
+        AlbumEditorRoute(purpose: .addToAlbum([viewer.currentID]), authority: authority)
     }
 
     private var library: MediaLibrarySnapshot? {
@@ -259,6 +323,11 @@ public struct MediaViewerView: View {
 
     private var currentAsset: MediaAsset? {
         library?.assets.first(where: { $0.id == viewer.currentID })
+    }
+
+    /// Formats the import time for the asset selected by the viewer.
+    package static func dateAddedText(for assetID: UUID, in assets: [MediaAsset]) -> String? {
+        assets.first(where: { $0.id == assetID })?.importedAt.formatted()
     }
 
     private var resourceLookup: [UUID: MediaResource] {
@@ -322,14 +391,6 @@ public struct MediaViewerView: View {
         }
 
         onAction(viewer.token, action)
-    }
-
-    private func sendFromPanel(_ action: MediaViewerAction) {
-        guard isPanelCurrent else {
-            return
-        }
-
-        send(action)
     }
 
     private func lock() {

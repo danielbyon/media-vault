@@ -26,13 +26,39 @@ selection, destination and retention checks remain active for the three
 functional bundles. The current validators reject a UI result bundle and any
 missing or unexpected non-UI bundle.
 
-No replacement behavior coverage was added by this cutover. Existing package
-and AppHosted tests retain their deterministic claims. The former XCUITest
-claims for native control delivery, complete mounted viewer journeys and alert
-presentation remain open in the active gate. The R9 physical campaign remains stopped: R1 and R2
-are accepted for the exact R9 candidate; R3 and R4 are unverified, and H2 is
-stopped and unverified. Physical qualification obligations remain in place and
-were not resumed or waived.
+### Viewer replacement coverage after the cutover
+
+The [approved successor](https://github.com/danielbyon/media-vault/issues/143#issuecomment-8079304773)
+adds five in-process App methods and eleven package methods. The selection and
+retention checks reject omission of each method independently.
+
+| Suite | What it checks |
+| --- | --- |
+| AppHostedUITests / ViewerInteractionTests | Authenticated album removal with a live subscription, mounted image identity and command receipts, pager movement and reset, queued single and paired warnings through native alert presentation, and missing, insufficient or late display-frame failures before Back. |
+| MediaLibraryTests / MediaViewerPagerTests+Viewport | Horizontal paging admission accepts a fit page and rejects a zoomed page for the same horizontal sample, while retaining eligibility and direction gates. |
+| AuthenticatedCollectionTests | Ordered five-command history, stale submission and writer drift, fixture revision consistency, and automatic reads before and after edit completion. |
+| VaultShellFeatureTests | Retired and hidden callback rejection at the forwarding boundary, authorized delivery, editor guards and selected import date. |
+| MediaGridPreferencesFeedbackTests | Displayed warning identity, duplicate dismissal writes, same-title successors and replacement sessions. |
+
+The prior physical fixture seeded a shell without the unlock subscription.
+The remaining tile after Back could reflect a stale projection. The recording
+cannot establish which asset remained or whether the write committed. The
+authenticated test exercises the production observer with a controlled writer.
+The separate album transaction tests cover persistence.
+
+The new mounted scenario enters through the shell and dismisses through its
+Viewer action. It can establish an attached image and an empty membership
+projection. Actual Road Trip link activation, native Back delivery and the
+rendered “This album is empty.” screen remain open. A missing cell is
+insufficient evidence. The physical R9 Favorites label acceptance applies
+only to R9. Successor control label and enabled-state observations, physical
+enablement within five seconds, and physical removal remain open.
+
+R9 physical R1 and R2 were accepted for R9 alone. The campaign stopped before
+physical H2. Preserve the device checks for native input, visible panel
+outcomes and actual OK taps. The approved loss of continuous native input,
+Back-frame equality and observer-epoch correlation does not cover the
+independent pager and image measurements, callback authority or privacy checks.
 
 ## 1. Source and execution totals
 

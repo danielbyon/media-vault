@@ -48,15 +48,143 @@ struct MediaGridPreferencesFeedbackTests {
         #expect(store.withState { $0.pendingGridPreferencesSaveAlerts } == [next])
     }
 
-    @Test("A successful save for another destination keeps the failed destination alert")
+    @Test
+    @MainActor
+    func `only the displayed OK acknowledges its keyed warning`() async throws {
+        typealias Warning = GridPreferencesSaveAlertModifier.Warning
+        let session = CollectionSession(id: UUID(1))
+        let first = GridPreferencesSaveAlert(destination: .library, version: 1)
+        let next = GridPreferencesSaveAlert(destination: .favorites, version: 2)
+        let displayed = Warning(session: session, alert: first)
+        let successor = Warning(session: session, alert: next)
+        var state = MediaCollectionsFeature.State(session: session)
+        state.pendingGridPreferencesSaveAlerts = [first, next]
+        let store = TestStore(initialState: state) {
+            MediaCollectionsFeature()
+        } withDependencies: {
+            $0.mediaLibrary.collections.currentSession = { session }
+            $0.mediaLibrary.gridPreferences = makePreferencesClient { _, _, _, _ in true }
+        }
+
+        #expect(Warning.bindingDismissalAction(
+            for: nil,
+            current: displayed,
+            allowsUnderlyingPresentation: true,
+        ) == nil)
+        #expect(Warning.bindingDismissalAction(
+            for: nil,
+            current: successor,
+            allowsUnderlyingPresentation: true,
+        ) == nil)
+        #expect(Warning.okAcknowledgement(for: displayed, allowsUnderlyingPresentation: false) == nil)
+
+        await store.send(successor.acknowledgement)
+        await store.send(.gridPreferencesSaveAlertDismissed(session, destination: .favorites, version: 1))
+        await store.send(.gridPreferencesSaveAlertDismissed(session, destination: .library, version: 2))
+
+        let firstAcknowledgement = try #require(Warning.okAcknowledgement(
+            for: displayed,
+            allowsUnderlyingPresentation: true,
+        ))
+        await store.send(firstAcknowledgement) {
+            $0.pendingGridPreferencesSaveAlerts = [next]
+        }
+        #expect(Warning.bindingDismissalAction(
+            for: nil,
+            current: successor,
+            allowsUnderlyingPresentation: true,
+        ) == nil)
+        await store.send(firstAcknowledgement)
+
+        let nextAcknowledgement = try #require(Warning.okAcknowledgement(
+            for: successor,
+            allowsUnderlyingPresentation: true,
+        ))
+        await store.send(nextAcknowledgement) {
+            $0.pendingGridPreferencesSaveAlerts = []
+        }
+        await store.finish()
+    }
+
+    @Test
+    @MainActor
+    func `one displayed OK acknowledges the sole warning once`() async throws {
+        typealias Warning = GridPreferencesSaveAlertModifier.Warning
+        let session = CollectionSession(id: UUID(3))
+        let warning = GridPreferencesSaveAlert(destination: .library, version: 1)
+        let displayed = Warning(session: session, alert: warning)
+        var state = MediaCollectionsFeature.State(session: session)
+        state.pendingGridPreferencesSaveAlerts = [warning]
+        let store = TestStore(initialState: state) {
+            MediaCollectionsFeature()
+        } withDependencies: {
+            $0.mediaLibrary.collections.currentSession = { session }
+            $0.mediaLibrary.gridPreferences = makePreferencesClient { _, _, _, _ in true }
+        }
+
+        let acknowledgement = try #require(Warning.okAcknowledgement(
+            for: displayed,
+            allowsUnderlyingPresentation: true,
+        ))
+        await store.send(acknowledgement) {
+            $0.pendingGridPreferencesSaveAlerts = []
+        }
+        await store.send(acknowledgement)
+        await store.finish()
+    }
+
+    @Test
+    @MainActor
+    func `an old OK callback cannot acknowledge a replacement session`() async throws {
+        typealias Warning = GridPreferencesSaveAlertModifier.Warning
+        let oldSession = CollectionSession(id: UUID(1))
+        let currentSession = CollectionSession(id: UUID(2))
+        let currentAlert = GridPreferencesSaveAlert(destination: .library, version: 1)
+        let oldWarning = Warning(session: oldSession, alert: currentAlert)
+        let currentWarning = Warning(session: currentSession, alert: currentAlert)
+        var state = MediaCollectionsFeature.State(session: currentSession)
+        state.pendingGridPreferencesSaveAlerts = [currentAlert]
+        let store = TestStore(initialState: state) {
+            MediaCollectionsFeature()
+        } withDependencies: {
+            $0.mediaLibrary.collections.currentSession = { currentSession }
+            $0.mediaLibrary.gridPreferences = makePreferencesClient { _, _, _, _ in true }
+        }
+
+        let staleAcknowledgement = try #require(Warning.okAcknowledgement(
+            for: oldWarning,
+            allowsUnderlyingPresentation: true,
+        ))
+        await store.send(staleAcknowledgement)
+
+        let currentAcknowledgement = try #require(Warning.okAcknowledgement(
+            for: currentWarning,
+            allowsUnderlyingPresentation: true,
+        ))
+        await store.send(currentAcknowledgement) {
+            $0.pendingGridPreferencesSaveAlerts = []
+        }
+        await store.finish()
+    }
+
+    @Test("A failed destination retry with a false result preserves FIFO warnings")
     @MainActor
     func anotherDestinationSaveDoesNotClearFailure() async {
         let session = CollectionSession(id: UUID())
-        let preferencesClient = makePreferencesClient { _, destination, _, _ in
-            if destination == .library {
+        let saveRequests = LockIsolated<[String]>([])
+        let preferencesClient = makePreferencesClient { _, destination, _, version in
+            saveRequests.withValue { $0.append("\(destination)/v\(version)") }
+            if destination == .library, version == 1 {
                 throw MediaGridPreferencesError.writeFailed
             }
-            return true
+            if destination == .favorites, version == 2 {
+                throw MediaGridPreferencesError.writeFailed
+            }
+            if destination == .library, version == 3 {
+                return false
+            }
+            Issue.record("Unexpected preference write \(destination)/v\(version)")
+            return false
         }
         let store = makeStore(
             session: session,
@@ -87,6 +215,7 @@ struct MediaGridPreferencesFeedbackTests {
             destination: .library,
             version: 1,
         ))
+        #expect(saveRequests.value == ["library/v1"])
 
         await store.send(.gridPreferenceChanged(
             session,
@@ -96,8 +225,11 @@ struct MediaGridPreferencesFeedbackTests {
         .finish()
 
         let afterFavoritesSave = store.withState { $0 }
-        #expect(afterFavoritesSave.pendingGridPreferencesSaveAlerts.count == 1)
-        #expect(afterFavoritesSave.presentedGridPreferencesSaveAlert?.destination == .library)
+        #expect(saveRequests.value == ["library/v1", "favorites/v2", "library/v3"])
+        #expect(afterFavoritesSave.pendingGridPreferencesSaveAlerts == [
+            GridPreferencesSaveAlert(destination: .library, version: 1),
+            GridPreferencesSaveAlert(destination: .favorites, version: 2),
+        ])
         #expect(afterFavoritesSave.gridPreferences[.favorites]?.density == .compact)
         #expect(afterFavoritesSave.gridPreferencesLoadError == nil)
     }
@@ -108,11 +240,18 @@ struct MediaGridPreferencesFeedbackTests {
         let session = CollectionSession(id: UUID())
         let prunedAlbumID = UUID()
         let preferencesClient = makePreferencesClient(
-            save: { _, destination, _, _ in
-                if destination == .library {
+            save: { _, destination, _, version in
+                if destination == .library, version == 1 {
                     throw MediaGridPreferencesError.writeFailed
                 }
-                return true
+                if destination == .library, version == 3 {
+                    return false
+                }
+                if destination == .album(prunedAlbumID), version == 2 {
+                    return true
+                }
+                Issue.record("Unexpected preference write \(destination)/v\(version)")
+                return false
             },
             prune: { _, _, _ in true },
         )
@@ -142,7 +281,7 @@ struct MediaGridPreferencesFeedbackTests {
         .finish()
         let failedAlert = store.withState { $0.presentedGridPreferencesSaveAlert }
         #expect(failedAlert?.destination == .library)
-        #expect(failedAlert?.version == 3)
+        #expect(failedAlert?.version == 1)
         await store.send(.albumPreferencePruned(
             session,
             epoch: 1,

@@ -19,9 +19,237 @@ import VaultFeature
 @testable import BrowserFeature
 @testable import MediaLibrary
 
+private struct ViewerCommandContext: Equatable, Sendable {
+    let command: CollectionCommand
+    let destination: MediaGridDestination
+    let selectedAssetID: UUID
+    let viewerID: UUID
+    let token: MediaViewerToken
+    let session: CollectionSession
+    let readID: String
+    let editIDBefore: String
+}
+
 @Suite("Authenticated collection projection")
 @MainActor
 struct AuthenticatedCollectionTests {
+    @Test
+    func roadTripRemovalFollowsLiveRevision() async throws {
+        try await verifyRemoval(eventFirst: true)
+        try await verifyRemoval(eventFirst: false)
+        try await verifyRemoval(eventFirst: false, reject: true)
+    }
+
+    private func verifyRemoval(eventFirst: Bool, reject: Bool = false) async throws {
+        let fixture = CollectionFixture()
+        let member = Self.asset(1)
+        let library = MediaLibrarySnapshot(assets: [member, Self.asset(2), Self.asset(3)])
+        let album = Album(id: UUID(4), name: "Road Trip", createdAt: .distantPast)
+        var contents = AlbumContents()
+        contents.albums = [album]
+        contents.memberships = [.init(albumID: album.id, assetID: member.id, addedAt: .distantPast)]
+        let initial = CollectionProjection(library: library, contents: contents, revision: 0)
+        let committed = LockIsolated(initial)
+        let attempts = LockIsolated<[CollectionFixture.AppliedCommand]>([])
+        let reads = LockIsolated<[UInt64]>([])
+        let completion = AsyncStream<Void>.makeStream()
+        defer { completion.continuation.finish() }
+
+        let store = fixture.store(retaining: member, withIncrementingUUID: true)
+        store.dependencies.mediaLibrary.collections.load = { session in
+            guard session == fixture.active.value else {
+                throw CancellationError()
+            }
+
+            let projection = committed.value
+            reads.withValue { $0.append(projection.revision) }
+            return projection
+        }
+        store.dependencies.mediaLibrary.collections.apply = { command, session, revision in
+            attempts.withValue { $0.append(.init(command: command, session: session, revision: revision)) }
+            guard !reject, session == fixture.active.value, revision == committed.value.revision,
+                  case let .remove(albumID, ids) = command
+            else {
+                throw CollectionEditError.staleSelection
+            }
+
+            committed.withValue { current in
+                var updated = current.contents
+                updated.memberships.removeAll { $0.albumID == albumID && ids.contains($0.assetID) }
+                current = .init(library: current.library, contents: updated, revision: revision + 1)
+            }
+            fixture.watermark.setValue(revision + 1)
+            if eventFirst {
+                fixture.observer.value?.yield(revision + 1)
+                // Hold the apply return until the observer's read has been accepted.
+                for await _ in completion.stream {
+                    break
+                }
+            }
+        }
+
+        await fixture.unlock(store)
+        let session = try #require(store.state.shell.collections.session)
+        try #require(fixture.observer.value != nil)
+        await store.receive(.shell(.collections(.changed(session, 0))))
+        await store.receive(.shell(.collections(.loaded(session, readID: 1, .success(initial)))))
+        try #require(store.state.shell.collections.projection == initial)
+        await store.send(.shell(.tabSelected(.collections)))
+        let entry = MediaViewerEntry(
+            destination: .album(album.id),
+            session: session,
+            anchor: .init(assetID: member.id, screenY: 24, orderedIDs: [member.id]),
+        )
+        await store.send(.shell(.viewerOpened(entry)))
+        let token = try #require(store.state.shell.viewer?.token)
+        await store.send(.shell(.viewer(token, .panelChanged(.actions))))
+        let viewer = try #require(store.state.shell.viewer)
+        try #require(viewer.panel == .actions)
+        var forwarded: [VaultFeature.Action] = []
+        let callbacks = MediaViewerView.makePanelCallbacks(
+            viewer: viewer,
+            isCurrentPanel: { token, generation in
+                VaultShellView.isCurrentPanel(viewer: store.state.shell.viewer, token: token, generation: generation)
+            },
+            isCurrent: { store.state.shell.viewer?.accepts($0) == true && !store.state.shell.isViewerConcealed },
+            onAction: { forwarded.append(.shell(.viewer($0, $1))) },
+        )
+        let command = CollectionCommand.remove(albumID: album.id, assetIDs: [member.id])
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        func remaining() throws -> Duration {
+            let budget = ContinuousClock.now.duration(to: deadline)
+            try #require(budget > .zero, "Remove exceeded five seconds")
+            return budget
+        }
+
+        callbacks.send(.removeFromAlbumTapped)
+        try #require(forwarded == [.shell(.viewer(token, .removeFromAlbumTapped))])
+        await store.send(forwarded[0])
+        try await store.receive(
+            .shell(.collections(.submit(command, session: session, revision: 0, readID: 1))),
+            timeout: remaining(),
+        )
+        let finished = VaultFeature.Action.shell(.collections(.editCompleted(session, editID: 1, succeeded: !reject)))
+        if !eventFirst {
+            try await store.receive(finished, timeout: remaining())
+            if !reject {
+                fixture.observer.value?.yield(fixture.watermark.value)
+            }
+        }
+        if !reject {
+            try await store.receive(.shell(.collections(.changed(session, 1))), timeout: remaining())
+            try #require(fixture.watermark.value == 1)
+            try #require(store.state.shell.collections.readID == 2, "Revision must schedule the automatic read")
+            try await store.receive(
+                .shell(.collections(.loaded(session, readID: 2, .success(committed.value)))),
+                timeout: remaining(),
+            )
+            try #require(store.state.shell.collections.projection == committed.value)
+            if eventFirst {
+                try #require(store.state.shell.collections.isSaving)
+                completion.continuation.finish()
+                try await store.receive(finished, timeout: remaining())
+            }
+        }
+        let expected = CollectionFixture.AppliedCommand(command: command, session: session, revision: 0)
+        try #require(attempts.value == [expected])
+        try #require(!store.state.shell.collections.isSaving)
+        try #require(store.state.shell.collections.editFailed == reject)
+        try #require(reads.value == (reject ? [0] : [0, 1]))
+        let final = try #require(store.state.shell.collections.projection)
+        try #require(final.revision == (reject ? 0 : 1))
+        try #require(final.contents.albums == [album])
+        try #require(final.contents.memberships == (reject ? initial.contents.memberships : []))
+        try #require(final.library == library)
+        try #require(store.state.shell.library.assets == library.assets)
+        let current = try #require(store.state.shell.viewer)
+        try #require(current.id == viewer.id && current.entry == entry)
+        try #require(current.currentID == member.id && current.panel == nil)
+        // Loading temporarily withdraws eligibility and retires the old presentation.
+        try #require(current.accepts(token) == reject)
+        try #require(current.accepts(current.token))
+        callbacks.send(.removeFromAlbumTapped)
+        try #require(forwarded.count == 1)
+        _ = try remaining()
+        await store.send(.shell(.viewer(current.token, .dismissed)))
+        #expect(store.state.shell.viewer == nil)
+        #expect(store.state.shell.viewerReturnEntry == entry)
+        #expect(store.state.shell.selectedTab == .collections)
+        await store.send(.lock)
+        await store.finish()
+        #expect(attempts.value == [expected])
+    }
+
+    @Test("collection fixture publishes the revision for each applied membership change")
+    func collectionFixtureKeepsProjectionAndRevisionInSync() async throws {
+        let access = CollectionAccess()
+        let session = access.begin()
+        access.didChange()
+        let asset = Self.asset(1)
+        let albumID = UUID(2)
+        var contents = AlbumContents()
+        contents.albums = [Album(id: albumID, name: "Road Trip", createdAt: .distantPast)]
+        let initialProjection = CollectionProjection(
+            library: MediaLibrarySnapshot(assets: [asset]),
+            contents: contents,
+            revision: 1,
+        )
+        let projection = LockIsolated(initialProjection)
+        let client = MediaCollectionsClient(
+            beginSession: { session },
+            endSession: { access.end() },
+            currentSession: { access.session },
+            load: { requestedSession in
+                try access.require(requestedSession)
+                return projection.value
+            },
+            apply: { command, requestedSession, expectedRevision in
+                try access.require(requestedSession)
+                let current = projection.value
+                guard current.revision == expectedRevision else {
+                    throw CancellationError()
+                }
+                guard case let .add(commandAlbumID, assetIDs, date) = command,
+                      commandAlbumID == albumID,
+                      assetIDs == [asset.id]
+                else {
+                    throw CancellationError()
+                }
+
+                projection.withValue { snapshot in
+                    var updated = snapshot.contents
+                    updated.memberships.append(AlbumMembership(
+                        albumID: albumID,
+                        assetID: asset.id,
+                        addedAt: date,
+                    ))
+                    snapshot = CollectionProjection(
+                        library: snapshot.library,
+                        contents: updated,
+                        revision: expectedRevision + 1,
+                    )
+                }
+                access.didChange()
+            },
+            changes: access.changes,
+            revision: { access.revision },
+        )
+        var revisions = client.changes(session).makeAsyncIterator()
+        #expect(await revisions.next() == 1)
+
+        try await client.apply(.add(albumID: albumID, assetIDs: [asset.id], date: .distantFuture), session, 1)
+
+        let loaded = try await client.load(session)
+        #expect(client.revision() == loaded.revision)
+        #expect(loaded.revision == 2)
+        #expect(loaded.contents.memberships == [AlbumMembership(
+            albumID: albumID,
+            assetID: asset.id,
+            addedAt: .distantFuture,
+        )])
+        #expect(await revisions.next() == loaded.revision)
+    }
+
     @Test
     func `reauthentication requires a new recovered read and rejects edits from the previous presentation`(
     ) async throws {
@@ -119,6 +347,409 @@ struct AuthenticatedCollectionTests {
         #expect(store.state.shell.collections.editFailed)
         #expect(fixture.applied.value == [command])
         await store.send(.lock)
+        await store.finish()
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `viewer organization commands preserve the five action history`() async throws {
+        let fixture = CollectionFixture()
+        let favoriteOnAsset = Self.asset(4)
+        let favoriteOffAsset = Self.asset(5)
+        let albumAsset = Self.asset(6)
+        let albumID = UUID(7)
+        let addedAt = Date(timeIntervalSince1970: 1_700_000_000)
+        let store = fixture.store(retaining: favoriteOnAsset, withIncrementingUUID: true)
+        store.exhaustivity = .off(showSkippedAssertions: false)
+        var reads = fixture.reads.makeAsyncIterator()
+
+        await fixture.unlock(store)
+        let session = try #require(store.state.shell.collections.session)
+        await store.receive(.shell(.collections(.changed(session, 0))))
+        let initialRead = try #require(await reads.next())
+        var contents = AlbumContents()
+        contents.favoriteIDs = [favoriteOffAsset.id]
+        contents.albums = [Album(id: albumID, name: "Road Trip", createdAt: addedAt)]
+        contents.memberships = [AlbumMembership(
+            albumID: albumID,
+            assetID: albumAsset.id,
+            addedAt: addedAt,
+        )]
+        let initialProjection = CollectionProjection(
+            library: .init(assets: [favoriteOnAsset, favoriteOffAsset, albumAsset]),
+            contents: contents,
+            revision: 0,
+        )
+        initialRead.resume(returning: initialProjection)
+        await store.receive(.shell(.collections(.loaded(session, readID: 1, .success(initialProjection)))))
+
+        let favoriteOn = CollectionCommand.setFavorite(assetID: favoriteOnAsset.id, value: true)
+        let addToAlbum = CollectionCommand.add(albumID: albumID, assetIDs: [favoriteOnAsset.id], date: addedAt)
+        let favoriteOff = CollectionCommand.setFavorite(assetID: favoriteOffAsset.id, value: false)
+        let removeFromAlbum = CollectionCommand.remove(albumID: albumID, assetIDs: [albumAsset.id])
+        func applied(_ command: CollectionCommand) -> CollectionFixture.AppliedCommand {
+            .init(command: command, session: session, revision: 0)
+        }
+        var commandContexts: [ViewerCommandContext] = []
+        let commandClock = ContinuousClock()
+        func context(for viewer: MediaViewerState, command: CollectionCommand) -> ViewerCommandContext {
+            .init(
+                command: command,
+                destination: viewer.entry.destination,
+                selectedAssetID: viewer.currentID,
+                viewerID: viewer.id,
+                token: viewer.token,
+                session: viewer.entry.session,
+                readID: String(describing: store.state.shell.collections.readID),
+                editIDBefore: String(describing: store.state.shell.collections.editID),
+            )
+        }
+        func receiveCommand(
+            _ command: CollectionCommand,
+            editID: UInt64,
+            receivesSubmissionEffect: Bool = true,
+            after send: () async -> Void,
+        ) async throws {
+            let appliedBefore = fixture.applied.value
+            let deadline = commandClock.now.advanced(by: .seconds(5))
+            await send()
+            try #require(commandClock.now < deadline, "The command must reach the apply boundary within five seconds")
+            if receivesSubmissionEffect {
+                let submissionTimeout = commandClock.now.duration(to: deadline)
+                await store.receive(
+                    .shell(.collections(.submit(command, session: session, revision: 0, readID: 1))),
+                    timeout: submissionTimeout,
+                )
+            }
+            try #require(commandClock.now < deadline, "The command must reach the apply boundary within five seconds")
+            let completionTimeout = commandClock.now.duration(to: deadline)
+            await store.receive(
+                .shell(.collections(.editCompleted(session, editID: editID, succeeded: true))),
+                timeout: completionTimeout,
+            )
+            try #require(
+                fixture.applied.value == appliedBefore + [command],
+                "The command must apply exactly once before the next command starts",
+            )
+            try #require(
+                !store.state.shell.collections.isSaving,
+                "The command must finish before the next command starts",
+            )
+            try #require(
+                !store.state.shell.collections.editFailed,
+                "The command must succeed before the next command starts",
+            )
+            try #require(
+                commandClock.now < deadline,
+                "The command must settle within its original five-second deadline",
+            )
+        }
+
+        let libraryEntry = MediaViewerEntry(
+            destination: .library,
+            session: session,
+            anchor: .init(
+                assetID: favoriteOnAsset.id,
+                screenY: 80,
+                orderedIDs: [favoriteOnAsset.id, favoriteOffAsset.id, albumAsset.id],
+            ),
+        )
+        await store.send(.shell(.viewerOpened(libraryEntry)))
+        let firstViewer = try #require(store.state.shell.viewer)
+        #expect(firstViewer.currentID == favoriteOnAsset.id)
+        commandContexts.append(context(for: firstViewer, command: favoriteOn))
+        try await receiveCommand(favoriteOn, editID: 1) {
+            await store.send(.shell(.viewer(firstViewer.token, .favoriteTapped)))
+        }
+        #expect(fixture.applied.value == [favoriteOn])
+        #expect(fixture.appliedWithAuthority.value == [applied(favoriteOn)])
+
+        let viewerForAlbum = try #require(store.state.shell.viewer)
+        await store.send(.shell(.viewer(viewerForAlbum.token, .panelChanged(.addToAlbum))))
+        try commandContexts.append(context(for: #require(store.state.shell.viewer), command: addToAlbum))
+        try await receiveCommand(addToAlbum, editID: 2, receivesSubmissionEffect: false) {
+            await store.send(.shell(.collections(.submit(addToAlbum, session: session, revision: 0, readID: 1))))
+        }
+        #expect(fixture.applied.value == [favoriteOn, addToAlbum])
+        #expect(fixture.appliedWithAuthority.value == [applied(favoriteOn), applied(addToAlbum)])
+
+        let viewerBeforePageChange = try #require(store.state.shell.viewer)
+        await store.send(.shell(.viewer(viewerBeforePageChange.token, .dismissed)))
+        await store.send(.shell(.viewerOpened(libraryEntry)))
+        let viewerForFirstFavoriteOff = try #require(store.state.shell.viewer)
+        await store.send(.shell(.viewer(
+            viewerForFirstFavoriteOff.token,
+            .pageSettled(favoriteOffAsset.id),
+        )))
+        let selectedFavoriteOffPage = try #require(store.state.shell.viewer)
+        #expect(selectedFavoriteOffPage.currentID == favoriteOffAsset.id)
+        commandContexts.append(context(for: selectedFavoriteOffPage, command: favoriteOff))
+        try await receiveCommand(favoriteOff, editID: 3) {
+            await store.send(.shell(.viewer(selectedFavoriteOffPage.token, .favoriteTapped)))
+        }
+        #expect(fixture.applied.value == [favoriteOn, addToAlbum, favoriteOff])
+        #expect(fixture.appliedWithAuthority.value == [applied(favoriteOn), applied(addToAlbum), applied(favoriteOff)])
+
+        let favoriteOffViewer = try #require(store.state.shell.viewer)
+        await store.send(.shell(.viewer(favoriteOffViewer.token, .dismissed)))
+        await store.send(.shell(.tabSelected(.collections)))
+        let favoritesEntry = MediaViewerEntry(
+            destination: .favorites,
+            session: session,
+            anchor: .init(assetID: favoriteOffAsset.id, screenY: 80, orderedIDs: [favoriteOffAsset.id]),
+        )
+        await store.send(.shell(.viewerOpened(favoritesEntry)))
+        let favoriteViewer = try #require(store.state.shell.viewer)
+        #expect(favoriteViewer.currentID == favoriteOffAsset.id)
+        commandContexts.append(context(for: favoriteViewer, command: favoriteOff))
+        do {
+            try await receiveCommand(favoriteOff, editID: 4) {
+                await store.send(.shell(.viewer(favoriteViewer.token, .favoriteTapped)))
+            }
+        } catch {
+            #expect(
+                fixture.applied.value == [favoriteOn, addToAlbum, favoriteOff],
+                "A failed fourth command must leave the history at its existing applied prefix",
+            )
+            throw error
+        }
+        #expect(fixture.applied.value == [favoriteOn, addToAlbum, favoriteOff, favoriteOff])
+        #expect(fixture.appliedWithAuthority.value == [
+            applied(favoriteOn),
+            applied(addToAlbum),
+            applied(favoriteOff),
+            applied(favoriteOff),
+        ])
+
+        let favoritesViewerBeforeAlbum = try #require(store.state.shell.viewer)
+        await store.send(.shell(.viewer(favoritesViewerBeforeAlbum.token, .dismissed)))
+        let albumEntry = MediaViewerEntry(
+            destination: .album(albumID),
+            session: session,
+            anchor: .init(assetID: albumAsset.id, screenY: 80, orderedIDs: [albumAsset.id]),
+        )
+        await store.send(.shell(.viewerOpened(albumEntry)))
+        let albumViewer = try #require(store.state.shell.viewer)
+        #expect(albumViewer.currentID == albumAsset.id)
+        commandContexts.append(context(for: albumViewer, command: removeFromAlbum))
+        try await receiveCommand(removeFromAlbum, editID: 5) {
+            await store.send(.shell(.viewer(albumViewer.token, .removeFromAlbumTapped)))
+        }
+        #expect(fixture.applied.value == [favoriteOn, addToAlbum, favoriteOff, favoriteOff, removeFromAlbum])
+        #expect(fixture.appliedWithAuthority.value == [
+            applied(favoriteOn),
+            applied(addToAlbum),
+            applied(favoriteOff),
+            applied(favoriteOff),
+            applied(removeFromAlbum),
+        ])
+        #expect(commandContexts.map(\.command) == [favoriteOn, addToAlbum, favoriteOff, favoriteOff, removeFromAlbum])
+        #expect(commandContexts.map(\.destination) == [.library, .library, .library, .favorites, .album(albumID)])
+        #expect(commandContexts.map(\.selectedAssetID) == [
+            favoriteOnAsset.id,
+            favoriteOnAsset.id,
+            favoriteOffAsset.id,
+            favoriteOffAsset.id,
+            albumAsset.id,
+        ])
+        #expect(commandContexts.map(\.session) == Array(repeating: session, count: 5))
+        #expect(commandContexts.map(\.readID) == Array(repeating: "1", count: 5))
+        #expect(commandContexts.map(\.editIDBefore) == ["0", "1", "2", "3", "4"])
+        #expect(commandContexts.map(\.token).map(\.session) == Array(repeating: session, count: 5))
+        #expect(commandContexts[0].viewerID == commandContexts[1].viewerID)
+        #expect(commandContexts[0].token == commandContexts[1].token)
+        #expect(commandContexts[0].viewerID != commandContexts[2].viewerID)
+        #expect(commandContexts[2].viewerID != commandContexts[3].viewerID)
+        #expect(commandContexts[3].viewerID != commandContexts[4].viewerID)
+        #expect(commandContexts[2].token != commandContexts[3].token)
+        #expect(store.state.shell.collections.editID == 5)
+        await store.send(.lock)
+        #expect(store.state.phase == .locked)
+        #expect(store.state.shell.viewer == nil)
+        #expect(store.state.shell.collections == .init())
+        #expect(fixture.active.value == nil)
+        await store.finish()
+        #expect(fixture.applied.value == [favoriteOn, addToAlbum, favoriteOff, favoriteOff, removeFromAlbum])
+        #expect(fixture.appliedWithAuthority.value == [
+            applied(favoriteOn),
+            applied(addToAlbum),
+            applied(favoriteOff),
+            applied(favoriteOff),
+            applied(removeFromAlbum),
+        ])
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `collection submissions reject stale authority and duplicates while saving`() async throws {
+        let session = CollectionSession(id: UUID(71))
+        let staleSession = CollectionSession(id: UUID(72))
+        let asset = Self.asset(7)
+        let projection = Self.projection(asset)
+        let activeSession = LockIsolated<CollectionSession?>(session)
+        let loads = LockIsolated(0)
+        let revisionReads = LockIsolated(0)
+        let appliedCommands = LockIsolated<[CollectionCommand]>([])
+        let applyGateReady = AsyncStream<CollectionCommand>.makeStream(bufferingPolicy: .unbounded)
+        let applyGate = LockIsolated<CheckedContinuation<Void, Never>?>(nil)
+        let client = MediaCollectionsClient(
+            beginSession: { session },
+            endSession: { activeSession.setValue(nil) },
+            currentSession: { activeSession.value },
+            load: { _ in
+                loads.withValue { $0 += 1 }
+                return projection
+            },
+            apply: { command, _, _ in
+                appliedCommands.withValue { $0.append(command) }
+                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                    applyGate.setValue(continuation)
+                    applyGateReady.continuation.yield(command)
+                }
+            },
+            changes: { _ in AsyncStream { $0.finish() } },
+            revision: {
+                revisionReads.withValue { $0 += 1 }
+                return 0
+            },
+        )
+        let command = CollectionCommand.setFavorite(assetID: asset.id, value: true)
+        let store = TestStore(initialState: MediaCollectionsFeature.State(session: session, projection: projection)) {
+            MediaCollectionsFeature()
+        } withDependencies: {
+            $0.mediaLibrary.collections = client
+        }
+        store.exhaustivity = .off(showSkippedAssertions: false)
+
+        var applyStarted = applyGateReady.stream.makeAsyncIterator()
+        await store.send(.submit(command, session: staleSession, revision: 0, readID: 0))
+        #expect(loads.value == 0, "A stale session must not start a projection reload")
+        await store.send(.submit(command, session: session, revision: 1, readID: 0))
+        #expect(loads.value == 0, "A locally stale revision must not start a projection reload")
+        await store.send(.submit(command, session: session, revision: 0, readID: 1))
+        #expect(loads.value == 0, "A locally stale read ID must not start a projection reload")
+        #expect(store.state.readState == .ready(projection))
+        #expect(store.state.editID == 0)
+        #expect(!store.state.isSaving)
+        #expect(revisionReads.value == 0)
+        #expect(appliedCommands.value.isEmpty)
+
+        await store.send(.submit(command, session: session, revision: 0, readID: 0))
+        #expect(await applyStarted.next() == command)
+        #expect(store.state.isSaving)
+        #expect(store.state.editID == 1)
+
+        await store.send(.submit(command, session: session, revision: 0, readID: 0))
+        #expect(store.state.isSaving)
+        #expect(loads.value == 0, "A duplicate while saving must not start a projection reload")
+        #expect(revisionReads.value == 1)
+        #expect(appliedCommands.value == [command])
+
+        let releaseApply = try #require(applyGate.value)
+        releaseApply.resume()
+        await store.receive(.editCompleted(session, editID: 1, succeeded: true))
+        #expect(!store.state.isSaving)
+        #expect(store.state.editID == 1)
+        await store.finish()
+
+        let missingProjectionStore = TestStore(initialState: MediaCollectionsFeature.State(session: session)) {
+            MediaCollectionsFeature()
+        } withDependencies: {
+            $0.mediaLibrary.collections = client
+        }
+        missingProjectionStore.exhaustivity = .off(showSkippedAssertions: false)
+        await missingProjectionStore.send(.submit(command, session: session, revision: 0, readID: 0))
+        #expect(missingProjectionStore.state.readState == .waiting)
+        #expect(loads.value == 0, "A submission without an accepted projection must not issue an implicit reload")
+        #expect(revisionReads.value == 1)
+        #expect(appliedCommands.value == [command])
+        await missingProjectionStore.finish()
+
+        activeSession.setValue(staleSession)
+        let replacedSessionStore = TestStore(
+            initialState: MediaCollectionsFeature.State(session: session, projection: projection),
+        ) {
+            MediaCollectionsFeature()
+        } withDependencies: {
+            $0.mediaLibrary.collections = client
+        }
+        replacedSessionStore.exhaustivity = .off(showSkippedAssertions: false)
+        await replacedSessionStore.send(.submit(command, session: session, revision: 0, readID: 0))
+        #expect(replacedSessionStore.state.session == nil)
+        #expect(replacedSessionStore.state.projection == nil)
+        #expect(loads.value == 0, "A replacement-session guard must not reload from the stale submission")
+        #expect(revisionReads.value == 1)
+        #expect(appliedCommands.value == [command])
+        await replacedSessionStore.finish()
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `writer drift reloads before a collection command can apply`() async throws {
+        let session = CollectionSession(id: UUID(73))
+        let first = Self.asset(8)
+        let second = Self.asset(9)
+        let original = Self.projection(first, revision: 0)
+        let latest = Self.projection(second, revision: 1)
+        let activeSession = LockIsolated<CollectionSession?>(session)
+        let loads = LockIsolated(0)
+        let (readRelease, readReleaseEmitter) = AsyncStream<Void>.makeStream(
+            bufferingPolicy: .bufferingNewest(1),
+        )
+        defer {
+            _ = readReleaseEmitter.yield(())
+            readReleaseEmitter.finish()
+        }
+        let appliedCommands = LockIsolated<[CollectionCommand]>([])
+        let client = MediaCollectionsClient(
+            beginSession: { session },
+            endSession: { activeSession.setValue(nil) },
+            currentSession: { activeSession.value },
+            load: { _ in
+                loads.withValue { $0 += 1 }
+                for await _ in readRelease {
+                    break
+                }
+                return latest
+            },
+            apply: { command, _, _ in appliedCommands.withValue { $0.append(command) } },
+            changes: { _ in AsyncStream { $0.finish() } },
+            revision: { 1 },
+        )
+        let command = CollectionCommand.setFavorite(assetID: second.id, value: false)
+        let store = TestStore(initialState: MediaCollectionsFeature.State(session: session, projection: original)) {
+            MediaCollectionsFeature()
+        } withDependencies: {
+            $0.mediaLibrary.collections = client
+        }
+        store.exhaustivity = .off(showSkippedAssertions: false)
+
+        await store.send(.submit(command, session: session, revision: 0, readID: 0))
+        try #require(
+            store.state.readID == 1,
+            "Writer drift must advance the read ID before the test waits for its replacement read",
+        )
+        #expect(store.state.readID == 1)
+        #expect(store.state.readState == .loading)
+        #expect(store.state.editID == 0)
+        #expect(!store.state.isSaving)
+        #expect(appliedCommands.value.isEmpty)
+
+        await store.send(.loaded(session, readID: 0, .success(original)))
+        #expect(store.state.readID == 1)
+        #expect(store.state.readState == .loading)
+        #expect(appliedCommands.value.isEmpty)
+
+        _ = readReleaseEmitter.yield(())
+        readReleaseEmitter.finish()
+        await store.receive(.loaded(session, readID: 1, .success(latest)))
+        #expect(loads.value == 1)
+        #expect(store.state.readID == 1)
+        #expect(store.state.readState == .ready(latest))
+        #expect(appliedCommands.value.isEmpty)
+
+        await store.send(.submit(command, session: session, revision: 1, readID: 1))
+        await store.receive(.editCompleted(session, editID: 1, succeeded: true))
+        #expect(store.state.editID == 1)
+        #expect(!store.state.isSaving)
+        #expect(appliedCommands.value == [command])
         await store.finish()
     }
 
@@ -1135,12 +1766,19 @@ private actor ViewerRenditionGate {
 }
 
 private final class CollectionFixture: Sendable {
+    struct AppliedCommand: Equatable, Sendable {
+        let command: CollectionCommand
+        let session: CollectionSession
+        let revision: UInt64
+    }
+
     typealias Read = CheckedContinuation<CollectionProjection, any Error>
     let (reads, pendingRead) = AsyncStream<Read>.makeStream()
     let active = LockIsolated<CollectionSession?>(nil)
     let watermark = LockIsolated<UInt64>(0)
     let failWrites = LockIsolated(false)
     let applied = LockIsolated<[CollectionCommand]>([])
+    let appliedWithAuthority = LockIsolated<[AppliedCommand]>([])
     let observer = LockIsolated<AsyncStream<UInt64>.Continuation?>(nil)
 
     @MainActor
@@ -1220,11 +1858,14 @@ private final class CollectionFixture: Sendable {
                     continuation.resume(throwing: rejections[0])
                 }
             },
-            apply: { command, _, _ in
+            apply: { command, session, revision in
                 if self.failWrites.value {
                     throw MediaLibraryStoreError.unavailable
                 }
                 self.applied.withValue { $0.append(command) }
+                self.appliedWithAuthority.withValue {
+                    $0.append(.init(command: command, session: session, revision: revision))
+                }
             },
             changes: { _ in
                 let (stream, continuation) = AsyncStream<UInt64>.makeStream()
