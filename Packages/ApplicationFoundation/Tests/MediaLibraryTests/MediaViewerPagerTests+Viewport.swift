@@ -40,14 +40,15 @@ extension MediaViewerPagerTests {
         ))
 
         var pagingEligibilityWasRead = false
-        #expect(!MediaViewerPagingPolicy.shouldBegin(
+        let admittedWhilePagingDisabled = MediaViewerPagingPolicy.shouldBegin(
             allowsHorizontalPaging: false,
             canBeginPaging: {
                 pagingEligibilityWasRead = true
                 return true
             }(),
             velocity: horizontalSample,
-        ))
+        )
+        #expect(!admittedWhilePagingDisabled)
         #expect(!pagingEligibilityWasRead)
     }
 
