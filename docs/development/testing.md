@@ -31,8 +31,8 @@ reference-only, not executed. F06 selection, destination and retention checks
 remain active for the three functional bundles, including rejection of an
 unexpected UI bundle and a missing non-UI bundle. The in-process Viewer checks run inside
 AppHostedTests and ApplicationFoundation. The iPhone App selection expects
-93 methods and 105 executions, the iPad privacy selection 3 and 18, and the
-package selection 691 and 789. The destination harness maintains these counts
+94 methods and 106 executions, the iPad privacy selection 3 and 18, and the
+package selection 692 and 790. The destination harness maintains these counts
 independently of the selection manifest.
 
 ### Viewer behavior
