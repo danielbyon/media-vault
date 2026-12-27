@@ -29,12 +29,13 @@ missing or unexpected non-UI bundle.
 ### Viewer replacement coverage after the cutover
 
 The [approved successor](https://github.com/danielbyon/media-vault/issues/143#issuecomment-8079304773)
-adds four in-process App methods and ten package methods. The selection and
+adds five in-process App methods and eleven package methods. The selection and
 retention checks reject omission of each method independently.
 
 | Suite | What it checks |
 | --- | --- |
-| AppHostedUITests / ViewerInteractionTests | Authenticated album removal with a live subscription, mounted image identity and command receipts, pager movement and reset, and queued single and paired warnings through native alert presentation. |
+| AppHostedUITests / ViewerInteractionTests | Authenticated album removal with a live subscription, mounted image identity and command receipts, pager movement and reset, queued single and paired warnings through native alert presentation, and missing, insufficient or late display-frame failures before Back. |
+| MediaLibraryTests / MediaViewerPagerTests+Viewport | Horizontal paging admission accepts a fit page and rejects a zoomed page for the same horizontal sample, while retaining eligibility and direction gates. |
 | AuthenticatedCollectionTests | Ordered five-command history, stale submission and writer drift, fixture revision consistency, and automatic reads before and after edit completion. |
 | VaultShellFeatureTests | Retired and hidden callback rejection at the forwarding boundary, authorized delivery, editor guards and selected import date. |
 | MediaGridPreferencesFeedbackTests | Displayed warning identity, duplicate dismissal writes, same-title successors and replacement sessions. |

@@ -72,11 +72,15 @@ class SelectionTests(unittest.TestCase):
                 "AppHostedTests/AppHostedUITests/ViewerInteractionTests": (
                     "authenticatedAlbumRemovalRefreshesAttachedViewer()",
                     "`a failed preference save stays queued until the visible Viewer closes`()",
+                    "displayFrameWaitRejectsMissingInsufficientAndLateSamples()",
                     "`mounted page identity and interrupted dismissal return to the same Viewer geometry`()",
                     "`mounted Viewer controls preserve selected asset and command identity`()",
                 ),
             },
             "functional-package": {
+                "MediaLibraryTests/MediaViewerPagerTests": (
+                    "`horizontal paging admission follows fit state`()",
+                ),
                 "AppFeatureTests/AuthenticatedCollectionTests": (
                     "roadTripRemovalFollowsLiveRevision()",
                     "collectionFixtureKeepsProjectionAndRevisionInSync()",
@@ -97,9 +101,10 @@ class SelectionTests(unittest.TestCase):
         }
         expected_counts = {
             "functional-app": {
-                "AppHostedTests/AppHostedUITests/ViewerInteractionTests": (4, 4),
+                "AppHostedTests/AppHostedUITests/ViewerInteractionTests": (5, 5),
             },
             "functional-package": {
+                "MediaLibraryTests/MediaViewerPagerTests": (1, 1),
                 "AppFeatureTests/AuthenticatedCollectionTests": (5, 5),
                 "AppFeatureTests/VaultShellFeatureTests": (2, 2),
                 "MediaLibraryTests/MediaGridPreferencesFeedbackTests": (3, 3),

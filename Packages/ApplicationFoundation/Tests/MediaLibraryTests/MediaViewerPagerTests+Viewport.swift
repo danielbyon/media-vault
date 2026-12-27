@@ -15,6 +15,42 @@ import UIUtilities
 @testable import MediaLibrary
 
 extension MediaViewerPagerTests {
+    @Test(.timeLimit(.minutes(1)))
+    func `horizontal paging admission follows fit state`() {
+        let horizontalSample = CGPoint(x: 140, y: 12)
+        #expect(MediaViewerPagingPolicy.shouldBegin(
+            allowsHorizontalPaging: true,
+            canBeginPaging: true,
+            velocity: horizontalSample,
+        ))
+        #expect(!MediaViewerPagingPolicy.shouldBegin(
+            allowsHorizontalPaging: false,
+            canBeginPaging: true,
+            velocity: horizontalSample,
+        ))
+        #expect(!MediaViewerPagingPolicy.shouldBegin(
+            allowsHorizontalPaging: true,
+            canBeginPaging: false,
+            velocity: horizontalSample,
+        ))
+        #expect(!MediaViewerPagingPolicy.shouldBegin(
+            allowsHorizontalPaging: true,
+            canBeginPaging: true,
+            velocity: CGPoint(x: 12, y: 140),
+        ))
+
+        var pagingEligibilityWasRead = false
+        #expect(!MediaViewerPagingPolicy.shouldBegin(
+            allowsHorizontalPaging: false,
+            canBeginPaging: {
+                pagingEligibilityWasRead = true
+                return true
+            }(),
+            velocity: horizontalSample,
+        ))
+        #expect(!pagingEligibilityWasRead)
+    }
+
     @Test(.timeLimit(.minutes(1)), arguments: DismissalAdmissionCase.allCases)
     func `gesture admission uses strict downward dominance`(_ testCase: DismissalAdmissionCase) {
         let input = testCase.input

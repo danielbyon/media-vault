@@ -97,6 +97,17 @@ enum MediaViewerDismissalPolicy {
     }
 }
 
+/// Applies the Viewer-owned paging gates before UIKit arbitrates the pan gesture.
+enum MediaViewerPagingPolicy {
+    static func shouldBegin(
+        allowsHorizontalPaging: Bool,
+        canBeginPaging: @autoclosure () -> Bool,
+        velocity: CGPoint,
+    ) -> Bool {
+        allowsHorizontalPaging && canBeginPaging() && abs(velocity.x) >= abs(velocity.y)
+    }
+}
+
 /// Keeps UIKit's paging and zoom state local to the visible presentation.
 final class MediaViewerPagerController: UIViewController, UICollectionViewDataSource, UICollectionViewDelegate,
     UIGestureRecognizerDelegate {
@@ -944,7 +955,11 @@ private final class MediaViewerCollectionView: UICollectionView {
         }
 
         let velocity = panGestureRecognizer.velocity(in: self)
-        return allowsHorizontalPaging && canBeginPaging() && abs(velocity.x) >= abs(velocity.y)
+        return MediaViewerPagingPolicy.shouldBegin(
+            allowsHorizontalPaging: allowsHorizontalPaging,
+            canBeginPaging: canBeginPaging(),
+            velocity: velocity,
+        )
             && super.gestureRecognizerShouldBegin(gestureRecognizer)
     }
 }

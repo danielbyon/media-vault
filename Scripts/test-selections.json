@@ -132,6 +132,7 @@
         },
         "AppHostedTests/AppHostedUITests/ViewerInteractionTests": {
           "`a failed preference save stays queued until the visible Viewer closes`()": {},
+          "displayFrameWaitRejectsMissingInsufficientAndLateSamples()": {},
           "`mounted page identity and interrupted dismissal return to the same Viewer geometry`()": {},
           "`mounted Viewer controls preserve selected asset and command identity`()": {},
           "authenticatedAlbumRemovalRefreshesAttachedViewer()": {}
@@ -1023,6 +1024,7 @@
           "rejectsInvalidAndOversizedDimensionsBeforeDecode()": {}
         },
         "MediaLibraryTests/MediaViewerPagerTests": {
+          "`horizontal paging admission follows fit state`()": {},
           "`a live authority change restores selected page before next UI kit update`(interruptAfterAdmission:)": {
             "false": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
             "true": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"

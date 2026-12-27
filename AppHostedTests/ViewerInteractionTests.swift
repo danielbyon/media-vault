@@ -19,10 +19,112 @@ import UIKit
 import VaultFeature
 @testable import MediaLibrary
 
+struct ViewerDisplayFrameWaitError: Error, Equatable {
+    let expected: Int
+    let observed: Int
+}
+
+enum ViewerDisplayFrameWait {
+    /// Requires timestamped frames before the deadline and reports early stream completion.
+    static func wait(
+        for frames: AsyncStream<ContinuousClock.Instant>,
+        count: Int,
+        deadline: ContinuousClock.Instant,
+        now: () -> ContinuousClock.Instant = { ContinuousClock.now },
+        check: (Int) throws -> Void,
+    ) async throws {
+        var observed = 0
+        for await acquiredAt in frames {
+            guard acquiredAt < deadline else {
+                throw ViewerDisplayFrameWaitError(expected: count, observed: observed)
+            }
+            observed += 1
+            try check(observed)
+            guard now() < deadline else {
+                throw ViewerDisplayFrameWaitError(expected: count, observed: observed)
+            }
+            if observed >= count {
+                return
+            }
+        }
+        throw ViewerDisplayFrameWaitError(expected: count, observed: observed)
+    }
+}
+
 extension AppHostedUITests {
     @Suite("Viewer interactions")
     @MainActor
     struct ViewerInteractionTests {
+        @Test
+        func displayFrameWaitRejectsMissingInsufficientAndLateSamples() async {
+            let (frames, emitter) = AsyncStream<ContinuousClock.Instant>.makeStream()
+            emitter.finish()
+
+            var observedError: ViewerDisplayFrameWaitError?
+            do {
+                try await ViewerDisplayFrameWait.wait(
+                    for: frames,
+                    count: 2,
+                    deadline: ContinuousClock.now.advanced(by: .seconds(5)),
+                    check: { _ in },
+                )
+            } catch let error as ViewerDisplayFrameWaitError {
+                observedError = error
+            } catch {
+                Issue.record("Unexpected display-frame error: \(error)")
+            }
+
+            #expect(observedError == ViewerDisplayFrameWaitError(expected: 2, observed: 0))
+
+            do {
+            let clock = ContinuousClock()
+            let (frames, emitter) = AsyncStream<ContinuousClock.Instant>.makeStream()
+            emitter.yield(clock.now)
+            emitter.finish()
+
+            var observedError: ViewerDisplayFrameWaitError?
+            do {
+                try await ViewerDisplayFrameWait.wait(
+                    for: frames,
+                    count: 2,
+                    deadline: clock.now.advanced(by: .seconds(5)),
+                    check: { _ in },
+                )
+            } catch let error as ViewerDisplayFrameWaitError {
+                observedError = error
+            } catch {
+                Issue.record("Unexpected display-frame error: \(error)")
+            }
+
+            #expect(observedError == ViewerDisplayFrameWaitError(expected: 2, observed: 1))
+            }
+
+            do {
+            let clock = ContinuousClock()
+            let deadline = clock.now.advanced(by: .seconds(5))
+            let (frames, emitter) = AsyncStream<ContinuousClock.Instant>.makeStream()
+            emitter.yield(clock.now)
+            emitter.finish()
+
+            var observedError: ViewerDisplayFrameWaitError?
+            do {
+                try await ViewerDisplayFrameWait.wait(
+                    for: frames,
+                    count: 1,
+                    deadline: deadline,
+                    now: { deadline },
+                    check: { _ in },
+                )
+            } catch let error as ViewerDisplayFrameWaitError {
+                observedError = error
+            } catch {
+                Issue.record("Unexpected display-frame error: \(error)")
+            }
+
+            #expect(observedError == ViewerDisplayFrameWaitError(expected: 1, observed: 1))
+            }
+        }
+
         private struct BackFrameSample {
             let acquiredAt: ContinuousClock.Instant
             let sessionID: String
@@ -1954,23 +2056,33 @@ extension AppHostedUITests {
             _ count: Int,
             check: (Int) throws -> Void,
         ) async throws {
-            let (frames, emitter) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-            let frameTarget = FrameTarget { emitter.yield(()) }
+            let clock = ContinuousClock()
+            let deadline = clock.now.advanced(by: .seconds(5))
+            let (frames, emitter) = AsyncStream<ContinuousClock.Instant>.makeStream(
+                bufferingPolicy: .bufferingNewest(1),
+            )
+            let frameTarget = FrameTarget { emitter.yield(clock.now) }
             let link = CADisplayLink(target: frameTarget, selector: #selector(FrameTarget.frame))
             link.add(to: .main, forMode: .common)
+            let timeout = Task {
+                do {
+                    try await clock.sleep(until: deadline)
+                } catch {
+                    return
+                }
+                emitter.finish()
+            }
             defer {
                 link.invalidate()
                 emitter.finish()
+                timeout.cancel()
             }
-
-            var observed = 0
-            for await _ in frames {
-                observed += 1
-                try check(observed)
-                if observed >= count {
-                    return
-                }
-            }
+            try await ViewerDisplayFrameWait.wait(
+                for: frames,
+                count: count,
+                deadline: deadline,
+                check: check,
+            )
         }
 
         private func presentationFrame(of view: UIView, in window: UIWindow) -> CGRect? {
