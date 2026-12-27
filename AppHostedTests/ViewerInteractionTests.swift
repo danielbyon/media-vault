@@ -24,6 +24,7 @@ struct ViewerDisplayFrameWaitError: Error, Equatable {
     let observed: Int
 }
 
+@MainActor
 enum ViewerDisplayFrameWait {
     /// Requires timestamped frames before the deadline and reports early stream completion.
     static func wait(
