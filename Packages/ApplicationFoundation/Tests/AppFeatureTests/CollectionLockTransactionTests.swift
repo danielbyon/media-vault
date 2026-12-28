@@ -26,6 +26,9 @@ struct CollectionLockTransactionTests {
     @Test(arguments: Boundary.allCases)
     @MainActor
     func `lock during collection commit`(_ boundary: Boundary) async throws {
+        let diagnostic = BoundaryDiagnosticTimeline()
+        diagnostic.record("test started \(boundary)")
+        defer { diagnostic.printEvents() }
         let pause = WriterPause()
         let authorizations = LockIsolated(0)
         let fixture = try CollectionDatabaseFixture { database, root in
@@ -63,12 +66,18 @@ struct CollectionLockTransactionTests {
         let apply = client.collections.apply
         client.collections.apply = { command, session, revision in
             if case let .create(id, _, _, _) = command, id == nextAlbumID {
-                try #require(await resumeNextEdit.wait(), "The new session edit was never released")
+                diagnostic.record("replacement apply entered wait")
+                let didResume = await resumeNextEdit.wait()
+                diagnostic.record("replacement wait returned \(didResume)")
+                try #require(didResume, "The new session edit was never released")
             }
+            diagnostic.record("real apply started \(command)")
             defer { returned.signal() }
             try await withTaskCancellationHandler {
                 try await apply(command, session, revision)
+                diagnostic.record("real apply completed \(command)")
             } onCancel: {
+                diagnostic.record("real apply cancellation observed \(command)")
                 cancelled.signal()
             }
         }
@@ -86,7 +95,10 @@ struct CollectionLockTransactionTests {
             .submit(command, session: session, revision: ready.revision, readID: readID),
         ))))
         defer { pause.release() }
-        try #require(await pause.entered.wait(), "The edit did not reach the writer checkpoint")
+        diagnostic.record("writer checkpoint wait entered")
+        let reachedCheckpoint = await pause.entered.wait()
+        diagnostic.record("writer checkpoint wait returned \(reachedCheckpoint)")
+        try #require(reachedCheckpoint, "The edit did not reach the writer checkpoint")
         let oldEditID = store.state.vault.shell.collections.editID
         #expect(store.state.vault.shell.collections.isSaving)
         #expect(authorizations.value == (boundary == .beforeAuthorization ? 0 : 1))
@@ -94,14 +106,19 @@ struct CollectionLockTransactionTests {
         #expect(try await fixture.albumExists(id) == (boundary == .afterTransaction))
 
         await store.send(.vault(.lock))
+        diagnostic.record("lock sent")
         try #require(await cancelled.wait(), "Lock did not cancel the task awaiting the album edit")
+        diagnostic.record("cancellation signal observed")
         #expect(store.state.vault.phase == .locked)
         #expect(client.collections.currentSession() == nil)
         #expect(store.state.vault.shell.collections == .init())
         #expect(client.collections.revision() == ready.revision)
         pause.release()
+        diagnostic.record("writer pause released")
         try #require(await returned.wait(), "The cancelled editor is still awaiting the writer")
+        diagnostic.record("old apply return signal observed")
         await edit.finish()
+        diagnostic.record("stale edit finish returned")
         await store.finish()
         #expect(!pause.timedOut.value)
         #expect(store.state.vault.shell.collections == .init())
@@ -130,8 +147,10 @@ struct CollectionLockTransactionTests {
             #expect(pending.editID == oldEditID)
             await store.send(.vault(.shell(.collections(.editCompleted(session, editID: oldEditID, succeeded: true)))))
             #expect(store.state.vault.shell.collections == pending)
+            diagnostic.record("replacement signal released")
             resumeNextEdit.signal()
             await newEdit.finish()
+            diagnostic.record("replacement edit finish returned")
             await store.receive(\.vault.shell.collections.editCompleted)
             #expect(!store.state.vault.shell.collections.isSaving)
             #expect(try await fixture.albumExists(nextAlbumID))
@@ -149,6 +168,27 @@ struct CollectionLockTransactionTests {
         await store.receive(\.vault.shell.collections.loaded, timeout: .seconds(8))
         try #require(store.state.vault.phase == .authenticated)
         return try #require(store.state.vault.shell.collections.session)
+    }
+}
+
+private struct BoundaryDiagnosticEvent: Sendable {
+    let instant: ContinuousClock.Instant
+    let description: String
+}
+
+private final class BoundaryDiagnosticTimeline: Sendable {
+    private let clock = ContinuousClock()
+    private let startedAt = ContinuousClock.now
+    private let events = LockIsolated<[BoundaryDiagnosticEvent]>([])
+
+    func record(_ description: String) {
+        events.withValue { $0.append(BoundaryDiagnosticEvent(instant: clock.now, description: description)) }
+    }
+
+    func printEvents() {
+        for event in events.value {
+            print("BOUNDARY-DIAGNOSTIC +\(startedAt.duration(to: event.instant)) \(event.description)")
+        }
     }
 }
 

@@ -1,0 +1,200 @@
+name: MV 143 hosted transaction and Viewer diagnostic
+
+on:
+  push:
+    branches:
+      - codex/mv143-hosted-trace-UMITx2
+
+permissions:
+  contents: read
+
+jobs:
+  application-foundation:
+    name: ApplicationFoundation functional diagnostic
+    runs-on: xcode-27
+    timeout-minutes: 80
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.0.app/Contents/Developer
+      TEST_RESULTS_DIRECTORY: ${{ github.workspace }}/.build/TestResults/run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+    steps:
+      - name: Check out diagnostic revision
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Identify dependencies before Xcode resolves the workspace
+        id: identity
+        run: ./Scripts/with-xcode-27.3.sh ./Scripts/verify-xcode-27.3-destination.sh --cache-identity
+
+      - name: Restore swiftpm cache
+        id: swiftpm
+        uses: actions/cache/restore@v6
+        with:
+          path: .build/cache-swiftpm
+          key: ${{ steps.identity.outputs.swiftpm }}
+
+      - name: Verify swiftpm cache
+        shell: python3 {0}
+        env:
+          KIND: swiftpm
+          CACHE_KEY: ${{ steps.identity.outputs.swiftpm }}
+          MODE: restore
+          HIT: ${{ steps.swiftpm.outputs.cache-hit }}
+        run: |
+          import errno
+          import hashlib
+          import json
+          import os
+          import re
+          from pathlib import Path
+          import shutil
+          import subprocess
+
+          kind = os.environ["KIND"]
+          target = Path({"swiftpm": ".build/SourcePackages/repositories", "mint": ".tools/mint"}[kind])
+          stage = Path(".build/cache-" + kind)
+          files = stage / "files"
+          seal = stage / "sha256"
+          for path in (stage, target):
+              if path.resolve() != Path.cwd() / path:
+                  raise SystemExit("Unsafe cache path")
+
+          # The publisher supplies provenance. The checksum detects damaged transfers.
+          def digest():
+              result = hashlib.sha256(os.environ["CACHE_KEY"].encode())
+              for item in sorted(files.rglob("*")):
+                  if item.is_symlink() or not (item.is_file() or item.is_dir()):
+                      raise ValueError("Unexpected cache entry")
+                  result.update(os.fsencode(item.relative_to(files)) + b"\0")
+                  if item.is_dir():
+                      result.update(b"directory\0")
+                  else:
+                      result.update(str(item.stat().st_size).encode() + b"\0")
+                      result.update(str(item.stat().st_mode & 0o111).encode() + b"\0")
+                      try:
+                          with item.open("rb") as stream:
+                              for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                                  result.update(chunk)
+                      except OSError as error:
+                          # Only a transient read failure on a validated staging file is optional.
+                          if os.environ["MODE"] != "save" or error.errno not in (errno.EIO, errno.EMFILE, errno.ENFILE):
+                              raise
+                          print(f"::warning::Could not read staged {kind} cache. Skipping publication.")
+                          raise SystemExit(0)
+                      result.update(b"\0")
+              return result.hexdigest()
+
+          # Only staging I/O is optional. Validation and isolation failures must stop the job.
+          def package(operation, *args, **kwargs):
+              try:
+                  operation(*args, **kwargs)
+              except FileExistsError:
+                  raise
+              except OSError:
+                  print(f"::warning::Could not stage {kind} cache. Skipping publication.")
+                  raise SystemExit(0)
+
+          if os.environ["MODE"] == "save":
+              package(stage.mkdir, parents=True)
+              if kind == "swiftpm":
+                  # Publish bare mirrors only. Rebuild config without credentials or local Git settings.
+                  lock = Path("App.xcworkspace/xcshareddata/swiftpm/Package.resolved")
+                  allowed = {pin["location"] for pin in json.loads(lock.read_text())["pins"]}
+                  for repo in target.iterdir():
+                      if repo.is_symlink() or not repo.is_dir():
+                          raise ValueError("Unexpected repository path")
+                      for name in ("config", "HEAD", "packed-refs", "objects", "refs"):
+                          entry = repo / name
+                          valid = entry.is_dir() if name in ("objects", "refs") else entry.is_file()
+                          if entry.is_symlink() or not valid:
+                              raise ValueError("Unsafe or incomplete mirror")
+                      url = subprocess.check_output(
+                          ["git", "config", "--file", str(repo / "config"), "--get", "remote.origin.url"],
+                          text=True).strip()
+                      if url not in allowed or not re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+", url):
+                          raise ValueError("Expected a public GitHub URL")
+                      # copytree wraps special-file rejections in an OSError.
+                      # Reject them before treating copy failures as optional.
+                      for directory in ("objects", "refs"):
+                          for entry in (repo / directory).rglob("*"):
+                              if entry.is_symlink() or not (entry.is_file() or entry.is_dir()):
+                                  raise ValueError("Unexpected cache entry")
+                      dest = files / repo.name
+                      package(dest.mkdir, parents=True)
+                      for name in ("HEAD", "packed-refs"):
+                          package(shutil.copy2, repo / name, dest / name, follow_symlinks=False)
+                      for name in ("objects", "refs"):
+                          package(shutil.copytree, repo / name, dest / name, symlinks=True)
+                      package((dest / "config").write_text,
+                          '[core]\n bare = true\n[remote "origin"]\n'
+                          f' url = {url}\n fetch = +refs/*:refs/*\n mirror = true\n tagOpt = --no-tags\n')
+              else:
+                  for pattern in ("*/mint", "metadata.json", "packages/*/build/*/swiftformat", "packages/*/build/*/swiftlint"):
+                      for tool in target.glob(pattern):
+                          if tool.resolve() != Path.cwd() / tool or not tool.is_file():
+                              raise ValueError("Unsafe Mint input")
+                          dest = files / tool.relative_to(target)
+                          package(dest.parent.mkdir, parents=True, exist_ok=True)
+                          package(shutil.copy2, tool, dest)
+              if not files.is_dir():
+                  raise ValueError("Empty cache payload")
+              package(seal.write_text, digest())
+              with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+                  print("eligible=true", file=output)
+          elif os.environ.get("HIT") == "true":
+              try:
+                  if (files.is_symlink() or not files.is_dir() or seal.is_symlink()
+                          or not seal.is_file() or seal.read_text() != digest()):
+                      raise ValueError("Incomplete cache")
+              except (OSError, ValueError):
+                  print(f"::warning::Ignoring damaged {kind} cache")
+              else:
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  files.rename(target)
+          elif stage.exists():
+              # A partial extraction or prefix match must never seed a new save.
+              stage.rename(stage.with_suffix(".unused"))
+
+      - name: Run ApplicationFoundation functional tests
+        id: functional
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$TEST_RESULTS_DIRECTORY"
+          make verify-test-destination 2>&1 | tee "$TEST_RESULTS_DIRECTORY/verify-test-destination.log"
+          device=$(tail -n 1 "$TEST_RESULTS_DIRECTORY/verify-test-destination.log")
+          derived=$(mktemp -d "$PWD/.build/xcodebuild-test.XXXXXX")
+          ./Scripts/with-xcode-27.3.sh ./Scripts/verify-xcode-27.3-destination.sh \
+            'platform=iOS Simulator,name=iPhone 17,OS=27.2' "$device" -- \
+            xcodebuild -skipMacroValidation \
+              -workspace Packages/ApplicationFoundation/.swiftpm/xcode/package.xcworkspace \
+              -scheme ApplicationFoundation-Package -configuration Debug \
+              -clonedSourcePackagesDirPath "$PWD/.build/SourcePackages" \
+              -derivedDataPath "$derived/ApplicationFoundation" \
+              -resultBundlePath "$TEST_RESULTS_DIRECTORY/ApplicationFoundation.xcresult" \
+              -skip-testing:AppFeatureTests/VaultFeatureViewSnapshotTests \
+              -skip-testing:CalculatorFeatureTests/CalculatorViewSnapshotTests \
+              -skip-testing:MediaLibraryTests/MediaLibrarySnapshotTests \
+              -skip-testing:BrowserFeatureTests/BrowserViewSnapshotTests \
+              -skip-testing:PresentationSupportTests/ScenePrivacyCoverCalculatorSnapshotTests \
+              test 2>&1 | tee "$TEST_RESULTS_DIRECTORY/command.log"
+
+      - name: Export failure attachments
+        if: always() && steps.functional.outcome == 'failure'
+        shell: bash
+        run: |
+          bundle="$TEST_RESULTS_DIRECTORY/ApplicationFoundation.xcresult"
+          if [[ -d "$bundle" ]]; then
+            ./Scripts/with-xcode-27.3.sh xcrun xcresulttool export attachments \
+              --path "$bundle" --output-path "$TEST_RESULTS_DIRECTORY/failure-attachments" \
+              --only-failures 2>&1 | tee "$TEST_RESULTS_DIRECTORY/attachment-export.log"
+          fi
+
+      - name: Upload test logs, result bundle, and attachments
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: application-foundation-hosted-trace-attempt-${{ github.run_attempt }}
+          path: ${{ env.TEST_RESULTS_DIRECTORY }}
+          if-no-files-found: error
+          include-hidden-files: true
