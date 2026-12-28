@@ -58,6 +58,8 @@ extension AppHostedUITests {
     struct ViewerInteractionTests {
         @Test
         func displayFrameWaitRejectsMissingInsufficientAndLateSamples() async {
+            let instant = ContinuousClock.now
+            let deadline = instant.advanced(by: .seconds(5))
             let (frames, emitter) = AsyncStream<ContinuousClock.Instant>.makeStream()
             emitter.finish()
 
@@ -66,7 +68,8 @@ extension AppHostedUITests {
                 try await ViewerDisplayFrameWait.wait(
                     for: frames,
                     count: 2,
-                    deadline: ContinuousClock.now.advanced(by: .seconds(5)),
+                    deadline: deadline,
+                    now: { instant },
                     check: { _ in },
                 )
             } catch let error as ViewerDisplayFrameWaitError {
@@ -78,9 +81,8 @@ extension AppHostedUITests {
             #expect(observedError == ViewerDisplayFrameWaitError(expected: 2, observed: 0))
 
             do {
-            let clock = ContinuousClock()
             let (frames, emitter) = AsyncStream<ContinuousClock.Instant>.makeStream()
-            emitter.yield(clock.now)
+            emitter.yield(instant)
             emitter.finish()
 
             var observedError: ViewerDisplayFrameWaitError?
@@ -88,7 +90,8 @@ extension AppHostedUITests {
                 try await ViewerDisplayFrameWait.wait(
                     for: frames,
                     count: 2,
-                    deadline: clock.now.advanced(by: .seconds(5)),
+                    deadline: deadline,
+                    now: { instant },
                     check: { _ in },
                 )
             } catch let error as ViewerDisplayFrameWaitError {
@@ -101,10 +104,8 @@ extension AppHostedUITests {
             }
 
             do {
-            let clock = ContinuousClock()
-            let deadline = clock.now.advanced(by: .seconds(5))
             let (frames, emitter) = AsyncStream<ContinuousClock.Instant>.makeStream()
-            emitter.yield(clock.now)
+            emitter.yield(instant)
             emitter.finish()
 
             var observedError: ViewerDisplayFrameWaitError?

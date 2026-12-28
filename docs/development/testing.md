@@ -643,6 +643,10 @@ Git checkouts and `make tools` to bootstrap pinned Swift tools.
    harness for result-format cases and an actual run for discovery, comparison
    and destination behavior.
 
+### Clocks and asynchronous checkpoints
+
+Use Swift Dependencies’ `continuousClock` for app-owned delays and `mainQueue` for work that must run on a later main-queue turn. Override them with a fresh `TestClock` or test scheduler, then advance to the boundary the test asserts. Use callbacks, streams, or exact reducer actions to order work that does not depend on elapsed time. Real-time watchdogs can fail a hung test. Native waits can observe display frames or platform callbacks, and performance qualification measures real elapsed time.
+
 ### 5a. Fixtures and reference changes
 
 Use handwritten SnapshotTesting for static and lifecycle-dependent views.
