@@ -132,11 +132,12 @@ struct BrowserOpenTabsSessionTests {
     }
 
     @Test("Completed worker events remain observable after their deadline")
-    func completedWorkerEventRemainsObservableAfterDeadline() async throws {
-        let events = WorkerEventRecorder()
+    func completedWorkerEventRemainsObservableAfterDeadline() async {
+        let now = LockIsolated(DispatchTime(uptimeNanoseconds: 1_000_000_000))
+        let events = WorkerEventRecorder(now: { now.value })
         events.record(.reservationCompleted)
-        let observerDeadline = DispatchTime.now() + .milliseconds(20)
-        try await Task.sleep(for: .milliseconds(50))
+        let observerDeadline = DispatchTime(uptimeNanoseconds: 2_000_000_000)
+        now.setValue(DispatchTime(uptimeNanoseconds: 3_000_000_000))
         let delayedObserverResult = await events.wait(for: .reservationCompleted, until: observerDeadline)
 
         #expect(delayedObserverResult == .completed)
@@ -144,16 +145,15 @@ struct BrowserOpenTabsSessionTests {
 
     @Test("Timed-out event waits release their registrations")
     func timedOutEventWaitsReleaseRegistrations() async {
-        let events = WorkerEventRecorder()
+        let events = WorkerEventRecorder(scheduleDeadline: { _, work in work.perform() })
+        let deadline = DispatchTime(uptimeNanoseconds: 2_000_000_000)
 
         for _ in 0 ..< 3 {
-            let deadline = DispatchTime.now() + .milliseconds(5)
             let outcome = await events.wait(for: .reservationCompleted, until: deadline)
             #expect(outcome == .timedOut)
             #expect(events.activeWaiterCount == 0)
         }
 
-        let deadline = DispatchTime.now() + .milliseconds(5)
         let outcome = await events.waitForAll(
             [.mutationReleased, .reservationWorkerCompleted],
             until: deadline,
@@ -164,9 +164,9 @@ struct BrowserOpenTabsSessionTests {
 
     @Test("Cancellation recorded after its deadline does not override timeout")
     func cancellationRecordedAfterDeadlineDoesNotOverrideTimeout() async {
-        let events = WorkerEventRecorder()
+        let events = WorkerEventRecorder(now: { DispatchTime(uptimeNanoseconds: 2_000_000_000) })
         events.record(.coordinationCancelled)
-        let expiredDeadline = DispatchTime(uptimeNanoseconds: 1)
+        let expiredDeadline = DispatchTime(uptimeNanoseconds: 1_000_000_000)
 
         let outcome = await events.wait(
             for: .reservationCompleted,
@@ -918,13 +918,25 @@ private struct WorkerEventWaitRegistration {
 /// Latches worker events and resumes suspended observers when their event conditions are met.
 private final class WorkerEventRecorder: @unchecked Sendable {
     private let lock = NSLock()
-    private let deadlineQueue = DispatchQueue(
+    private static let deadlineQueue = DispatchQueue(
         label: "BrowserOpenTabsSessionTests.event-wait-deadlines",
         qos: .default,
     )
+    private let now: () -> DispatchTime
+    private let scheduleDeadline: (DispatchTime, DispatchWorkItem) -> Void
     private var records: [WorkerSynchronizationEvent: WorkerEventRecord] = [:]
     private var nextSequence: UInt64 = 0
     private var waiters: [UUID: WorkerEventWaitRegistration] = [:]
+
+    init(
+        now: @escaping () -> DispatchTime = { .now() },
+        scheduleDeadline: @escaping (DispatchTime, DispatchWorkItem) -> Void = { deadline, work in
+            WorkerEventRecorder.deadlineQueue.asyncAfter(deadline: deadline, execute: work)
+        },
+    ) {
+        self.now = now
+        self.scheduleDeadline = scheduleDeadline
+    }
 
     var activeWaiterCount: Int {
         lock.lock()
@@ -942,7 +954,7 @@ private final class WorkerEventRecorder: @unchecked Sendable {
         nextSequence += 1
         records[event] = WorkerEventRecord(
             sequence: nextSequence,
-            uptimeNanoseconds: DispatchTime.now().uptimeNanoseconds,
+            uptimeNanoseconds: now().uptimeNanoseconds,
         )
         let readyWaiters = waiters.compactMap { waiterID, registration -> (UUID, WorkerWaitOutcome)? in
             guard registration.includes(event),
@@ -1039,7 +1051,7 @@ private final class WorkerEventRecorder: @unchecked Sendable {
             lock.unlock()
 
             onWaiterRegistered?()
-            deadlineQueue.asyncAfter(deadline: deadline, execute: timeout)
+            scheduleDeadline(deadline, timeout)
         }
     }
 

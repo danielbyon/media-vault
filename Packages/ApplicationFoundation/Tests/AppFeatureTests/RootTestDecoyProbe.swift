@@ -122,13 +122,15 @@ func makeAppFeatureTestGridPreferencesClient(
     )
 }
 
+private let rootTestClockOrigin = ContinuousClock.now
+
 @MainActor
 func makeRootStore(
     vault: VaultFeature.State,
     decoy: RootTestDecoyFixture? = nil,
     verify: @escaping @Sendable (String) async -> VaultCredentialVerificationResult = { _ in .unavailable },
     loadConfiguration: @escaping @Sendable () async throws -> VaultCredentialConfiguration? = { nil },
-    now: @escaping @Sendable () -> ContinuousClock.Instant? = { ContinuousClock().now },
+    now: @escaping @Sendable () -> ContinuousClock.Instant? = { rootTestClockOrigin },
     applicationReturnPending: Bool = false,
     mediaLibrary: MediaLibraryClient? = nil,
 ) -> TestStoreOf<RootFeature> {

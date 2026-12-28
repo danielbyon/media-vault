@@ -12,6 +12,7 @@ import CoreFoundation
 import CoreGraphics
 import Dependencies
 import Foundation
+import FoundationTestSupport
 import ObjectiveC
 import QuartzCore
 import SwiftUI
@@ -106,8 +107,10 @@ extension AppHostedUITests {
             initialState.tabOverviewScrollPosition = first
             let store = makeBrowserViewStore(initialState: initialState)
             let clock = TestClock()
-            let adapter = BrowserTabOverviewScrollPosition(persistedPosition: first) { duration in
-                try await clock.sleep(for: duration)
+            let adapter = withDependencies {
+                $0.continuousClock = clock
+            } operation: {
+                BrowserTabOverviewScrollPosition(persistedPosition: first)
             }
             adapter.updateScrollPhase(.animating)
             #expect(adapter.updateLivePosition(second))
@@ -1040,7 +1043,7 @@ extension AppHostedUITests {
         }
 
         @Test("Real compact layout drives the normal geometry handoff in both directions")
-        func realLayoutTabOverviewUsesMountedContentRatio() throws {
+        func realLayoutTabOverviewUsesMountedContentRatio() async throws {
             let tab = BrowserTab.startPage(id: BrowserTabID(UUID(1)))
             let store = makeBrowserViewStore(initialState: BrowserFeature.State.readyForTesting(
                 tabs: [tab],
@@ -1077,8 +1080,8 @@ extension AppHostedUITests {
                 },
                 onCompletion: { enteredOverview = true },
             )
-            for _ in 0 ..< 20 where cardSurfaceControllers(in: hostingController).isEmpty {
-                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+            _ = await NativeDisplayCheckpoint.wait(timeout: .seconds(1)) {
+                !cardSurfaceControllers(in: hostingController).isEmpty ? true : nil
             }
             rootView.layoutIfNeeded()
 
@@ -1089,15 +1092,15 @@ extension AppHostedUITests {
             let cardFrame = try #require(cardSurface.view).convert(cardSurface.view.bounds, to: rootView)
             let cardAspectRatio = cardFrame.width / cardFrame.height
             #expect(abs(cardAspectRatio - contentAspectRatio) < 0.01)
-            for _ in 0 ..< 20 where !executions.contains(.geometry) {
-                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+            _ = await NativeDisplayCheckpoint.wait(timeout: .seconds(1)) {
+                executions.contains(.geometry) ? true : nil
             }
             #expect(executions.contains(.geometry))
 
             animators.first?.stopAnimation(false)
             animators.first?.finishAnimation(at: .end)
-            for _ in 0 ..< 20 where !enteredOverview {
-                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+            _ = await NativeDisplayCheckpoint.wait(timeout: .seconds(1)) {
+                enteredOverview ? true : nil
             }
             #expect(enteredOverview)
             var exitedBrowsing = false
@@ -1112,13 +1115,13 @@ extension AppHostedUITests {
                 },
                 onCompletion: { exitedBrowsing = true },
             )
-            for _ in 0 ..< 20 where animators.count < 2 {
-                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+            _ = await NativeDisplayCheckpoint.wait(timeout: .seconds(1)) {
+                animators.count >= 2 ? true : nil
             }
             animators.last?.stopAnimation(false)
             animators.last?.finishAnimation(at: .end)
-            for _ in 0 ..< 20 where !exitedBrowsing {
-                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+            _ = await NativeDisplayCheckpoint.wait(timeout: .seconds(1)) {
+                exitedBrowsing ? true : nil
             }
             #expect(store.state.presentation == .browsing)
             #expect(exitedBrowsing)
@@ -1154,7 +1157,11 @@ extension AppHostedUITests {
                 )
                 initialState.tabOverviewScrollPosition = anchor
                 let store = makeBrowserViewStore(initialState: initialState)
-                let scrollPosition = BrowserTabOverviewScrollPosition(persistedPosition: anchor)
+                let scrollPosition = withDependencies {
+                    $0.continuousClock = TestClock()
+                } operation: {
+                    BrowserTabOverviewScrollPosition(persistedPosition: anchor)
+                }
                 let visibility = BrowserTabOverviewScrollVisibility()
                 let observations = OverviewTransitionObservations(selected: selectedTabID)
                 let role = BrowserTabTransitionSurfaceRole.card(selectedTabID)
@@ -1576,7 +1583,11 @@ extension AppHostedUITests {
             )
             initialState.tabOverviewScrollPosition = persistedAnchor
             let store = makeBrowserViewStore(initialState: initialState)
-            let scrollPosition = BrowserTabOverviewScrollPosition(persistedPosition: persistedAnchor)
+            let scrollPosition = withDependencies {
+                $0.continuousClock = TestClock()
+            } operation: {
+                BrowserTabOverviewScrollPosition(persistedPosition: persistedAnchor)
+            }
             let coordinator = BrowserTabTransitionUIKitCoordinator()
             var transitionState = BrowserTabTransitionViewState()
             let bindings = BrowserTabTransitionPresentationBindings(
@@ -1795,7 +1806,7 @@ extension AppHostedUITests {
         }
 
         @Test("Settled Tab Overview cards follow the resizable layout probe")
-        func settledOverviewResizesEveryCardFromTheCurrentProbe() {
+        func settledOverviewResizesEveryCardFromTheCurrentProbe() async {
             let firstTab = BrowserTab.startPage(id: BrowserTabID(UUID(1)))
             let secondTab = BrowserTab.startPage(id: BrowserTabID(UUID(2)))
             let store = makeBrowserViewStore(
@@ -1808,8 +1819,8 @@ extension AppHostedUITests {
             let hostingController = UIHostingController(rootView: BrowserView(store: store))
             let window = mount(hostingController, size: CGSize(width: 390, height: 700))
 
-            for _ in 0 ..< 20 where cardSurfaceControllers(in: hostingController).count < 2 {
-                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+            _ = await NativeDisplayCheckpoint.wait(timeout: .seconds(1)) {
+                cardSurfaceControllers(in: hostingController).count >= 2 ? true : nil
             }
             let compactRatios = cardSurfaceControllers(in: hostingController).map(aspectRatio)
             #expect(compactRatios.count == 2)
@@ -1825,13 +1836,9 @@ extension AppHostedUITests {
             hostingController.view.frame = window.bounds
             hostingController.view.setNeedsLayout()
             hostingController.view.layoutIfNeeded()
-            for _ in 0 ..< 20 {
-                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
-                let resizedRatios = cardSurfaceControllers(in: hostingController).map(aspectRatio)
-                if let resizedRatio = resizedRatios.first,
-                   abs(resizedRatio - compactRatios[0]) > 0.08 {
-                    break
-                }
+            _ = await NativeDisplayCheckpoint.wait(timeout: .seconds(1)) {
+                let ratios = cardSurfaceControllers(in: hostingController).map(aspectRatio)
+                return ratios.first.flatMap { abs($0 - compactRatios[0]) > 0.08 ? true : nil }
             }
 
             let resizedRatios = cardSurfaceControllers(in: hostingController).map(aspectRatio)

@@ -123,6 +123,8 @@ Each linked file contributes every test declaration in it, except for the explic
 
 The baseline package invocation took about 12m24s including build, launch and result handling. Swift Testing reported AppFeature 25.861s, Browser 35.872s, Calculator 5.578s, MediaLibrary 33.527s, PresentationSupport 1.718s, AppIdentity 0.042s, DecoySupport 0.063s, Entitlement 0.092s, FoundationTestSupport 0.080s and PersistenceSupport 0.070s. The thumbnail XCTest pair took 5.697s. Concurrent suite times overlap. The audit has no per-method cost evidence for the other groups beyond the figures explicitly given here. [Baseline functional job](https://github.com/danielbyon/media-vault/actions/runs/48630765784/job/149453793376)
 
+Browser WebKit adapter coverage checks that only the first popup in a main-queue turn requests foreground focus and that a popup on the next turn can request it again. The test advances the injected scheduler between turns. The collection and Viewer tests use explicit completion checkpoints for ordering. The native grid, Viewer snapshot, and privacy tests still observe UIKit state on the simulator.
+
 ## 3. Parameter rows and decisions inside methods
 
 Swift Testing reports argument rows for 32 parameterized declarations. An ordinary loop has only its enclosing method result. Its cases still carry distinct obligations.

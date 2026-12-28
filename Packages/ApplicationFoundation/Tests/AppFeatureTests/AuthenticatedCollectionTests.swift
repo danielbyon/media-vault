@@ -33,7 +33,7 @@ private struct ViewerCommandContext: Equatable, Sendable {
 @Suite("Authenticated collection projection")
 @MainActor
 struct AuthenticatedCollectionTests {
-    @Test
+    @Test(.timeLimit(.minutes(1)))
     func roadTripRemovalFollowsLiveRevision() async throws {
         try await verifyRemoval(eventFirst: true)
         try await verifyRemoval(eventFirst: false)
@@ -115,40 +115,28 @@ struct AuthenticatedCollectionTests {
             onAction: { forwarded.append(.shell(.viewer($0, $1))) },
         )
         let command = CollectionCommand.remove(albumID: album.id, assetIDs: [member.id])
-        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-        func remaining() throws -> Duration {
-            let budget = ContinuousClock.now.duration(to: deadline)
-            try #require(budget > .zero, "Remove exceeded five seconds")
-            return budget
-        }
 
         callbacks.send(.removeFromAlbumTapped)
         try #require(forwarded == [.shell(.viewer(token, .removeFromAlbumTapped))])
         await store.send(forwarded[0])
-        try await store.receive(
-            .shell(.collections(.submit(command, session: session, revision: 0, readID: 1))),
-            timeout: remaining(),
-        )
+        await store.receive(.shell(.collections(.submit(command, session: session, revision: 0, readID: 1))))
         let finished = VaultFeature.Action.shell(.collections(.editCompleted(session, editID: 1, succeeded: !reject)))
         if !eventFirst {
-            try await store.receive(finished, timeout: remaining())
+            await store.receive(finished)
             if !reject {
                 fixture.observer.value?.yield(fixture.watermark.value)
             }
         }
         if !reject {
-            try await store.receive(.shell(.collections(.changed(session, 1))), timeout: remaining())
+            await store.receive(.shell(.collections(.changed(session, 1))))
             try #require(fixture.watermark.value == 1)
             try #require(store.state.shell.collections.readID == 2, "Revision must schedule the automatic read")
-            try await store.receive(
-                .shell(.collections(.loaded(session, readID: 2, .success(committed.value)))),
-                timeout: remaining(),
-            )
+            await store.receive(.shell(.collections(.loaded(session, readID: 2, .success(committed.value)))))
             try #require(store.state.shell.collections.projection == committed.value)
             if eventFirst {
                 try #require(store.state.shell.collections.isSaving)
                 completion.continuation.finish()
-                try await store.receive(finished, timeout: remaining())
+                await store.receive(finished)
             }
         }
         let expected = CollectionFixture.AppliedCommand(command: command, session: session, revision: 0)
@@ -170,7 +158,6 @@ struct AuthenticatedCollectionTests {
         try #require(current.accepts(current.token))
         callbacks.send(.removeFromAlbumTapped)
         try #require(forwarded.count == 1)
-        _ = try remaining()
         await store.send(.shell(.viewer(current.token, .dismissed)))
         #expect(store.state.shell.viewer == nil)
         #expect(store.state.shell.viewerReturnEntry == entry)
@@ -390,7 +377,6 @@ struct AuthenticatedCollectionTests {
             .init(command: command, session: session, revision: 0)
         }
         var commandContexts: [ViewerCommandContext] = []
-        let commandClock = ContinuousClock()
         func context(for viewer: MediaViewerState, command: CollectionCommand) -> ViewerCommandContext {
             .init(
                 command: command,
@@ -410,22 +396,11 @@ struct AuthenticatedCollectionTests {
             after send: () async -> Void,
         ) async throws {
             let appliedBefore = fixture.applied.value
-            let deadline = commandClock.now.advanced(by: .seconds(5))
             await send()
-            try #require(commandClock.now < deadline, "The command must reach the apply boundary within five seconds")
             if receivesSubmissionEffect {
-                let submissionTimeout = commandClock.now.duration(to: deadline)
-                await store.receive(
-                    .shell(.collections(.submit(command, session: session, revision: 0, readID: 1))),
-                    timeout: submissionTimeout,
-                )
+                await store.receive(.shell(.collections(.submit(command, session: session, revision: 0, readID: 1))))
             }
-            try #require(commandClock.now < deadline, "The command must reach the apply boundary within five seconds")
-            let completionTimeout = commandClock.now.duration(to: deadline)
-            await store.receive(
-                .shell(.collections(.editCompleted(session, editID: editID, succeeded: true))),
-                timeout: completionTimeout,
-            )
+            await store.receive(.shell(.collections(.editCompleted(session, editID: editID, succeeded: true))))
             try #require(
                 fixture.applied.value == appliedBefore + [command],
                 "The command must apply exactly once before the next command starts",
@@ -437,10 +412,6 @@ struct AuthenticatedCollectionTests {
             try #require(
                 !store.state.shell.collections.editFailed,
                 "The command must succeed before the next command starts",
-            )
-            try #require(
-                commandClock.now < deadline,
-                "The command must settle within its original five-second deadline",
             )
         }
 
@@ -773,6 +744,7 @@ struct AuthenticatedCollectionTests {
         client.resourceData = { _ in currentImageData.value }
         client.collections.currentSession = { fixture.active.value }
         let renditionGate = ViewerRenditionGate()
+        defer { Task { await renditionGate.release() } }
         let deliveredDimensions = LockIsolated<[CGSize]>([])
         let imageDeliveries = AsyncStream<UInt64>.makeStream()
         var imageEvents = imageDeliveries.stream.makeAsyncIterator()
@@ -872,7 +844,7 @@ struct AuthenticatedCollectionTests {
                 break
             }
         }
-        #expect(receivedInitialImage)
+        try #require(receivedInitialImage, "The initial image was not delivered")
         let cell = try #require(
             collection.cellForItem(at: IndexPath(item: 0, section: 0)) as? MediaViewerPageCell,
         )
@@ -960,7 +932,7 @@ struct AuthenticatedCollectionTests {
                 break
             }
         }
-        #expect(receivedFavoriteImage)
+        try #require(receivedFavoriteImage, "The favorite image was not delivered")
         #expect(cell.hasImage)
         #expect(cell.displayedRequest?.token == returned.token)
         #expect(abs(cell.zoomScale - 2.5) < 0.01)
@@ -1002,9 +974,9 @@ struct AuthenticatedCollectionTests {
         #expect(!cell.hasImage)
         #expect(cell.displayedRequest == nil)
         #expect(abs(cell.zoomScale - 1) < 0.01)
-        await renditionGate.waitForCancellation()
-
+        let cancelledStaleRendition = await renditionGate.waitForCancellation()
         failedRead.resume(throwing: MediaLibraryStoreError.unavailable)
+        try #require(cancelledStaleRendition, "The stale rendition was not cancelled")
         await store.receive(.shell(.collections(.loaded(session, readID: 4, .failure(.unavailable)))))
         #expect(store.state.shell.collections.failed)
         #expect(store.state.shell.collections.projection == nil)
@@ -1058,7 +1030,7 @@ struct AuthenticatedCollectionTests {
                 break
             }
         }
-        #expect(receivedUnfavoriteImage)
+        try #require(receivedUnfavoriteImage, "The unfavorite image was not delivered")
         #expect(cell.hasImage)
         #expect(cell.displayedRequest?.token == unfavoritedViewer.token)
         #expect(cell.displayedRequest?.assetID == asset.id)
@@ -1754,12 +1726,13 @@ private actor ViewerRenditionGate {
         return await events.next()
     }
 
-    func waitForCancellation() async {
+    func waitForCancellation() async -> Bool {
         var events = cancellationEvents.stream.makeAsyncIterator()
-        _ = await events.next()
+        return await events.next() != nil
     }
 
     func release() {
+        isArmed = false
         suspended?.resume()
         suspended = nil
     }

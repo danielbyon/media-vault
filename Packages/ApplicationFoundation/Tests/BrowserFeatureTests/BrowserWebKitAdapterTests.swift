@@ -9,6 +9,7 @@ import ConcurrencyExtras
 import CoreFoundation
 import CoreGraphics
 import Dependencies
+import Dispatch
 import Foundation
 import ObjectiveC
 import SwiftUI
@@ -321,24 +322,23 @@ struct BrowserWebKitAdapterTests {
         #expect(registry.view(for: .content(secondID)) === host.view)
     }
 
-    @Test("A destroyed context cannot emit a delayed script-close event")
-    func destroyedContextIgnoresDelayedClose() async {
+    @Test("A destroyed context cannot emit a delayed script-close event", .timeLimit(.minutes(1)))
+    func destroyedContextIgnoresDelayedClose() async throws {
         let adapter = BrowserWebKitAdapter()
         let tabID = BrowserTabID()
         let webView = adapter.ensureContext(for: tabID)
-        let delegate = webView.uiDelegate
-        let stream = adapter.makeEventStream()
+        let delegate = try #require(webView.uiDelegate)
+        var events = adapter.makeEventStream().makeAsyncIterator()
         adapter.destroyContext(for: tabID)
 
-        let nextEvent = Task { @MainActor in
-            var events = stream.makeAsyncIterator()
-            return await events.next()
-        }
-        delegate?.webViewDidClose?(webView)
-        try? await Task.sleep(for: .milliseconds(10))
-        nextEvent.cancel()
+        let liveID = BrowserTabID()
+        let liveView = adapter.ensureContext(for: liveID)
+        let liveDelegate = try #require(liveView.uiDelegate)
+        defer { adapter.destroyContext(for: liveID) }
 
-        #expect(await nextEvent.value == nil)
+        delegate.webViewDidClose?(webView)
+        liveDelegate.webViewDidClose?(liveView)
+        #expect(await events.next() == .scriptCloseRequested(tabID: liveID))
     }
 
     @Test("Public WebKit configuration enables native gestures and preserves media boundaries")
@@ -415,7 +415,12 @@ struct BrowserWebKitAdapterTests {
     @Test("Site-created popup contexts use the current Ephemeral store")
     func popupUsesActiveProfileStore() {
         let popupID = BrowserTabID()
-        let adapter = BrowserWebKitAdapter(makeTabID: { popupID })
+        let scheduler = DispatchQueue.test
+        let adapter = withDependencies {
+            $0.mainQueue = scheduler.eraseToAnyScheduler()
+        } operation: {
+            BrowserWebKitAdapter(makeTabID: { popupID })
+        }
         adapter.execute(.configureProfile(profile: .ephemeral, retiringTabIDs: []))
         let openerID = BrowserTabID()
         let opener = adapter.ensureContext(for: openerID)
@@ -876,13 +881,24 @@ struct BrowserWebKitAdapterTests {
         let openerID = BrowserTabID()
         let firstID = BrowserTabID()
         let secondID = BrowserTabID()
-        var tabIDs = [firstID, secondID].makeIterator()
-        let adapter = BrowserWebKitAdapter {
-            guard let id = tabIDs.next() else {
-                preconditionFailure("The popup fixture provides exactly two IDs")
-            }
+        let laterID = BrowserTabID()
+        var tabIDs = [firstID, secondID, laterID].makeIterator()
+        let scheduler = DispatchQueue.test
+        let adapter = withDependencies {
+            $0.mainQueue = scheduler.eraseToAnyScheduler()
+        } operation: {
+            BrowserWebKitAdapter(makeTabID: {
+                guard let id = tabIDs.next() else {
+                    preconditionFailure("The popup fixture ran out of tab IDs")
+                }
 
-            return id
+                return id
+            })
+        }
+        defer {
+            adapter.destroyContext(for: firstID)
+            adapter.destroyContext(for: secondID)
+            adapter.destroyContext(for: laterID)
         }
         let firstURL = try #require(URL(string: "https://first.example"))
         let secondURL = try #require(URL(string: "https://second.example"))
@@ -891,6 +907,10 @@ struct BrowserWebKitAdapterTests {
 
         _ = adapter.makePopup(openerID: openerID, configuration: .init(), url: firstURL)
         _ = adapter.makePopup(openerID: openerID, configuration: .init(), url: secondURL)
+
+        let advanceTurn = { scheduler.advance() }
+        advanceTurn()
+        _ = adapter.makePopup(openerID: openerID, configuration: .init(), url: firstURL)
 
         #expect(await events.next() == .siteCreatedTab(
             openerID: openerID,
@@ -904,8 +924,13 @@ struct BrowserWebKitAdapterTests {
             url: secondURL,
             foreground: false,
         ))
-        adapter.destroyContext(for: firstID)
-        adapter.destroyContext(for: secondID)
+        #expect(await events.next() == .siteCreatedTab(
+            openerID: openerID,
+            tabID: laterID,
+            url: firstURL,
+            foreground: true,
+        ))
+        advanceTurn()
     }
 
     @Test("Adapter-scoped back-forward tokens distinguish repeated URLs")

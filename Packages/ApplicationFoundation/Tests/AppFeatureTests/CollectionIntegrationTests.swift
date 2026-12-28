@@ -8,7 +8,6 @@
 import ComposableArchitecture
 import ConcurrencyExtras
 import Dependencies
-import Dispatch
 import Foundation
 import GRDB
 import UIKit
@@ -16,7 +15,7 @@ import UIKit
 import Testing
 import VaultFeature
 
-@Suite("Collection commands through the authenticated shell")
+@Suite("Collection commands through the authenticated shell", .timeLimit(.minutes(1)))
 @MainActor
 struct CollectionIntegrationTests {
     enum RecoveryReplacement: Equatable, Sendable {
@@ -106,7 +105,7 @@ struct CollectionIntegrationTests {
         var client = fixture.client
         let apply = client.collections.apply
         client.collections.apply = { command, session, revision in
-            try await pause.hold()
+            await pause.hold()
             try await apply(command, session, revision)
         }
         let store = await authenticatedStore(client)
@@ -165,7 +164,7 @@ struct CollectionIntegrationTests {
                 defer { flag = false }
                 return flag
             }) {
-                try await pause.hold()
+                await pause.hold()
             }
             return result
         }
@@ -250,7 +249,7 @@ struct CollectionIntegrationTests {
                 return hold
             }) {
                 capturedProjection.setValue(projection)
-                try await pause.hold()
+                await pause.hold()
             }
             return projection
         }
@@ -457,13 +456,13 @@ struct CollectionIntegrationTests {
                 return hold
             }) {
                 capturedProjection.setValue(projection)
-                try await pause.hold()
+                await pause.hold()
             }
             if failNextReadAfterLoad.withValue({ fail in
                 defer { fail = false }
                 return fail
             }) {
-                throw DeliveryPause.Failure.timedOut
+                throw MediaLibraryStoreError.unavailable
             }
             return projection
         }
@@ -583,7 +582,7 @@ struct CollectionIntegrationTests {
                 return hold
             }) {
                 capturedProjection.setValue(projection)
-                try await pause.hold()
+                await pause.hold()
             }
             return projection
         }
@@ -895,31 +894,42 @@ struct CollectionIntegrationTests {
 
 /// Holds a response after the real read has released the database gate, or before an edit enters it.
 private final class DeliveryPause: Sendable {
-    enum Failure: Error { case timedOut }
-    private let entered = DispatchSemaphore(value: 0)
-    private let resume = DispatchSemaphore(value: 0)
+    private let entered = CollectionTestSignal()
+    private let releaseState = LockIsolated<Release>(.pending)
 
-    func hold() async throws {
+    private enum Release: Sendable {
+        case pending
+        case waiting(CheckedContinuation<Void, Never>)
+        case released
+    }
+
+    func hold() async {
         entered.signal()
-        try await wait(resume)
+        await withCheckedContinuation { continuation in
+            let alreadyReleased = releaseState.withValue { state in
+                if case .released = state {
+                    return true
+                }
+                state = .waiting(continuation)
+                return false
+            }
+            if alreadyReleased {
+                continuation.resume()
+            }
+        }
     }
 
     func waitForDelivery() async throws {
-        try await wait(entered)
+        try await entered.wait()
     }
 
     func release() {
-        resume.signal()
-    }
-
-    private func wait(_ semaphore: DispatchSemaphore) async throws {
-        let reached = await withCheckedContinuation { continuation in
-            DispatchQueue.global().async {
-                continuation.resume(returning: semaphore.wait(timeout: .now() + 30) == .success)
-            }
+        let previous = releaseState.withValue { state in
+            defer { state = .released }
+            return state
         }
-        if !reached {
-            throw Failure.timedOut
+        if case let .waiting(continuation) = previous {
+            continuation.resume()
         }
     }
 }
