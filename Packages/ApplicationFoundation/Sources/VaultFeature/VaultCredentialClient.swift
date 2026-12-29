@@ -122,11 +122,17 @@ struct VaultCredentialLiveAdapter: Sendable {
     init(
         storage: any VaultCredentialStorage,
         randomBytes: @escaping @Sendable (Int) throws -> Data = secureRandomBytes,
-        now: @escaping @Sendable () -> Date = { Date() },
+        now: (@Sendable () -> Date)? = nil,
     ) {
         self.storage = storage
         self.randomBytes = randomBytes
-        self.now = now
+        if let now {
+            self.now = now
+        } else {
+            @Dependency(\.date) var date
+            let dateSource = date
+            self.now = { dateSource.now }
+        }
     }
 
     var client: VaultCredentialClient {

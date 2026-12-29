@@ -129,6 +129,13 @@
           "teardownRequiresControllerDisappearance()": {},
           "validatedCallerUpdateBeforeActivationRevealsAfterActivation()": {},
           "validatedCallerUpdateRevealsAfterInactiveCoverage()": {}
+        },
+        "AppHostedTests/AppHostedUITests/ViewerInteractionTests": {
+          "`a failed preference save stays queued until the visible Viewer closes`()": {},
+          "displayFrameWaitRejectsMissingInsufficientAndLateSamples()": {},
+          "`mounted page identity and interrupted dismissal return to the same Viewer geometry`()": {},
+          "`mounted Viewer controls preserve selected asset and command identity`()": {},
+          "authenticatedAlbumRemovalRefreshesAttachedViewer()": {}
         }
       }
     },
@@ -147,7 +154,12 @@
             ".staleAfterConcealResume": "2e7374616c654166746572436f6e6365616c526573756d65",
             ".staleAfterSessionReplacement": "2e7374616c65416674657253657373696f6e5265706c6163656d656e74",
             ".parentLockRetiresViewer": "2e706172656e744c6f636b52657469726573566965776572"
-          }
+          },
+          "collectionFixtureKeepsProjectionAndRevisionInSync()": {},
+          "`collection submissions reject stale authority and duplicates while saving`()": {},
+          "`viewer organization commands preserve the five action history`()": {},
+          "`writer drift reloads before a collection command can apply`()": {},
+          "roadTripRemovalFollowsLiveRevision()": {}
         },
         "AppFeatureTests/CollectionIntegrationTests": {
           "blockedAcceptedImportKeepsFeedbackUntilResourceRecovery()": {},
@@ -310,7 +322,9 @@
           "browserSettingsRequestPresentsAuthenticatedSettings()": {},
           "leavingBrowserDeactivatesTransientPresentation()": {},
           "lockedShellRejectsNavigationAndSettings()": {},
-          "navigationStateTracksTabsAndSettings()": {}
+          "navigationStateTracksTabsAndSettings()": {},
+          "`a panel callback cannot submit after the same viewer opens its next panel`()": {},
+          "removeRequiresCurrentPanelAndVisibleViewer()": {}
         },
         "AppIdentityTests/AppIdentityClientTests": {
           "displayNameUsesInjectedValue()": {},
@@ -778,7 +792,10 @@
           "lockClearsPendingAlert()": {},
           "successfulPruneDoesNotClearOtherDestinationFailure()": {},
           "successfulSaveClearsOnlyItsCurrentFailure()": {},
-          "unavailableArchiveLoadShowsSaveFeedback()": {}
+          "unavailableArchiveLoadShowsSaveFeedback()": {},
+          "`an old OK callback cannot acknowledge a replacement session`()": {},
+          "`one displayed OK acknowledges the sole warning once`()": {},
+          "`only the displayed OK acknowledges its keyed warning`()": {}
         },
         "MediaLibraryTests/MediaGridPreferencesStoreTests": {
           "atomicPublicationPreservesVaultProtection()": {},
@@ -1007,6 +1024,7 @@
           "rejectsInvalidAndOversizedDimensionsBeforeDecode()": {}
         },
         "MediaLibraryTests/MediaViewerPagerTests": {
+          "`horizontal paging admission follows fit state`()": {},
           "`a live authority change restores selected page before next UI kit update`(interruptAfterAdmission:)": {
             "false": "fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
             "true": "b5bea41b6c623f7c09f1bf24dcae58ebab3c0cdd90ad966bc43a45b44867e12b"
@@ -1129,15 +1147,6 @@
         }
       }
     },
-    "viewer-ui": {
-      "scheme": "BrowserTabOverviewUITests",
-      "suites": {
-        "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests": {
-          "testGridPreferenceAlertWaitsForViewerDismissal()": {},
-          "testMediaViewerNativeGesturesAndChrome()": {}
-        }
-      }
-    },
     "canonical-app": {
       "scheme": "App",
       "suites": {
@@ -1235,27 +1244,38 @@
     }
   },
   "separatelySelectable": [
-    "AppHostedTests/AppHostedUITests/MediaGridPreferencesProtectionTests/atomicPublicationPreservesVaultProtection()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testAuthenticatedShellTabsAreAccessibleAndChangeDestinations()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testCompactLibraryFavoritesAndAlbumActionsRemainAvailable()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testContextualQuotaUpgradePresentationCapturesSimulatorEvidence()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testDismissingOnePreferenceAlertShowsTheNextQueuedAlert()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testFailedPreferenceSaveShowsAlertAndKeepsSessionChoice()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testLibraryGridOptionsAreAccessibleAndChangePreferences()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testPersistentLockControlIsAccessibleAcrossAuthenticatedDestinations()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testReducerAnchorRestorationDoesNotPersistProgrammaticScrollEchoes()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testRevokedEntitlementPresentationCapturesSimulatorEvidence()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testSettingsLockReturnsToCalculatorFromTopLevelAndBrowserSettings()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementAlreadyVisibleControlFixtureC()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementCompactAlreadyVisibleControlFixtureC()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementCompactControlFixtureB()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementCompactRegressionFixtureA()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementControlFixtureB()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementRegressionFixtureA()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testTabRemovalReconciliationDoesNotPersistProgrammaticScrollEchoes()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testUnavailablePreferenceLoadShowsAlertAndKeepsSessionChoice()",
-    "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testUserScrollCommitsLogicalAnchorThroughStablePositionCallback()",
-    "BrowserTabOverviewUITests/CalculatorHardwareKeyboardUITests/testCalculatorControlsExposeAccessibleNamesAndActions()",
-    "BrowserTabOverviewUITests/CalculatorHardwareKeyboardUITests/testHardwareKeyboardUsesCalculatorActionsAndPreservesNativeActivation()"
-  ]
+    "AppHostedTests/AppHostedUITests/MediaGridPreferencesProtectionTests/atomicPublicationPreservesVaultProtection()"
+  ],
+  "historicalXCUITestReferences": {
+    "status": "reference-only-not-executed",
+    "formerScheme": "BrowserTabOverviewUITests",
+    "formerResultBundle": "ViewerInteraction.xcresult",
+    "formerMandatorySelectors": [
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testGridPreferenceAlertWaitsForViewerDismissal()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testMediaViewerNativeGesturesAndChrome()"
+    ],
+    "formerSeparatelySelectableSelectors": [
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testAuthenticatedShellTabsAreAccessibleAndChangeDestinations()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testCompactLibraryFavoritesAndAlbumActionsRemainAvailable()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testContextualQuotaUpgradePresentationCapturesSimulatorEvidence()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testDismissingOnePreferenceAlertShowsTheNextQueuedAlert()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testFailedPreferenceSaveShowsAlertAndKeepsSessionChoice()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testLibraryGridOptionsAreAccessibleAndChangePreferences()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testPersistentLockControlIsAccessibleAcrossAuthenticatedDestinations()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testReducerAnchorRestorationDoesNotPersistProgrammaticScrollEchoes()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testRevokedEntitlementPresentationCapturesSimulatorEvidence()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testSettingsLockReturnsToCalculatorFromTopLevelAndBrowserSettings()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementAlreadyVisibleControlFixtureC()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementCompactAlreadyVisibleControlFixtureC()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementCompactControlFixtureB()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementCompactRegressionFixtureA()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementControlFixtureB()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testShowTabsSelectedCardPlacementRegressionFixtureA()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testTabRemovalReconciliationDoesNotPersistProgrammaticScrollEchoes()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testUnavailablePreferenceLoadShowsAlertAndKeepsSessionChoice()",
+      "BrowserTabOverviewUITests/BrowserTabOverviewScrollUITests/testUserScrollCommitsLogicalAnchorThroughStablePositionCallback()",
+      "BrowserTabOverviewUITests/CalculatorHardwareKeyboardUITests/testCalculatorControlsExposeAccessibleNamesAndActions()",
+      "BrowserTabOverviewUITests/CalculatorHardwareKeyboardUITests/testHardwareKeyboardUsesCalculatorActionsAndPreservesNativeActivation()"
+    ]
+  }
 }
