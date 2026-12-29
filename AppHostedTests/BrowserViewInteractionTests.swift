@@ -94,8 +94,11 @@ extension AppHostedUITests {
             #expect(store.state.selectedTabID == selectedTabID)
         }
 
-        @Test("Scene deactivation commits the latest overview position and cancels its fallback")
-        func sceneDeactivationCommitsLatestOverviewPosition() async {
+        @Test(
+            "Scene deactivation commits the latest overview position and cancels its fallback",
+            .timeLimit(.minutes(1)),
+        )
+        func sceneDeactivationCommitsLatestOverviewPosition() async throws {
             let first = BrowserTabID(UUID(9_020))
             let second = BrowserTabID(UUID(9_021))
             let third = BrowserTabID(UUID(9_022))
@@ -106,7 +109,7 @@ extension AppHostedUITests {
             )
             initialState.tabOverviewScrollPosition = first
             let store = makeBrowserViewStore(initialState: initialState)
-            let clock = TestClock()
+            let clock = SceneDeactivationFallbackClock()
             let adapter = withDependencies {
                 $0.continuousClock = clock
             } operation: {
@@ -118,8 +121,10 @@ extension AppHostedUITests {
             var fallbackWasCalled = false
             adapter.scheduleStableFallback(after: .milliseconds(50)) {
                 fallbackWasCalled = true
+                clock.recordFallbackCompletion()
             }
-            await Task.yield()
+            let requestedDuration = await clock.waitForRegistration()
+            #expect(requestedDuration == .milliseconds(50))
 
             BrowserView.commitTabOverviewScrollPositionForInactiveScene(
                 .active,
@@ -133,6 +138,13 @@ extension AppHostedUITests {
                 store: store,
                 adapter: adapter,
             )
+            let releaseWasNeeded = clock.releaseIfStillSuspended()
+            #expect(!releaseWasNeeded, "The inactive-scene commit must cancel the pending fallback sleep.")
+            let sleepTermination = await clock.waitForTermination()
+            if releaseWasNeeded {
+                await clock.waitForFallbackCompletion()
+            }
+            #expect(sleepTermination == .cancelled)
             #expect(store.state.tabOverviewScrollPosition == second)
             #expect(adapter.persistedPosition == second)
 
@@ -141,7 +153,6 @@ extension AppHostedUITests {
                 store: store,
                 adapter: adapter,
             )
-            await clock.advance(by: .seconds(1))
             #expect(!fallbackWasCalled)
             #expect(store.state.tabOverviewScrollPosition == second)
 
@@ -2517,5 +2528,107 @@ private final class OverviewTransitionObservations {
             return "missing normal session completion"
         }
         return nil
+    }
+}
+
+private final class SceneDeactivationFallbackClock: Clock, @unchecked Sendable {
+    typealias Duration = Swift.Duration
+    typealias Instant = ContinuousClock.Instant
+
+    private enum State {
+        case idle
+        case sleeping
+        case cancellationRequested
+        case cancelled
+        case released
+    }
+
+    enum Termination: Equatable, Sendable {
+        case cancelled
+        case released
+    }
+
+    private let lock = NSLock()
+    private let origin = ContinuousClock().now
+    private var state = State.idle
+    private var sleepContinuation: AsyncThrowingStream<Never, any Error>.Continuation?
+    private let registration = AsyncStream<Duration>.makeStream(
+        bufferingPolicy: .bufferingNewest(1))
+    private let termination = AsyncStream<Termination>.makeStream(
+        bufferingPolicy: .bufferingNewest(1))
+    private let fallbackCompletion = AsyncStream<Void>.makeStream(
+        bufferingPolicy: .bufferingNewest(1))
+
+    var now: Instant { origin }
+    var minimumResolution: Duration { .nanoseconds(1) }
+
+    func sleep(until deadline: Instant, tolerance: Duration? = nil) async throws {
+        try Task.checkCancellation()
+        let (stream, continuation) = AsyncThrowingStream<Never, any Error>.makeStream()
+
+        do {
+            try await withTaskCancellationHandler {
+                try Task.checkCancellation()
+                lock.withLock {
+                    precondition(state == .idle)
+                    state = .sleeping
+                    sleepContinuation = continuation
+                }
+                registration.continuation.yield(now.duration(to: deadline))
+                for try await _ in stream {}
+                try Task.checkCancellation()
+                lock.withLock {
+                    state = .released
+                    sleepContinuation = nil
+                }
+                termination.continuation.yield(.released)
+            } onCancel: {
+                let pending = self.lock.withLock {
+                    () -> AsyncThrowingStream<Never, any Error>.Continuation? in
+                    guard self.state == .sleeping else { return nil }
+                    self.state = .cancellationRequested
+                    return self.sleepContinuation
+                }
+                pending?.finish(throwing: CancellationError())
+            }
+        } catch {
+            let wasCancelled = lock.withLock { () -> Bool in
+                let cancelled = state == .cancellationRequested || Task.isCancelled
+                state = cancelled ? .cancelled : .released
+                sleepContinuation = nil
+                return cancelled
+            }
+            if wasCancelled { termination.continuation.yield(.cancelled) }
+            throw error
+        }
+    }
+
+    func waitForRegistration() async -> Duration? {
+        var iterator = registration.stream.makeAsyncIterator()
+        return await iterator.next()
+    }
+
+    func releaseIfStillSuspended() -> Bool {
+        let pending = lock.withLock { () -> AsyncThrowingStream<Never, any Error>.Continuation? in
+            guard state == .sleeping else { return nil }
+            state = .released
+            return sleepContinuation
+        }
+        pending?.finish()
+        return pending != nil
+    }
+
+    func waitForTermination() async -> Termination? {
+        var iterator = termination.stream.makeAsyncIterator()
+        return await iterator.next()
+    }
+
+    func recordFallbackCompletion() {
+        fallbackCompletion.continuation.yield(())
+    }
+
+    func waitForFallbackCompletion() async {
+        var iterator = fallbackCompletion.stream.makeAsyncIterator()
+        _ = await iterator.next()
     }
 }

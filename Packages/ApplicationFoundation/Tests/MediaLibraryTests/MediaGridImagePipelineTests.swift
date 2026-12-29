@@ -132,9 +132,9 @@ struct MediaGridImagePipelineTests {
         while released.count < resources.count {
             let pendingIDs = await loader.pendingIDs
             if let next = pendingIDs.first(where: { !released.contains($0) }) {
+                let startedCount = await loader.startedIDs.count
                 await loader.resume(next)
                 released.insert(next)
-                let startedCount = await loader.startedIDs.count
                 if startedCount < resources.count {
                     try await loader.waitUntilStarted(startedCount + 1)
                 }
