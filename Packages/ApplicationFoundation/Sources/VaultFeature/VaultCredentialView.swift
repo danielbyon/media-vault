@@ -221,7 +221,7 @@ public struct VaultShellView: View {
                     collections: store.scope(state: \.collections, action: \.collections),
                     isCurrent: { store.viewer?.accepts($0) == true && !store.isViewerConcealed },
                     isCurrentPanel: { token, generation in
-                        store.viewer?.accepts(token) == true && store.viewer?.panelGeneration == generation
+                        Self.isCurrentPanel(viewer: store.viewer, token: token, generation: generation)
                     },
                     onAction: { store.send(.viewer($0, $1)) },
                     onLock: onLock,
@@ -241,6 +241,14 @@ public struct VaultShellView: View {
             isForeground: scenePhase == .active,
             onRecognized: onEmergencyLockGesture,
         ))
+    }
+
+    package static func isCurrentPanel(
+        viewer: MediaViewerState?,
+        token: MediaViewerToken,
+        generation: UInt64,
+    ) -> Bool {
+        viewer?.accepts(token) == true && viewer?.panelGeneration == generation
     }
 
     private var gridViewerContext: MediaGridViewerContext {

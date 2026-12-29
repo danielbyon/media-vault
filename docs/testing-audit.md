@@ -1,5 +1,65 @@
 # Baseline testing and qualification audit
 
+## Current execution status
+
+Owner direction in the [issue #143 body](https://github.com/danielbyon/media-vault/issues/143)
+and [decision comment 8061682069](https://github.com/danielbyon/media-vault/issues/143#issuecomment-8061682069)
+disables all XCUITest execution. This status controls the current local and CI
+configuration; later sections preserve historical baselines and evidence. The
+XCUITest and dedicated host Swift files remain unchanged as read-only reference
+material. The shared UI scheme has been removed, and its host and test targets
+are detached from the active project target list.
+
+The three required CI jobs and their names remain unchanged. `make test`
+retains only `App`, `App-iPadPrivacy` and `ApplicationFoundation` bundles.
+`AppHostedTests` stays in process under the App scheme, and the existing iPad
+privacy selection remains. The canonical and native snapshot jobs keep their
+current bundles. Swift formatting and analyzer inputs exclude only
+`BrowserTabOverviewUITestHost` and `BrowserTabOverviewUITests`; all other source
+roots, including `AppHostedTests`, remain selected. The workflow file is
+unchanged.
+
+All 23 former XCUITest selectors and the `ViewerInteraction.xcresult` name are
+preserved in `Scripts/test-selections.json` under
+`historicalXCUITestReferences`, marked `reference-only-not-executed`. F06
+selection, destination and retention checks remain active for the three
+functional bundles. The current validators reject a UI result bundle and any
+missing or unexpected non-UI bundle.
+
+### Viewer replacement coverage after the cutover
+
+The [approved successor](https://github.com/danielbyon/media-vault/issues/143#issuecomment-8079304773)
+adds five in-process App methods and eleven package methods. The selection and
+retention checks reject omission of each method independently.
+
+| Suite | What it checks |
+| --- | --- |
+| AppHostedUITests / ViewerInteractionTests | Authenticated album removal with a live subscription, mounted image identity and command receipts, pager movement and reset, queued single and paired warnings through native alert presentation, and missing, insufficient or late display-frame failures before Back. |
+| MediaLibraryTests / MediaViewerPagerTests+Viewport | Horizontal paging admission accepts a fit page and rejects a zoomed page for the same horizontal sample, while retaining eligibility and direction gates. |
+| AuthenticatedCollectionTests | Ordered five-command history, stale submission and writer drift, fixture revision consistency, and automatic reads before and after edit completion. |
+| VaultShellFeatureTests | Retired and hidden callback rejection at the forwarding boundary, authorized delivery, editor guards and selected import date. |
+| MediaGridPreferencesFeedbackTests | Displayed warning identity, duplicate dismissal writes, same-title successors and replacement sessions. |
+
+The prior physical fixture seeded a shell without the unlock subscription.
+The remaining tile after Back could reflect a stale projection. The recording
+cannot establish which asset remained or whether the write committed. The
+authenticated test exercises the production observer with a controlled writer.
+The separate album transaction tests cover persistence.
+
+The new mounted scenario enters through the shell and dismisses through its
+Viewer action. It can establish an attached image and an empty membership
+projection. Actual Road Trip link activation, native Back delivery and the
+rendered “This album is empty.” screen remain open. A missing cell is
+insufficient evidence. The physical R9 Favorites label acceptance applies
+only to R9. Successor control label and enabled-state observations, physical
+enablement within five seconds, and physical removal remain open.
+
+R9 physical R1 and R2 were accepted for R9 alone. The campaign stopped before
+physical H2. Preserve the device checks for native input, visible panel
+outcomes and actual OK taps. The approved loss of continuous native input,
+Back-frame equality and observer-epoch correlation does not cover the
+independent pager and image measurements, callback authority or privacy checks.
+
 ## 1. Source and execution totals
 
 At the historical baseline `d32411e92fbfb7740717e5325584761cfd793d55` (tree `f3c516b2ceb1b7c11294b42711e615f2e1ac5e1d`), 77 files declared 827 Swift test methods. Swift Testing accounted for 802. XCTest accounted for two file-thumbnail tests and 23 XCUITests. The three CI commands selected **805 distinct methods**. The other **22** have direct selectors in section 5. The eight successful result bundles contain 813 method appearances and 919 executions after argument expansion. Three privacy methods and five App snapshot methods each ran on both destinations. Python and shell tests are counted separately. [Approved audit](https://github.com/danielbyon/media-vault/issues/143#issuecomment-7607379780) · [Assurance contract](https://github.com/danielbyon/media-vault/issues/143#issuecomment-7606663117)
@@ -17,11 +77,15 @@ At the historical baseline `d32411e92fbfb7740717e5325584761cfd793d55` (tree `f3c
 | `make test-native-snapshots`, iPhone root | 4 | 4 | Exact totals, the structural method and three attributed scale receipts. |
 | `make test-native-snapshots`, iPhone hosted | 1 | 1 | Exact total and eight receipts across four reference identities. Two phases share each path. |
 
-The two shared project schemes are `App` and `BrowserTabOverviewUITests`. Xcode generates `ApplicationFoundation-Package` from the package manifest. The tree contains no tracked `.xctestplan`. The App scheme includes separate root and hosted bundles. Hosted tests needing a scene run inside `AppHostedTestHost`. The UI scheme launches its own test host. The current local and CI baseline uses Xcode 27.3 (27C47) with the iOS 27.2 simulator runtime (24B8117), iPhone 17 and iPad Pro 11-inch (M5). Selection follows the scheme, target, suite, method and destination. A test file can contribute to more than one gate. [App scheme][app-l25-l51] · [UI scheme][browsertaboverviewuitests-l1-l94] · [Package test targets][package-l160-l267] · [Project test sources][project-l525-l584] · [Selectors][makefile-l20-l56] · [Functional invocations][makefile-l143-l154]
+At the historical baseline, the two shared project schemes were `App` and `BrowserTabOverviewUITests`. Xcode generates `ApplicationFoundation-Package` from the package manifest. The tree contains no tracked `.xctestplan`. The App scheme includes separate root and hosted bundles. Hosted tests needing a scene run inside `AppHostedTestHost`. At that baseline, the UI scheme launched its own test host. The current local and CI baseline uses Xcode 27.3 (27C47) with the iOS 27.2 simulator runtime (24B8117), iPhone 17 and iPad Pro 11-inch (M5). Selection follows the scheme, target, suite, method and destination. A test file can contribute to more than one gate. [App scheme][app-l25-l51] · [UI scheme][browsertaboverviewuitests-l1-l94] · [Package test targets][package-l160-l267] · [Project test sources][project-l525-l584] · [Selectors][makefile-l20-l56] · [Functional invocations][makefile-l143-l154]
 
 Run `48630765784` supplies the archived observations. The source groups below specify which cases belonged in those results. Later changes to a validator or a test require their own evidence. [Functional results](https://github.com/danielbyon/media-vault/actions/runs/48630765784/artifacts/16454621225) · [Canonical results](https://github.com/danielbyon/media-vault/actions/runs/48630765784/artifacts/16452870224) · [Native-scale results](https://github.com/danielbyon/media-vault/actions/runs/48630765784/artifacts/16456042810)
 
-### 1.1. Current selection after privacy, grid, PR 4B and PR 4C changes
+### 1.1. Historical selection after privacy, grid, PR 4B and PR 4C changes
+
+This selection snapshot predates the Owner-directed XCUITest cutover above.
+Its `ViewerInteraction` result, 23 XCUITest methods, and four-bundle totals are
+historical and are not active execution expectations.
 
 The [selection manifest](../Scripts/test-selections.json) retains every method in the merged foundation. Four methods from earlier privacy and grid corrections remain in the functional iPhone gate. PR 4B adds five package methods, and PR 4C adds five package methods with 24 executions. The App bundle still requires **89 methods and 101 executions**. The package bundle now requires **681 methods and 779 executions**. The functional results total **775 method appearances and 900 expanded executions**: App (89/101), ApplicationFoundation (681/779), App-iPadPrivacy (3/18) and ViewerInteraction (2/2). Across all eight bundles, expect **824 distinct methods, 832 method appearances and 957 executions**. The canonical snapshot lane has **52 method appearances**; the native snapshot lane adds **5**, for **57 snapshot method appearances**. Together, they make **99 exact image comparisons** against **114 reference files**. The 22 direct selections bring the source inventory to **846 methods**. These are expected candidate counts; the archived run above predates these additions.
 
@@ -58,6 +122,8 @@ Each linked file contributes every test declaration in it, except for the explic
 | FoundationTestSupportTests (9). [FoundationTestSupport (3)][foundationtestsupporttests-l25-l81], [NativeSnapshotScale (6)][nativesnapshotscaletests-l17-l76]. PersistenceSupportTests (2). [PersistenceSupport (2)][persistencesupporttests-l16-l55]. PresentationSupportTests (11). [KeyboardDismissal (4)][keyboarddismissaltests-l16-l91], [ScenePrivacyCoverPolicy (7)][sceneprivacycoverpolicytests-l13-l125] | Retain fixture identity/time, controlled clock, scale validation, separate databases, focus/recognizer policy and reveal ordering. The generic `FocusState` case guards compilation. Real display scale and privacy-window behavior are verified in the native gates. |
 
 The baseline package invocation took about 12m24s including build, launch and result handling. Swift Testing reported AppFeature 25.861s, Browser 35.872s, Calculator 5.578s, MediaLibrary 33.527s, PresentationSupport 1.718s, AppIdentity 0.042s, DecoySupport 0.063s, Entitlement 0.092s, FoundationTestSupport 0.080s and PersistenceSupport 0.070s. The thumbnail XCTest pair took 5.697s. Concurrent suite times overlap. The audit has no per-method cost evidence for the other groups beyond the figures explicitly given here. [Baseline functional job](https://github.com/danielbyon/media-vault/actions/runs/48630765784/job/149453793376)
+
+Browser WebKit adapter coverage checks that only the first popup in a main-queue turn requests foreground focus and that a popup on the next turn can request it again. The test advances the injected scheduler between turns. The collection and Viewer tests use explicit completion checkpoints for ordering. The native grid, Viewer snapshot, and privacy tests still observe UIKit state on the simulator.
 
 ## 3. Parameter rows and decisions inside methods
 

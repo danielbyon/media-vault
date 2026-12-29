@@ -27,13 +27,13 @@ struct CollectionTransactionOutcomeTests {
         case cancelledBeforeExecution
     }
 
-    @Test
+    @Test(.timeLimit(.minutes(1)))
     @MainActor
     func `cancellation after writer submission skips queued edit and releases gate`() async throws {
-        let writerReady = DispatchSemaphore(value: 0)
-        let writerSubmitted = DispatchSemaphore(value: 0)
-        let cancellationRecorded = DispatchSemaphore(value: 0)
-        let blockerEntered = DispatchSemaphore(value: 0)
+        let writerReady = CollectionTestSignal()
+        let writerSubmitted = CollectionTestSignal()
+        let cancellationRecorded = CollectionTestSignal()
+        let blockerEntered = CollectionTestSignal()
         let releaseBlocker = DispatchSemaphore(value: 0)
         let submissionGate = AsyncStream<Void>.makeStream()
         let pauseFirstSubmission = LockIsolated(true)
@@ -79,19 +79,23 @@ struct CollectionTransactionOutcomeTests {
                 ready.revision,
             )
         }
-        try await waitForSignal(writerReady, description: "pre-submission hook")
+        defer {
+            attempt.cancel()
+            submissionGate.continuation.finish()
+            releaseBlocker.signal()
+        }
+        try await writerReady.wait()
 
         fixture.database.asyncWriteWithoutTransaction { _ in
             blockerEntered.signal()
             releaseBlocker.wait()
         }
-        defer { releaseBlocker.signal() }
-        try await waitForSignal(blockerEntered, description: "database queue blocker")
+        try await blockerEntered.wait()
         submissionGate.continuation.yield(())
-        try await waitForSignal(writerSubmitted, description: "writer submission")
+        try await writerSubmitted.wait()
 
         attempt.cancel()
-        try await waitForSignal(cancellationRecorded, description: "cancellation handler")
+        try await cancellationRecorded.wait()
         releaseBlocker.signal()
 
         do {
@@ -284,13 +288,4 @@ private final class IndependentCommitVeto: TransactionObserver, Sendable {
 
     func databaseDidRollback(_: Database) {}
     func databaseDidCommit(_: Database) {}
-}
-
-private func waitForSignal(_ semaphore: DispatchSemaphore, description: String) async throws {
-    let signaled: Bool = await withCheckedContinuation { continuation in
-        DispatchQueue.global().async {
-            continuation.resume(returning: semaphore.wait(timeout: .now() + .seconds(10)) == .success)
-        }
-    }
-    try #require(signaled, "Timed out waiting for \(description)")
 }
