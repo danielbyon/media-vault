@@ -27,7 +27,7 @@ let package = Package(
         ),
         .package(
             url: "https://github.com/groue/GRDB.swift",
-            exact: "7.11.1",
+            exact: "7.12.1",
         ),
         .package(
             url: "https://github.com/pointfreeco/swift-composable-architecture",
