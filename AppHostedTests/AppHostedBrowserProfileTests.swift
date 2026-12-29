@@ -84,7 +84,7 @@ extension AppHostedUITests {
             #expect(sessionLoadCount.value == 0)
         }
 
-        @Test("Mounting authenticated Browser restores the selected tab and leaves background tabs lazy")
+        @Test("Mounting authenticated Browser restores the selected tab and leaves background tabs lazy", .timeLimit(.minutes(1)))
         func browserMountRestoresSelectedTabAfterEntry() async throws {
             let backgroundURL = try #require(URL(string: "https://background.example"))
             let selectedURL = try #require(URL(string: "https://selected.example"))
@@ -98,6 +98,8 @@ extension AppHostedUITests {
             let data = try session.encoded()
             let loadCount = LockIsolated(0)
             let commands = LockIsolated<[BrowserWebKitCommand]>([])
+            let loads = AsyncStream<URL>.makeStream()
+            defer { loads.continuation.finish() }
             let store = withDependencies {
                 $0.uuid = .incrementing
                 $0.browserOpenTabsSession.load = {
@@ -105,7 +107,12 @@ extension AppHostedUITests {
                     return .loaded(data)
                 }
                 $0.browserWebKit = BrowserWebKitClient(
-                    execute: { command in commands.withValue { $0.append(command) } },
+                    execute: { command in
+                        commands.withValue { $0.append(command) }
+                        if case let .load(_, url, _) = command {
+                            loads.continuation.yield(url)
+                        }
+                    },
                     events: { AsyncStream { $0.finish() } },
                 )
             } operation: {
@@ -135,7 +142,8 @@ extension AppHostedUITests {
             #expect(state.tabs.count == 2)
             #expect(state.selectedTabID == state.tabs[1].id)
             #expect(state.lazyRestoredWebTabURLs[state.tabs[0].id] == backgroundURL)
-            #expect(await waitForLoadCommand(selectedURL, in: commands))
+            var loaded = loads.stream.makeAsyncIterator()
+            try #require(await loaded.next() == selectedURL)
             let loadedURLs = commands.value.compactMap { command -> URL? in
                 if case let .load(_, url, _) = command {
                     return url
@@ -145,33 +153,6 @@ extension AppHostedUITests {
             #expect(loadedURLs == [selectedURL])
         }
     }
-}
-
-private func waitForLoadCommand(
-    _ expectedURL: URL,
-    in commands: LockIsolated<[BrowserWebKitCommand]>,
-) async -> Bool {
-    for _ in 0 ..< 200 {
-        if commands.value.contains(where: { command in
-            guard case let .load(_, url, _) = command else {
-                return false
-            }
-
-            return url == expectedURL
-        }) {
-            return true
-        }
-
-        try? await Task.sleep(for: .milliseconds(10))
-    }
-
-    return commands.value.contains(where: { command in
-        guard case let .load(_, url, _) = command else {
-            return false
-        }
-
-        return url == expectedURL
-    })
 }
 
 @MainActor
