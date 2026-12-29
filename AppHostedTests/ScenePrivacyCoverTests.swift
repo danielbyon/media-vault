@@ -1037,13 +1037,12 @@ extension AppHostedUITests {
         }
 
         private func awaitEditorCondition(_ event: String, until condition: () -> Bool) async throws {
-            let deadline = ContinuousClock.now.advanced(by: .seconds(10))
-            while !condition() {
-                guard ContinuousClock.now < deadline else {
-                    throw ScenePrivacyCallbackTimeout(event: event)
-                }
-
-                try await Task.sleep(for: .milliseconds(16))
+            let observed = await NativeDisplayCheckpoint.wait(timeout: .seconds(10)) {
+                condition() ? true : nil
+            }
+            guard observed == true else {
+                try Task.checkCancellation()
+                throw ScenePrivacyCallbackTimeout(event: event)
             }
         }
 
@@ -1269,11 +1268,8 @@ extension AppHostedUITests {
                     try await awaitCoreAnimationCommit()
                     #expect(store.vault.shell.viewer?.panel == .actions)
                     store.send(.vault(.shell(.viewer(viewer.token, .panelChanged(nil)))))
-                    for _ in 0 ..< 60 {
-                        if grid.convert(CGPoint.zero, to: host.window).y == restingY {
-                            break
-                        }
-                        try await Task.sleep(for: .milliseconds(25))
+                    _ = await NativeDisplayCheckpoint.wait(timeout: .milliseconds(1_500)) {
+                        grid.convert(CGPoint.zero, to: host.window).y == restingY ? true : nil
                     }
                     #expect(store.vault.shell.viewer?.token == viewer.token)
                     #expect(grid.convert(CGPoint.zero, to: host.window).y == restingY)
@@ -1324,16 +1320,20 @@ extension AppHostedUITests {
         }
 
         private func awaitLoadedViewer(in window: UIWindow) async throws -> MediaViewerPagerController {
-            for _ in 0 ..< 60 {
+            let loaded: MediaViewerPagerController? = await NativeDisplayCheckpoint.wait(timeout: .milliseconds(1_500)) {
                 let pager = findViewer(in: window)
                 let grid = pager?.view as? UICollectionView
-                if let pager,
-                   (grid?.cellForItem(at: IndexPath(item: 0, section: 0)) as? MediaViewerPageCell)?.hasImage == true {
-                    return pager
+                guard (grid?.cellForItem(at: IndexPath(item: 0, section: 0)) as? MediaViewerPageCell)?.hasImage == true
+                else {
+                    return nil
                 }
-                try await Task.sleep(for: .milliseconds(25))
+                return pager
             }
-            throw NSError(domain: "Viewer fixture did not display", code: 1)
+            guard let loaded else {
+                try Task.checkCancellation()
+                throw NSError(domain: "Viewer fixture did not display", code: 1)
+            }
+            return loaded
         }
 
         private func findViewer(in view: UIView) -> MediaViewerPagerController? {

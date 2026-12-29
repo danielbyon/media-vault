@@ -181,14 +181,11 @@ struct MediaLibrarySnapshotTests {
             window.isHidden = false
             defer { window.isHidden = true }
             let view = try #require(host.view)
-            for _ in 0 ..< 100 {
+            let cell = await NativeDisplayCheckpoint.wait(timeout: .seconds(2)) {
                 window.layoutIfNeeded()
-                if loadedViewerCell(in: view) != nil {
-                    break
-                }
-                try await Task.sleep(for: .milliseconds(20))
+                return loadedViewerCell(in: view)
             }
-            _ = try #require(loadedViewerCell(in: view)?.displayedRequest?.assetID == asset.id)
+            _ = try #require(cell?.displayedRequest?.assetID == asset.id)
             let snapshotFormat = UIGraphicsImageRendererFormat()
             snapshotFormat.scale = scale.value
             let image = UIGraphicsImageRenderer(size: size, format: snapshotFormat).image { canvas in

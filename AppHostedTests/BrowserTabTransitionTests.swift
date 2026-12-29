@@ -8,6 +8,7 @@
 import CoreFoundation
 import CoreGraphics
 import Foundation
+import FoundationTestSupport
 import ObjectiveC
 import QuartzCore
 import Testing
@@ -71,8 +72,8 @@ extension AppHostedUITests {
         }
 
         @Test("Live boundary registration preserves identity and display-turn readiness")
-        func liveBoundaryRegistrationPreservesReadiness() {
-            let harness = BrowserTabTransitionUIKitHarness(
+        func liveBoundaryRegistrationPreservesReadiness() async {
+            let harness = await BrowserTabTransitionUIKitHarness(
                 contentFrame: CGRect(x: 20, y: 70, width: 200, height: 400),
                 cardFrame: CGRect(x: 60, y: 320, width: 100, height: 200),
                 registerContentInitially: false,
@@ -140,7 +141,7 @@ extension AppHostedUITests {
         func uikitCoordinatorUsesOneCloneThroughParkAndResize() async {
             var executions: [BrowserTabTransitionExecution] = []
             var animator: UIViewPropertyAnimator?
-            let harness = BrowserTabTransitionUIKitHarness(
+            let harness = await BrowserTabTransitionUIKitHarness(
                 contentFrame: CGRect(x: 20, y: 70, width: 200, height: 400),
                 cardFrame: CGRect(x: 60, y: 320, width: 100, height: 200),
                 diagnostics: .init(
@@ -210,7 +211,7 @@ extension AppHostedUITests {
         @Test("A live content boundary transforms in place without an overlay clone")
         func uikitCoordinatorTransformsLiveContentInPlace() async throws {
             var animator: UIViewPropertyAnimator?
-            let harness = BrowserTabTransitionUIKitHarness(
+            let harness = await BrowserTabTransitionUIKitHarness(
                 contentFrame: CGRect(x: 20, y: 70, width: 200, height: 400),
                 cardFrame: CGRect(x: 60, y: 320, width: 100, height: 200),
                 contentRepresentation: .live,
@@ -249,11 +250,11 @@ extension AppHostedUITests {
         }
 
         @Test("Unavailable destination presentation aborts without revealing a blank surface")
-        func uikitCoordinatorAbortsWhenDestinationPresentationUnavailable() {
+        func uikitCoordinatorAbortsWhenDestinationPresentationUnavailable() async {
             var completed = false
             var revertedToOverview = false
             var events: [BrowserTabTransitionEvent] = []
-            let harness = BrowserTabTransitionUIKitHarness(
+            let harness = await BrowserTabTransitionUIKitHarness(
                 contentFrame: CGRect(x: 20, y: 70, width: 200, height: 400),
                 cardFrame: CGRect(x: 60, y: 320, width: 100, height: 200),
                 registerContentInitially: false,
@@ -292,10 +293,10 @@ extension AppHostedUITests {
         }
 
         @Test("Destination presentation failure is scoped to the active transition tab")
-        func destinationPresentationFailureOnlyAbortsTheActiveTabTransition() {
+        func destinationPresentationFailureOnlyAbortsTheActiveTabTransition() async {
             var completed = false
             let unrelatedTabID = BrowserTabID()
-            let harness = BrowserTabTransitionUIKitHarness(
+            let harness = await BrowserTabTransitionUIKitHarness(
                 contentFrame: CGRect(x: 20, y: 70, width: 200, height: 400),
                 cardFrame: CGRect(x: 60, y: 320, width: 100, height: 200),
                 registerContentInitially: false,
@@ -331,7 +332,7 @@ extension AppHostedUITests {
         @Test("The real property animator keeps one clone between endpoints mid-transition")
         func uikitCoordinatorKeepsCloneInOverlayAtMidAnimation() async throws {
             var animator: UIViewPropertyAnimator?
-            let harness = BrowserTabTransitionUIKitHarness(
+            let harness = await BrowserTabTransitionUIKitHarness(
                 contentFrame: CGRect(x: 20, y: 70, width: 200, height: 400),
                 cardFrame: CGRect(x: 60, y: 320, width: 100, height: 200),
                 diagnostics: .init(onAnimatorCreated: { animator = $0 }),
@@ -379,7 +380,7 @@ extension AppHostedUITests {
         @Test("UIKit coordinator waits for a late destination and rejects material aspect mismatch")
         func uikitCoordinatorWaitsAndFallsBackForMismatchedAspect() async {
             var lateExecutions: [BrowserTabTransitionExecution] = []
-            let lateHarness = BrowserTabTransitionUIKitHarness(
+            let lateHarness = await BrowserTabTransitionUIKitHarness(
                 contentFrame: CGRect(x: 20, y: 70, width: 200, height: 400),
                 cardFrame: CGRect(x: 60, y: 320, width: 100, height: 200),
                 registerCardInitially: false,
@@ -406,7 +407,7 @@ extension AppHostedUITests {
             lateHarness.window.isHidden = true
 
             var mismatchExecutions: [BrowserTabTransitionExecution] = []
-            let mismatchHarness = BrowserTabTransitionUIKitHarness(
+            let mismatchHarness = await BrowserTabTransitionUIKitHarness(
                 contentFrame: CGRect(x: 20, y: 70, width: 200, height: 400),
                 cardFrame: CGRect(x: 60, y: 320, width: 200, height: 100),
                 diagnostics: .init(onExecution: { mismatchExecutions.append($0) }),
@@ -438,7 +439,7 @@ extension AppHostedUITests {
             var revealed = false
             var completionCount = 0
             var frozenAspectAtReveal: CGFloat?
-            let harness = BrowserTabTransitionUIKitHarness(
+            let harness = await BrowserTabTransitionUIKitHarness(
                 contentFrame: CGRect(x: 20, y: 70, width: 200, height: 400),
                 cardFrame: CGRect(x: 60, y: 320, width: 200, height: 100),
                 diagnostics: .init(onExecution: { executions.append($0) }),
@@ -482,7 +483,7 @@ extension AppHostedUITests {
             var animators: [UIViewPropertyAnimator] = []
             var revealCount = 0
             var completionCount = 0
-            let harness = BrowserTabTransitionUIKitHarness(
+            let harness = await BrowserTabTransitionUIKitHarness(
                 contentFrame: CGRect(x: 20, y: 70, width: 200, height: 400),
                 cardFrame: CGRect(x: 60, y: 320, width: 200, height: 100),
                 diagnostics: .init(
@@ -516,7 +517,7 @@ extension AppHostedUITests {
         @Test("A live aspect mismatch restores the page and ends the transition")
         func liveAspectMismatchRestoresPageAndEndsTransition() async {
             var executions: [BrowserTabTransitionExecution] = []
-            let harness = BrowserTabTransitionUIKitHarness(
+            let harness = await BrowserTabTransitionUIKitHarness(
                 contentFrame: CGRect(x: 20, y: 70, width: 200, height: 400),
                 cardFrame: CGRect(x: 60, y: 320, width: 200, height: 100),
                 contentRepresentation: .live,
@@ -549,7 +550,7 @@ extension AppHostedUITests {
             var completed = false
             var aborted = false
             var revealed = false
-            let harness = BrowserTabTransitionUIKitHarness(
+            let harness = await BrowserTabTransitionUIKitHarness(
                 contentFrame: CGRect(x: 20, y: 70, width: 200, height: 400),
                 cardFrame: CGRect(x: 60, y: 320, width: 100, height: 200),
                 contentRepresentation: .live,
@@ -589,7 +590,7 @@ extension AppHostedUITests {
 
         @Test("A live surface failure restores the page and ends the transition")
         func liveSurfaceFailureRestoresPageAndEndsTransition() async {
-            let harness = BrowserTabTransitionUIKitHarness(
+            let harness = await BrowserTabTransitionUIKitHarness(
                 contentFrame: CGRect(x: 20, y: 70, width: 200, height: 400),
                 cardFrame: CGRect(x: 60, y: 320, width: 100, height: 200),
                 contentRepresentation: .live,
@@ -618,7 +619,7 @@ extension AppHostedUITests {
         @Test("A missing destination aborts after the bounded handoff window")
         func uikitCoordinatorAbortsWhenDestinationNeverMounts() async {
             var executions: [BrowserTabTransitionExecution] = []
-            let harness = BrowserTabTransitionUIKitHarness(
+            let harness = await BrowserTabTransitionUIKitHarness(
                 contentFrame: CGRect(x: 20, y: 70, width: 200, height: 400),
                 cardFrame: CGRect(x: 60, y: 320, width: 100, height: 200),
                 registerCardInitially: false,
@@ -657,7 +658,7 @@ extension AppHostedUITests {
         @Test("A mounted overview card that never becomes ready falls back within the bounded wait")
         func uikitCoordinatorAbortsWhenOverviewCardNeverBecomesReady() async {
             var executions: [BrowserTabTransitionExecution] = []
-            let harness = BrowserTabTransitionUIKitHarness(
+            let harness = await BrowserTabTransitionUIKitHarness(
                 contentFrame: CGRect(x: 20, y: 70, width: 200, height: 400),
                 cardFrame: CGRect(x: 60, y: 320, width: 100, height: 200),
                 diagnostics: .init(onExecution: { executions.append($0) }),
@@ -694,7 +695,7 @@ extension AppHostedUITests {
         @Test("A logical overview target receives one bounded readiness window")
         func uikitCoordinatorBoundsWaitAfterOverviewTargetRequest() async {
             var executions: [BrowserTabTransitionExecution] = []
-            let harness = BrowserTabTransitionUIKitHarness(
+            let harness = await BrowserTabTransitionUIKitHarness(
                 contentFrame: CGRect(x: 20, y: 70, width: 200, height: 400),
                 cardFrame: CGRect(x: 60, y: 320, width: 100, height: 200),
                 diagnostics: .init(onExecution: { executions.append($0) }),
@@ -758,7 +759,7 @@ extension AppHostedUITests {
         func uikitCoordinatorBeginsWhenOverviewCardBecomesReady() async throws {
             var executions: [BrowserTabTransitionExecution] = []
             var animator: UIViewPropertyAnimator?
-            let harness = BrowserTabTransitionUIKitHarness(
+            let harness = await BrowserTabTransitionUIKitHarness(
                 contentFrame: CGRect(x: 20, y: 70, width: 200, height: 400),
                 cardFrame: CGRect(x: 60, y: 320, width: 100, height: 200),
                 diagnostics: .init(
@@ -817,9 +818,9 @@ extension AppHostedUITests {
         }
 
         @Test("A missing source changes presentation without hiding the live surface")
-        func uikitCoordinatorDoesNotStartACloneWhenSourceIsMissing() {
+        func uikitCoordinatorDoesNotStartACloneWhenSourceIsMissing() async {
             var executions: [BrowserTabTransitionExecution] = []
-            let harness = BrowserTabTransitionUIKitHarness(
+            let harness = await BrowserTabTransitionUIKitHarness(
                 contentFrame: CGRect(x: 20, y: 70, width: 200, height: 400),
                 cardFrame: CGRect(x: 60, y: 320, width: 100, height: 200),
                 registerContentInitially: false,
@@ -848,7 +849,7 @@ extension AppHostedUITests {
         func uikitCoordinatorAbortsWhenBrowsingDestinationNeverMounts() async {
             var executions: [BrowserTabTransitionExecution] = []
             var events: [String] = []
-            let harness = BrowserTabTransitionUIKitHarness(
+            let harness = await BrowserTabTransitionUIKitHarness(
                 contentFrame: CGRect(x: 20, y: 70, width: 200, height: 400),
                 cardFrame: CGRect(x: 60, y: 320, width: 100, height: 200),
                 registerContentInitially: false,
@@ -881,7 +882,7 @@ extension AppHostedUITests {
 
         @Test("Reduce Motion keeps the exact parked clone for overview and fades it only on exit")
         func reduceMotionPreservesExactOverviewClone() async {
-            let harness = BrowserTabTransitionUIKitHarness(
+            let harness = await BrowserTabTransitionUIKitHarness(
                 contentFrame: CGRect(x: 20, y: 70, width: 200, height: 400),
                 cardFrame: CGRect(x: 60, y: 320, width: 100, height: 200),
             )
@@ -926,7 +927,7 @@ extension AppHostedUITests {
 
         @Test("Reduce Motion parks a live page clone before revealing overview")
         func reduceMotionParksLivePageBeforeOverviewReveal() async {
-            let harness = BrowserTabTransitionUIKitHarness(
+            let harness = await BrowserTabTransitionUIKitHarness(
                 contentFrame: CGRect(x: 20, y: 70, width: 200, height: 400),
                 cardFrame: CGRect(x: 60, y: 320, width: 100, height: 200),
                 contentRepresentation: .live,
@@ -956,7 +957,7 @@ extension AppHostedUITests {
 
         @Test("A stale UIKit completion cannot finish a retargeted presentation")
         func staleUIKitCompletionIsIgnoredAfterRetarget() async {
-            let harness = BrowserTabTransitionUIKitHarness(
+            let harness = await BrowserTabTransitionUIKitHarness(
                 contentFrame: CGRect(x: 20, y: 70, width: 200, height: 400),
                 cardFrame: CGRect(x: 60, y: 320, width: 100, height: 200),
             )
@@ -1046,7 +1047,7 @@ private final class BrowserTabTransitionUIKitHarness {
         contentRepresentation: BrowserTabTransitionSurfaceRegistry.Representation = .frozen,
         diagnostics: BrowserTabTransitionDiagnostics = .init(),
         renderedSurfaceFactory: ((UIView) -> UIView?)? = nil,
-    ) {
+    ) async {
         window = UIKitTestSupport.makeWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 640))
         rootViewController = UIViewController()
         overlay = BrowserTabTransitionOverlayView(frame: CGRect(x: 0, y: 0, width: 320, height: 640))
@@ -1068,7 +1069,7 @@ private final class BrowserTabTransitionUIKitHarness {
         content.backgroundColor = .systemBlue
         card.backgroundColor = .systemGreen
         rootViewController.view.layoutIfNeeded()
-        flushUIKitRendering()
+        #expect(await NativeDisplayCheckpoint.nextFrame())
         coordinator.attach(overlay: overlay)
         if registerContentInitially {
             registry.register(
@@ -1119,10 +1120,6 @@ private final class BrowserTabTransitionUIKitHarness {
         }
         rootViewController.view.layoutIfNeeded()
         return condition()
-    }
-
-    private func flushUIKitRendering() {
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
     }
 
     private func waitForDisplayTurn() async {

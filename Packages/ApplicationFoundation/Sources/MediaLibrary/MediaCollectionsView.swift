@@ -43,40 +43,97 @@ struct GridPreferencesSaveAlertModifier: ViewModifier {
     @Environment(\.mediaGridViewer)
     private var viewer
 
+    /// A new session can reuse a destination and version from the previous vault.
+    struct Warning: Identifiable, Hashable {
+        let session: CollectionSession
+        let alert: GridPreferencesSaveAlert
+
+        var id: Self {
+            self
+        }
+
+        var acknowledgement: MediaCollectionsFeature.Action {
+            .gridPreferencesSaveAlertDismissed(session, destination: alert.destination, version: alert.version)
+        }
+
+        /// A binding dismissal reports presentation state, so it cannot acknowledge a warning.
+        static func bindingDismissalAction(
+            for newValue: Warning?,
+            current: Warning?,
+            allowsUnderlyingPresentation: Bool,
+        ) -> MediaCollectionsFeature.Action? {
+            guard newValue == nil, current != nil, allowsUnderlyingPresentation else {
+                return nil
+            }
+
+            return nil
+        }
+
+        /// Builds the acknowledgement owned by the warning's displayed OK button.
+        static func okAcknowledgement(
+            for warning: Warning,
+            allowsUnderlyingPresentation: Bool,
+        ) -> MediaCollectionsFeature.Action? {
+            guard allowsUnderlyingPresentation else {
+                return nil
+            }
+
+            return warning.acknowledgement
+        }
+    }
+
     func body(content: Content) -> some View {
         content.alert(item: Binding(
-            get: { viewer?.allowsUnderlyingPresentation() == false ? nil : store?.presentedGridPreferencesSaveAlert },
-            set: { alert in
-                guard alert == nil, viewer?.allowsUnderlyingPresentation() != false else {
+            get: {
+                guard viewer?.allowsUnderlyingPresentation() != false,
+                      let session = store?.session,
+                      let alert = store?.presentedGridPreferencesSaveAlert
+                else {
+                    return nil
+                }
+
+                return Warning(session: session, alert: alert)
+            },
+            // Dismissal writes can arrive after the next warning has become current.
+            // Only the displayed OK button owns an acknowledgement.
+            set: { newValue in
+                let current: Warning? = store.flatMap { store -> Warning? in
+                    guard let session = store.session,
+                          let alert = store.presentedGridPreferencesSaveAlert
+                    else {
+                        return nil
+                    }
+
+                    return Warning(session: session, alert: alert)
+                }
+                guard let action = Warning.bindingDismissalAction(
+                    for: newValue,
+                    current: current,
+                    allowsUnderlyingPresentation: viewer?.allowsUnderlyingPresentation() != false,
+                ) else {
                     return
                 }
 
-                dismissPresentedAlert()
+                store?.send(action)
             },
-        )) { _ in
+        )) { (warning: Warning) in
             Alert(
                 title: Text("Couldn't Save View Preferences"),
                 message: Text(
                     "Your changes are applied for now, but may not be remembered the next time you open the app.",
                 ),
-                dismissButton: .default(Text("OK")),
+                dismissButton: .default(Text("OK")) {
+                    guard let action = Warning.okAcknowledgement(
+                        for: warning,
+                        allowsUnderlyingPresentation: viewer?.allowsUnderlyingPresentation() != false,
+                    ) else {
+                        return
+                    }
+
+                    store?.send(action)
+                },
             )
         }
-    }
-
-    private func dismissPresentedAlert() {
-        guard let store,
-              let session = store.session,
-              let alert = store.presentedGridPreferencesSaveAlert
-        else {
-            return
-        }
-
-        store.send(.gridPreferencesSaveAlertDismissed(
-            session,
-            destination: alert.destination,
-            version: alert.version,
-        ))
     }
 }
 
@@ -749,6 +806,66 @@ struct AlbumEditorDraft {
         rejected = false
         submittedID = nil
     }
+
+    /// Sends an edit only while the captured panel visit and draft authority remain current.
+    @MainActor
+    mutating func submit(
+        _ command: CollectionCommand,
+        authority: CollectionEditAuthority,
+        isPanelCurrent: () -> Bool,
+        store: StoreOf<MediaCollectionsFeature>,
+    ) {
+        guard AlbumEditorView.permitsSubmission(
+            isPanelCurrent: isPanelCurrent,
+            authoritiesMatch: authority == self.authority,
+            phase: { phase(in: store.state) },
+        ) else {
+            return
+        }
+
+        let previousID = store.editID
+        store.send(.submit(command, session: authority.session, revision: authority.revision, readID: authority.readID))
+        if store.editID != previousID {
+            submittedID = store.editID
+        } else {
+            rejected = true
+        }
+    }
+
+    /// Builds the add command from the selected album and the Viewer asset captured by the route.
+    @MainActor
+    mutating func submitAddToAlbum(
+        albumID: UUID,
+        date: Date,
+        authority: CollectionEditAuthority,
+        isPanelCurrent: () -> Bool,
+        store: StoreOf<MediaCollectionsFeature>,
+    ) {
+        guard let command = Self.addToAlbumCommand(purpose: purpose, albumID: albumID, date: date) else {
+            rejected = true
+            return
+        }
+
+        submit(
+            command,
+            authority: authority,
+            isPanelCurrent: isPanelCurrent,
+            store: store,
+        )
+    }
+
+    /// Builds the command from the route's asset set and the album selected by the user.
+    static func addToAlbumCommand(
+        purpose: AlbumEditorPurpose,
+        albumID: UUID,
+        date: Date,
+    ) -> CollectionCommand? {
+        guard case let .addToAlbum(assetIDs) = purpose else {
+            return nil
+        }
+
+        return .add(albumID: albumID, assetIDs: assetIDs, date: date)
+    }
 }
 
 /// Uses the recovered Library as the picker source. Selection stays local until the user confirms.
@@ -885,7 +1002,13 @@ struct AlbumEditorView: View {
             Section("Albums") {
                 ForEach(projection.contents.albums) { album in
                     Button(album.name) {
-                        submit(.add(albumID: album.id, assetIDs: ids, date: now), authority: authority)
+                        draft.submitAddToAlbum(
+                            albumID: album.id,
+                            date: now,
+                            authority: authority,
+                            isPanelCurrent: canSubmit,
+                            store: store,
+                        )
                     }
                     .disabled(store.isSaving)
                 }
@@ -927,16 +1050,15 @@ struct AlbumEditorView: View {
     }
 
     private func submit(_ command: CollectionCommand, authority: CollectionEditAuthority) {
-        guard canSubmit(), authority == draft.authority, draft.phase(in: store.state) == .editing else {
-            return
-        }
+        draft.submit(command, authority: authority, isPanelCurrent: canSubmit, store: store)
+    }
 
-        let previousID = store.editID
-        store.send(.submit(command, session: authority.session, revision: authority.revision, readID: authority.readID))
-        if store.editID != previousID {
-            draft.submittedID = store.editID
-        } else {
-            draft.rejected = true
-        }
+    /// Allows a write only while the panel visit and collection authority still match the draft.
+    static func permitsSubmission(
+        isPanelCurrent: () -> Bool,
+        authoritiesMatch: Bool,
+        phase: () -> AlbumEditorDraft.Phase,
+    ) -> Bool {
+        isPanelCurrent() && authoritiesMatch && phase() == .editing
     }
 }

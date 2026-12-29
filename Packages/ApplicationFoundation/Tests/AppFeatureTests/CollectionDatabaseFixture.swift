@@ -98,3 +98,25 @@ final class CollectionDatabaseFixture: Sendable {
         #expect(result.contents.memberships.contains { $0.albumID == id && $0.assetID == imported.id })
     }
 }
+
+/// A one-shot signal that can arrive before its waiter starts.
+final class CollectionTestSignal: Sendable {
+    private let channel = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+
+    func signal() {
+        channel.continuation.yield(())
+        channel.continuation.finish()
+    }
+
+    func wait() async throws {
+        var events = channel.stream.makeAsyncIterator()
+        guard await events.next() != nil else {
+            throw CancellationError()
+        }
+        try Task.checkCancellation()
+    }
+
+    func finish() {
+        channel.continuation.finish()
+    }
+}
