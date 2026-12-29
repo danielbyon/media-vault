@@ -3,7 +3,9 @@
 
 from copy import deepcopy
 import importlib.util
+import json
 from pathlib import Path
+from urllib.parse import quote
 import unittest
 
 
@@ -62,6 +64,153 @@ class SelectionTests(unittest.TestCase):
         self.methods.remove(self.method)
         with self.assertRaisesRegex(ValueError, r"locks\(\)"):
             self.validate()
+
+    def test_viewer_replacements_are_required_individually(self):
+        inventory = json.loads(validator.INVENTORY.read_text())
+        required = {
+            "functional-app": {
+                "AppHostedTests/AppHostedUITests/ViewerInteractionTests": (
+                    "authenticatedAlbumRemovalRefreshesAttachedViewer()",
+                    "`a failed preference save stays queued until the visible Viewer closes`()",
+                    "displayFrameWaitRejectsMissingInsufficientAndLateSamples()",
+                    "`mounted page identity and interrupted dismissal return to the same Viewer geometry`()",
+                    "`mounted Viewer controls preserve selected asset and command identity`()",
+                ),
+            },
+            "functional-package": {
+                "MediaLibraryTests/MediaViewerPagerTests": (
+                    "`horizontal paging admission follows fit state`()",
+                ),
+                "AppFeatureTests/AuthenticatedCollectionTests": (
+                    "roadTripRemovalFollowsLiveRevision()",
+                    "collectionFixtureKeepsProjectionAndRevisionInSync()",
+                    "`collection submissions reject stale authority and duplicates while saving`()",
+                    "`viewer organization commands preserve the five action history`()",
+                    "`writer drift reloads before a collection command can apply`()",
+                ),
+                "AppFeatureTests/VaultShellFeatureTests": (
+                    "removeRequiresCurrentPanelAndVisibleViewer()",
+                    "`a panel callback cannot submit after the same viewer opens its next panel`()",
+                ),
+                "MediaLibraryTests/MediaGridPreferencesFeedbackTests": (
+                    "`an old OK callback cannot acknowledge a replacement session`()",
+                    "`one displayed OK acknowledges the sole warning once`()",
+                    "`only the displayed OK acknowledges its keyed warning`()",
+                ),
+            },
+        }
+        expected_counts = {
+            "functional-app": {
+                "AppHostedTests/AppHostedUITests/ViewerInteractionTests": (5, 5),
+            },
+            "functional-package": {
+                "MediaLibraryTests/MediaViewerPagerTests": (1, 1),
+                "AppFeatureTests/AuthenticatedCollectionTests": (5, 5),
+                "AppFeatureTests/VaultShellFeatureTests": (2, 2),
+                "MediaLibraryTests/MediaGridPreferencesFeedbackTests": (3, 3),
+            },
+        }
+        for profile_name, suites in required.items():
+            profile = inventory["profiles"][profile_name]
+            for suite, methods in suites.items():
+                expected_method_count, expected_execution_count = expected_counts[profile_name][suite]
+                self.assertEqual(len(methods), expected_method_count)
+                expected_methods = {method: {} for method in methods}
+                self.assertEqual(len(expected_methods), expected_method_count)
+                selected_methods = profile["suites"].get(suite)
+                self.assertIsNotNone(selected_methods)
+                if profile_name == "functional-app":
+                    self.assertEqual(set(selected_methods), set(expected_methods))
+                for method in methods:
+                    with self.subTest(profile=profile_name, method=method):
+                        self.assertEqual(selected_methods.get(method), {})
+                        expected_profile = {"scheme": profile["scheme"], "suites": {suite: expected_methods}}
+                        project = "ApplicationFoundation" if profile_name == "functional-package" else "App"
+                        base_url = f"test://com.apple.xcode/{project}"
+                        bundle = suite.split("/", 1)[0]
+                        bundle_url = f"{base_url}/{bundle}"
+                        suite_url = f"{base_url}/{suite}"
+                        cases = []
+                        for name, arguments in expected_methods.items():
+                            method_name = name.removesuffix("()")
+                            method_url = f"{suite_url}/{quote(method_name, safe='()_')}"
+                            argument_nodes = [
+                                {
+                                    "nodeType": "Arguments",
+                                    "name": argument,
+                                    "result": "Passed",
+                                    "nodeIdentifierURL": f"{method_url}?args={token}",
+                                }
+                                for argument, token in arguments.items()
+                            ]
+                            cases.append({
+                                "nodeType": "Test Case",
+                                "nodeIdentifier": f"{suite.split('/', 1)[1]}/{name}",
+                                "nodeIdentifierURL": method_url,
+                                "result": "Passed",
+                                "children": argument_nodes,
+                            })
+                        tree = {
+                            "devices": [self.device.copy()],
+                            "testNodes": [{
+                                "nodeType": "Test Plan",
+                                "name": profile["scheme"],
+                                "result": "Passed",
+                                "children": [{
+                                    "nodeType": "Unit test bundle",
+                                    "name": bundle,
+                                    "nodeIdentifierURL": bundle_url,
+                                    "result": "Passed",
+                                    "children": [{
+                                        "nodeType": "Test Suite",
+                                        "name": suite,
+                                        "nodeIdentifierURL": suite_url,
+                                        "result": "Passed",
+                                        "children": cases,
+                                    }],
+                                }],
+                            }],
+                        }
+                        configuration = deepcopy(self.configuration)
+                        configuration.update({
+                            "totalTestCount": expected_execution_count,
+                            "passedTests": expected_execution_count,
+                        })
+                        summary = {
+                            "result": "Passed",
+                            "totalTestCount": expected_method_count,
+                            "passedTests": expected_method_count,
+                            "failedTests": 0,
+                            "skippedTests": 0,
+                            "expectedFailures": 0,
+                            "testFailures": [],
+                            "devicesAndConfigurations": [configuration],
+                        }
+                        validator.validate_selection(tree, expected_profile, UDID, "27.2", summary=summary)
+                        missing_identifier = f"{suite.split('/', 1)[1]}/{method}"
+                        missing_tree = deepcopy(tree)
+                        missing_tree["testNodes"][0]["children"][0]["children"][0]["children"] = [
+                            case for case in cases if case["nodeIdentifier"] != missing_identifier
+                        ]
+                        with self.assertRaises(ValueError) as error:
+                            validator.validate_selection(missing_tree, expected_profile, UDID, "27.2")
+                        self.assertIn(f"{suite}/{method}", str(error.exception))
+
+                        bad_summary = deepcopy(summary)
+                        bad_summary["totalTestCount"] += 1
+                        with self.assertRaisesRegex(ValueError, "summary totalTestCount"):
+                            validator.validate_selection(tree, expected_profile, UDID, "27.2", summary=bad_summary)
+
+                        bad_execution_count = deepcopy(summary)
+                        bad_execution_count["devicesAndConfigurations"][0]["passedTests"] += 1
+                        with self.assertRaisesRegex(ValueError, "device configuration passedTests"):
+                            validator.validate_selection(
+                                tree,
+                                expected_profile,
+                                UDID,
+                                "27.2",
+                                summary=bad_execution_count,
+                            )
 
     def test_rejects_repeated_method(self):
         self.methods.append(deepcopy(self.method))

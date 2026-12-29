@@ -1717,12 +1717,15 @@ struct VaultAvailabilityTests {
 
 @Suite("Vault credential persistence")
 struct VaultCredentialPersistenceTests {
+    private static let referenceDate = Date(timeIntervalSince1970: 1_800_000_000)
+
     @Test("An empty verification candidate is incorrect without reading storage")
     func emptyVerificationCandidateIsIncorrectWithoutReadingStorage() async {
         let storage = TestCredentialStorage()
         let client = VaultCredentialLiveAdapter(
             storage: storage,
             randomBytes: { count in Data(repeating: 0xa5, count: count) },
+            now: { Self.referenceDate },
         ).client
 
         #expect(await client.verify("") == .incorrect)
@@ -1734,11 +1737,14 @@ struct VaultCredentialPersistenceTests {
         let storage = TestCredentialStorage()
         let initialDate = Date(timeIntervalSince1970: 1_800_000_000)
         let clock = LockIsolated(initialDate)
-        let adapter = VaultCredentialLiveAdapter(
-            storage: storage,
-            randomBytes: { count in Data(repeating: 0xa5, count: count) },
-            now: { clock.value },
-        ).client
+        let adapter = withDependencies {
+            $0.date = .init { clock.value }
+        } operation: {
+            VaultCredentialLiveAdapter(
+                storage: storage,
+                randomBytes: { count in Data(repeating: 0xa5, count: count) },
+            ).client
+        }
 
         _ = try await adapter.configure(.pin, "1234", false)
         let initialResult = await adapter.verify("0000")
@@ -1750,11 +1756,14 @@ struct VaultCredentialPersistenceTests {
         )
         #expect(abs(persistedRetryAfter.timeIntervalSince(initialDate.addingTimeInterval(1))) < 0.001)
 
-        let reloadedClient = VaultCredentialLiveAdapter(
-            storage: storage,
-            randomBytes: { count in Data(repeating: 0xa5, count: count) },
-            now: { clock.value },
-        ).client
+        let reloadedClient = withDependencies {
+            $0.date = .init { clock.value }
+        } operation: {
+            VaultCredentialLiveAdapter(
+                storage: storage,
+                randomBytes: { count in Data(repeating: 0xa5, count: count) },
+            ).client
+        }
         let activeCooldownResult = await reloadedClient.verify("1111")
         #expect(activeCooldownResult == .unavailable)
 
@@ -1826,6 +1835,7 @@ struct VaultCredentialPersistenceTests {
         let client = VaultCredentialLiveAdapter(
             storage: storage,
             randomBytes: { count in Data(repeating: 0xa5, count: count) },
+            now: { Self.referenceDate },
         ).client
 
         let configuration = try await client.configure(.password, " \n", true)
@@ -1842,6 +1852,7 @@ struct VaultCredentialPersistenceTests {
         let adapter = VaultCredentialLiveAdapter(
             storage: storage,
             randomBytes: { count in Data(repeating: 0xa5, count: count) },
+            now: { Self.referenceDate },
         )
         let client = adapter.client
         let secret = "a unique password 文字"
