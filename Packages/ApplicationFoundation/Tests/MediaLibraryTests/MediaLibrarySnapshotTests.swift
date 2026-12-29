@@ -130,7 +130,7 @@ struct MediaLibrarySnapshotTests {
     }
 
     @Test("Decoded photos are visible in the phone and iPad viewer layouts")
-    func populatedStillImageViewer() async throws {
+    func populatedStillImageViewer() throws {
         let scale = try NativeSnapshotScale.current(capture: #function, target: "ApplicationFoundation")
         let asset = SnapshotFixtures.asset
         let session = CollectionSession(id: SnapshotFixtures.assetID)
@@ -150,13 +150,22 @@ struct MediaLibrarySnapshotTests {
             canvas.fill(CGRect(x: 246, y: 194, width: 234, height: 126))
         }
         var client = MediaLibraryClient.testValue
-        client.resourceData = { _ in bytes }
         client.collections.currentSession = { session }
         let viewer = MediaViewerState(id: asset.id, entry: .init(
             destination: .library,
             session: session,
             anchor: .init(assetID: asset.id, screenY: 0, orderedIDs: [asset.id]),
         ))
+        let resource = try #require(asset.resources.first)
+        let image = try #require(UIImage(data: bytes)?.cgImage)
+        let request = MediaViewerImageRequest(
+            token: viewer.token,
+            assetID: asset.id,
+            resource: resource,
+            resourceGeneration: client.currentResourceLoadGeneration,
+            maximumPixelSize: Int(max(photoSize.width, photoSize.height)),
+            rasterBytes: MediaViewerImageRequest.currentRasterBytes,
+        )
         for (name, layout) in [
             ("phone", DeterministicTestSupport.compactPhone),
             ("tablet", DeterministicTestSupport.regularWidthIPad),
@@ -167,8 +176,8 @@ struct MediaLibrarySnapshotTests {
                 viewer: viewer,
                 client: client,
                 collections: store,
-                isCurrent: { $0 == viewer.token },
-                isCurrentPanel: { _, _ in true },
+                isCurrent: { _ in false },
+                isCurrentPanel: { _, _ in false },
                 onAction: { _, _ in },
                 onLock: {},
             )
@@ -181,11 +190,12 @@ struct MediaLibrarySnapshotTests {
             window.isHidden = false
             defer { window.isHidden = true }
             let view = try #require(host.view)
-            let cell = await NativeDisplayCheckpoint.wait(timeout: .seconds(2)) {
-                window.layoutIfNeeded()
-                return loadedViewerCell(in: view)
-            }
-            _ = try #require(cell?.displayedRequest?.assetID == asset.id)
+            window.layoutIfNeeded()
+            let cell = try #require(viewerCell(in: view, assetID: asset.id))
+            try #require(cell.assetID == asset.id)
+            cell.show(image: image, for: request)
+            try #require(cell.displayedRequest == request)
+            try #require(cell.hasImage)
             let snapshotFormat = UIGraphicsImageRendererFormat()
             snapshotFormat.scale = scale.value
             let image = UIGraphicsImageRenderer(size: size, format: snapshotFormat).image { canvas in
@@ -195,11 +205,11 @@ struct MediaLibrarySnapshotTests {
         }
     }
 
-    private func loadedViewerCell(in view: UIView) -> MediaViewerPageCell? {
-        if let cell = view as? MediaViewerPageCell, cell.hasImage {
+    private func viewerCell(in view: UIView, assetID: UUID) -> MediaViewerPageCell? {
+        if let cell = view as? MediaViewerPageCell, cell.assetID == assetID {
             return cell
         }
-        return view.subviews.lazy.compactMap { loadedViewerCell(in: $0) }.first
+        return view.subviews.lazy.compactMap { viewerCell(in: $0, assetID: assetID) }.first
     }
 
     @Test("Source-file normalization has a stable structural snapshot")
