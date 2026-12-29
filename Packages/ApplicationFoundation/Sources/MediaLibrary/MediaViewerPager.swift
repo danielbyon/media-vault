@@ -97,6 +97,17 @@ enum MediaViewerDismissalPolicy {
     }
 }
 
+/// Applies the Viewer-owned paging gates before UIKit arbitrates the pan gesture.
+enum MediaViewerPagingPolicy {
+    static func shouldBegin(
+        allowsHorizontalPaging: Bool,
+        canBeginPaging: @autoclosure () -> Bool,
+        velocity: CGPoint,
+    ) -> Bool {
+        allowsHorizontalPaging && canBeginPaging() && abs(velocity.x) >= abs(velocity.y)
+    }
+}
+
 /// Keeps UIKit's paging and zoom state local to the visible presentation.
 final class MediaViewerPagerController: UIViewController, UICollectionViewDataSource, UICollectionViewDelegate,
     UIGestureRecognizerDelegate {
@@ -817,31 +828,51 @@ final class MediaViewerPagerController: UIViewController, UICollectionViewDataSo
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        MediaViewerDismissalPolicy.shouldBegin(
+        canBeginDismissal(
             isDismissGesture: gestureRecognizer === dismissPan,
+            velocity: dismissPan.velocity(in: pager),
+        )
+    }
+
+    /// Checks dismissal admission against the mounted Viewer state and one velocity sample.
+    func canBeginDismissal(isDismissGesture: Bool, velocity: CGPoint) -> Bool {
+        MediaViewerDismissalPolicy.shouldBegin(
+            isDismissGesture: isDismissGesture,
             isEditable: model?.isEditable == true,
             isAtFit: currentCell?.isAtFit == true,
             hasCurrentAuthority: model?.isInteractionCurrent() == true,
             isDecelerating: pager.isDecelerating,
             awaitsPageUpdate: awaitsPageUpdate,
-            velocity: dismissPan.velocity(in: pager),
+            velocity: velocity,
         )
     }
 
+    /// Forwards the installed pan recognizer's sample to the shared transition handler.
     @objc
-    private func didDrag(_ gesture: UIPanGestureRecognizer) {
-        let distance = max(0, gesture.translation(in: pager).y)
-        switch gesture.state {
+    func didDrag(_ gesture: UIPanGestureRecognizer) {
+        handleDismissalGesture(
+            gesture.state,
+            translation: gesture.translation(in: pager),
+            velocity: gesture.velocity(in: pager),
+        )
+    }
+
+    /// Applies one admitted pan sample to the mounted Viewer.
+    ///
+    /// The recognizer and hosted test share this path. The test supplies controlled samples instead of
+    /// injecting UIKit touch events.
+    func handleDismissalGesture(_ state: UIGestureRecognizer.State, translation: CGPoint, velocity: CGPoint) {
+        let distance = max(0, translation.y)
+        switch state {
         case .began:
             beginDismissal()
         case .changed:
             moveDismissal(distance)
         case .ended:
-            let velocity = gesture.velocity(in: pager).y
             finishDismissal(MediaViewerDismissalPolicy.shouldDismiss(
                 translationY: distance,
                 viewportHeight: pager.bounds.height,
-                verticalVelocity: velocity,
+                verticalVelocity: velocity.y,
             ))
         default:
             cancelDismissal()
@@ -924,7 +955,11 @@ private final class MediaViewerCollectionView: UICollectionView {
         }
 
         let velocity = panGestureRecognizer.velocity(in: self)
-        return allowsHorizontalPaging && canBeginPaging() && abs(velocity.x) >= abs(velocity.y)
+        return MediaViewerPagingPolicy.shouldBegin(
+            allowsHorizontalPaging: allowsHorizontalPaging,
+            canBeginPaging: canBeginPaging(),
+            velocity: velocity,
+        )
             && super.gestureRecognizerShouldBegin(gestureRecognizer)
     }
 }

@@ -7,7 +7,7 @@
 
 import CoreFoundation
 import CoreGraphics
-import Dispatch
+import Dependencies
 import Foundation
 import ObjectiveC
 import Synchronization
@@ -63,6 +63,7 @@ final class BrowserWebKitAdapter: NSObject {
     private var hasConfiguredProfile: Bool
     private var continuations: [UUID: AsyncStream<BrowserWebKitEvent>.Continuation] = [:]
     private var popupOpenersThisTurn: Set<BrowserTabID> = []
+    @Dependency(\.mainQueue) private var mainQueue
     private let makeTabID: () -> BrowserTabID
     private let makeWebView: @MainActor (CGRect, WKWebViewConfiguration) -> WKWebView
     private let snapshotter: @MainActor (
@@ -303,7 +304,11 @@ final class BrowserWebKitAdapter: NSObject {
         let context = createContext(tabID: tabID, configuration: configured(configuration))
         let foreground = popupOpenersThisTurn.insert(openerID).inserted
         if foreground {
-            DispatchQueue.main.async { [weak self] in self?.popupOpenersThisTurn.remove(openerID) }
+            mainQueue.schedule { [weak self] in
+                MainActor.assumeIsolated {
+                    _ = self?.popupOpenersThisTurn.remove(openerID)
+                }
+            }
         }
         guard let destination = url ?? URL(string: "about:blank") else {
             preconditionFailure("WebKit's about:blank URL must be representable")
