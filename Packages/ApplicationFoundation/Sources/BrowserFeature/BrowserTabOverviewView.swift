@@ -90,7 +90,7 @@ final class BrowserTabOverviewScrollPosition: ObservableObject {
     private var fullyVisibleTargetIDs: Set<BrowserTabID> = []
     private var hasObservedFullyVisibleTargetIDs = false
     private var stableFallbackTask: Task<Void, Never>?
-    private let sleepForStableFallback: @MainActor (Duration) async throws -> Void
+    @Dependency(\.continuousClock) private var continuousClock
 
     var scrollPhase: ScrollPhase {
         scrollObservation.state.phase
@@ -138,15 +138,9 @@ final class BrowserTabOverviewScrollPosition: ObservableObject {
         scrollPhase == .idle && fullyVisibleTargetIDs.contains(position)
     }
 
-    init(
-        persistedPosition: BrowserTabID? = nil,
-        sleepForStableFallback: @escaping @MainActor (Duration) async throws -> Void = { duration in
-            try await Task.sleep(for: duration)
-        },
-    ) {
+    init(persistedPosition: BrowserTabID? = nil) {
         livePosition = persistedPosition
         self.persistedPosition = persistedPosition
-        self.sleepForStableFallback = sleepForStableFallback
     }
 
     /// Records a non-nil position reported by the mounted scroll view.
@@ -424,10 +418,10 @@ final class BrowserTabOverviewScrollPosition: ObservableObject {
         onCommit: @escaping @MainActor () -> Void,
     ) {
         cancelStableFallback()
-        let sleepForFallback = sleepForStableFallback
+        let clock = continuousClock
         stableFallbackTask = Task { @MainActor [weak self] in
             do {
-                try await sleepForFallback(duration)
+                try await clock.sleep(for: duration)
             } catch {
                 return
             }

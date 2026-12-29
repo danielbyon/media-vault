@@ -12,6 +12,7 @@ import CoreFoundation
 import CoreGraphics
 import Dependencies
 import Foundation
+import FoundationTestSupport
 import ObjectiveC
 import QuartzCore
 import SwiftUI
@@ -93,8 +94,11 @@ extension AppHostedUITests {
             #expect(store.state.selectedTabID == selectedTabID)
         }
 
-        @Test("Scene deactivation commits the latest overview position and cancels its fallback")
-        func sceneDeactivationCommitsLatestOverviewPosition() async {
+        @Test(
+            "Scene deactivation commits the latest overview position and cancels its fallback",
+            .timeLimit(.minutes(1)),
+        )
+        func sceneDeactivationCommitsLatestOverviewPosition() async throws {
             let first = BrowserTabID(UUID(9_020))
             let second = BrowserTabID(UUID(9_021))
             let third = BrowserTabID(UUID(9_022))
@@ -105,9 +109,11 @@ extension AppHostedUITests {
             )
             initialState.tabOverviewScrollPosition = first
             let store = makeBrowserViewStore(initialState: initialState)
-            let clock = TestClock()
-            let adapter = BrowserTabOverviewScrollPosition(persistedPosition: first) { duration in
-                try await clock.sleep(for: duration)
+            let clock = SceneDeactivationFallbackClock()
+            let adapter = withDependencies {
+                $0.continuousClock = clock
+            } operation: {
+                BrowserTabOverviewScrollPosition(persistedPosition: first)
             }
             adapter.updateScrollPhase(.animating)
             #expect(adapter.updateLivePosition(second))
@@ -115,8 +121,10 @@ extension AppHostedUITests {
             var fallbackWasCalled = false
             adapter.scheduleStableFallback(after: .milliseconds(50)) {
                 fallbackWasCalled = true
+                clock.recordFallbackCompletion()
             }
-            await Task.yield()
+            let requestedDuration = await clock.waitForRegistration()
+            #expect(requestedDuration == .milliseconds(50))
 
             BrowserView.commitTabOverviewScrollPositionForInactiveScene(
                 .active,
@@ -130,6 +138,13 @@ extension AppHostedUITests {
                 store: store,
                 adapter: adapter,
             )
+            let releaseWasNeeded = clock.releaseIfStillSuspended()
+            #expect(!releaseWasNeeded, "The inactive-scene commit must cancel the pending fallback sleep.")
+            let sleepTermination = await clock.waitForTermination()
+            if releaseWasNeeded {
+                await clock.waitForFallbackCompletion()
+            }
+            #expect(sleepTermination == .cancelled)
             #expect(store.state.tabOverviewScrollPosition == second)
             #expect(adapter.persistedPosition == second)
 
@@ -138,7 +153,6 @@ extension AppHostedUITests {
                 store: store,
                 adapter: adapter,
             )
-            await clock.advance(by: .seconds(1))
             #expect(!fallbackWasCalled)
             #expect(store.state.tabOverviewScrollPosition == second)
 
@@ -1040,7 +1054,7 @@ extension AppHostedUITests {
         }
 
         @Test("Real compact layout drives the normal geometry handoff in both directions")
-        func realLayoutTabOverviewUsesMountedContentRatio() throws {
+        func realLayoutTabOverviewUsesMountedContentRatio() async throws {
             let tab = BrowserTab.startPage(id: BrowserTabID(UUID(1)))
             let store = makeBrowserViewStore(initialState: BrowserFeature.State.readyForTesting(
                 tabs: [tab],
@@ -1077,8 +1091,8 @@ extension AppHostedUITests {
                 },
                 onCompletion: { enteredOverview = true },
             )
-            for _ in 0 ..< 20 where cardSurfaceControllers(in: hostingController).isEmpty {
-                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+            _ = await NativeDisplayCheckpoint.wait(timeout: .seconds(1)) {
+                !cardSurfaceControllers(in: hostingController).isEmpty ? true : nil
             }
             rootView.layoutIfNeeded()
 
@@ -1089,15 +1103,15 @@ extension AppHostedUITests {
             let cardFrame = try #require(cardSurface.view).convert(cardSurface.view.bounds, to: rootView)
             let cardAspectRatio = cardFrame.width / cardFrame.height
             #expect(abs(cardAspectRatio - contentAspectRatio) < 0.01)
-            for _ in 0 ..< 20 where !executions.contains(.geometry) {
-                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+            _ = await NativeDisplayCheckpoint.wait(timeout: .seconds(1)) {
+                executions.contains(.geometry) ? true : nil
             }
             #expect(executions.contains(.geometry))
 
             animators.first?.stopAnimation(false)
             animators.first?.finishAnimation(at: .end)
-            for _ in 0 ..< 20 where !enteredOverview {
-                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+            _ = await NativeDisplayCheckpoint.wait(timeout: .seconds(1)) {
+                enteredOverview ? true : nil
             }
             #expect(enteredOverview)
             var exitedBrowsing = false
@@ -1112,13 +1126,13 @@ extension AppHostedUITests {
                 },
                 onCompletion: { exitedBrowsing = true },
             )
-            for _ in 0 ..< 20 where animators.count < 2 {
-                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+            _ = await NativeDisplayCheckpoint.wait(timeout: .seconds(1)) {
+                animators.count >= 2 ? true : nil
             }
             animators.last?.stopAnimation(false)
             animators.last?.finishAnimation(at: .end)
-            for _ in 0 ..< 20 where !exitedBrowsing {
-                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+            _ = await NativeDisplayCheckpoint.wait(timeout: .seconds(1)) {
+                exitedBrowsing ? true : nil
             }
             #expect(store.state.presentation == .browsing)
             #expect(exitedBrowsing)
@@ -1154,7 +1168,11 @@ extension AppHostedUITests {
                 )
                 initialState.tabOverviewScrollPosition = anchor
                 let store = makeBrowserViewStore(initialState: initialState)
-                let scrollPosition = BrowserTabOverviewScrollPosition(persistedPosition: anchor)
+                let scrollPosition = withDependencies {
+                    $0.continuousClock = TestClock()
+                } operation: {
+                    BrowserTabOverviewScrollPosition(persistedPosition: anchor)
+                }
                 let visibility = BrowserTabOverviewScrollVisibility()
                 let observations = OverviewTransitionObservations(selected: selectedTabID)
                 let role = BrowserTabTransitionSurfaceRole.card(selectedTabID)
@@ -1576,7 +1594,11 @@ extension AppHostedUITests {
             )
             initialState.tabOverviewScrollPosition = persistedAnchor
             let store = makeBrowserViewStore(initialState: initialState)
-            let scrollPosition = BrowserTabOverviewScrollPosition(persistedPosition: persistedAnchor)
+            let scrollPosition = withDependencies {
+                $0.continuousClock = TestClock()
+            } operation: {
+                BrowserTabOverviewScrollPosition(persistedPosition: persistedAnchor)
+            }
             let coordinator = BrowserTabTransitionUIKitCoordinator()
             var transitionState = BrowserTabTransitionViewState()
             let bindings = BrowserTabTransitionPresentationBindings(
@@ -1795,7 +1817,7 @@ extension AppHostedUITests {
         }
 
         @Test("Settled Tab Overview cards follow the resizable layout probe")
-        func settledOverviewResizesEveryCardFromTheCurrentProbe() {
+        func settledOverviewResizesEveryCardFromTheCurrentProbe() async {
             let firstTab = BrowserTab.startPage(id: BrowserTabID(UUID(1)))
             let secondTab = BrowserTab.startPage(id: BrowserTabID(UUID(2)))
             let store = makeBrowserViewStore(
@@ -1808,8 +1830,8 @@ extension AppHostedUITests {
             let hostingController = UIHostingController(rootView: BrowserView(store: store))
             let window = mount(hostingController, size: CGSize(width: 390, height: 700))
 
-            for _ in 0 ..< 20 where cardSurfaceControllers(in: hostingController).count < 2 {
-                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+            _ = await NativeDisplayCheckpoint.wait(timeout: .seconds(1)) {
+                cardSurfaceControllers(in: hostingController).count >= 2 ? true : nil
             }
             let compactRatios = cardSurfaceControllers(in: hostingController).map(aspectRatio)
             #expect(compactRatios.count == 2)
@@ -1825,13 +1847,9 @@ extension AppHostedUITests {
             hostingController.view.frame = window.bounds
             hostingController.view.setNeedsLayout()
             hostingController.view.layoutIfNeeded()
-            for _ in 0 ..< 20 {
-                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
-                let resizedRatios = cardSurfaceControllers(in: hostingController).map(aspectRatio)
-                if let resizedRatio = resizedRatios.first,
-                   abs(resizedRatio - compactRatios[0]) > 0.08 {
-                    break
-                }
+            _ = await NativeDisplayCheckpoint.wait(timeout: .seconds(1)) {
+                let ratios = cardSurfaceControllers(in: hostingController).map(aspectRatio)
+                return ratios.first.flatMap { abs($0 - compactRatios[0]) > 0.08 ? true : nil }
             }
 
             let resizedRatios = cardSurfaceControllers(in: hostingController).map(aspectRatio)
@@ -2510,5 +2528,107 @@ private final class OverviewTransitionObservations {
             return "missing normal session completion"
         }
         return nil
+    }
+}
+
+private final class SceneDeactivationFallbackClock: Clock, @unchecked Sendable {
+    typealias Duration = Swift.Duration
+    typealias Instant = ContinuousClock.Instant
+
+    private enum State {
+        case idle
+        case sleeping
+        case cancellationRequested
+        case cancelled
+        case released
+    }
+
+    enum Termination: Equatable, Sendable {
+        case cancelled
+        case released
+    }
+
+    private let lock = NSLock()
+    private let origin = ContinuousClock().now
+    private var state = State.idle
+    private var sleepContinuation: AsyncThrowingStream<Never, any Error>.Continuation?
+    private let registration = AsyncStream<Duration>.makeStream(
+        bufferingPolicy: .bufferingNewest(1))
+    private let termination = AsyncStream<Termination>.makeStream(
+        bufferingPolicy: .bufferingNewest(1))
+    private let fallbackCompletion = AsyncStream<Void>.makeStream(
+        bufferingPolicy: .bufferingNewest(1))
+
+    var now: Instant { origin }
+    var minimumResolution: Duration { .nanoseconds(1) }
+
+    func sleep(until deadline: Instant, tolerance: Duration? = nil) async throws {
+        try Task.checkCancellation()
+        let (stream, continuation) = AsyncThrowingStream<Never, any Error>.makeStream()
+
+        do {
+            try await withTaskCancellationHandler {
+                try Task.checkCancellation()
+                lock.withLock {
+                    precondition(state == .idle)
+                    state = .sleeping
+                    sleepContinuation = continuation
+                }
+                registration.continuation.yield(now.duration(to: deadline))
+                for try await _ in stream {}
+                try Task.checkCancellation()
+                lock.withLock {
+                    state = .released
+                    sleepContinuation = nil
+                }
+                termination.continuation.yield(.released)
+            } onCancel: {
+                let pending = self.lock.withLock {
+                    () -> AsyncThrowingStream<Never, any Error>.Continuation? in
+                    guard self.state == .sleeping else { return nil }
+                    self.state = .cancellationRequested
+                    return self.sleepContinuation
+                }
+                pending?.finish(throwing: CancellationError())
+            }
+        } catch {
+            let wasCancelled = lock.withLock { () -> Bool in
+                let cancelled = state == .cancellationRequested || Task.isCancelled
+                state = cancelled ? .cancelled : .released
+                sleepContinuation = nil
+                return cancelled
+            }
+            if wasCancelled { termination.continuation.yield(.cancelled) }
+            throw error
+        }
+    }
+
+    func waitForRegistration() async -> Duration? {
+        var iterator = registration.stream.makeAsyncIterator()
+        return await iterator.next()
+    }
+
+    func releaseIfStillSuspended() -> Bool {
+        let pending = lock.withLock { () -> AsyncThrowingStream<Never, any Error>.Continuation? in
+            guard state == .sleeping else { return nil }
+            state = .released
+            return sleepContinuation
+        }
+        pending?.finish()
+        return pending != nil
+    }
+
+    func waitForTermination() async -> Termination? {
+        var iterator = termination.stream.makeAsyncIterator()
+        return await iterator.next()
+    }
+
+    func recordFallbackCompletion() {
+        fallbackCompletion.continuation.yield(())
+    }
+
+    func waitForFallbackCompletion() async {
+        var iterator = fallbackCompletion.stream.makeAsyncIterator()
+        _ = await iterator.next()
     }
 }
