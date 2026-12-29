@@ -8,6 +8,7 @@
 import CoreFoundation
 import CoreGraphics
 import Foundation
+import FoundationTestSupport
 import ObjectiveC
 import QuartzCore
 import SwiftUI
@@ -22,7 +23,7 @@ extension AppHostedUITests {
     @MainActor
     struct AppHostedBrowserWebKitAdapterTests {
         @Test("Native preview capture honors draw failure and detachment")
-        func nativePreviewCaptureHonorsFailureAndDetachment() {
+        func nativePreviewCaptureHonorsFailureAndDetachment() async throws {
             var requestedAfterScreenUpdates = false
             let controller = BrowserNativePreviewCaptureController { view, _, afterScreenUpdates in
                 requestedAfterScreenUpdates = afterScreenUpdates
@@ -43,7 +44,7 @@ extension AppHostedUITests {
             rootViewController.view.frame = window.bounds
             surface.frame = rootViewController.view.bounds
             rootViewController.view.layoutIfNeeded()
-            flushUIKitRendering()
+            try #require(await NativeDisplayCheckpoint.nextFrame())
             controller.attach(surface: surface)
 
             #expect(controller.capture()?.isEmpty == false)
@@ -59,7 +60,7 @@ extension AppHostedUITests {
         }
 
         @Test("Mounted native preview capture includes only the represented surface")
-        func mountedNativePreviewCaptureUsesRepresentedSurface() throws {
+        func mountedNativePreviewCaptureUsesRepresentedSurface() async throws {
             let renderLayer: @MainActor (UIView, CGRect, Bool) -> Bool = { view, _, _ in
                 guard let context = UIGraphicsGetCurrentContext() else {
                     return false
@@ -107,7 +108,7 @@ extension AppHostedUITests {
             window.makeKeyAndVisible()
             hostingController.view.frame = window.bounds
             hostingController.view.layoutIfNeeded()
-            flushUIKitRendering()
+            try #require(await NativeDisplayCheckpoint.nextFrame())
 
             let startImageData = try #require(
                 startController.capture(),
@@ -152,10 +153,6 @@ extension AppHostedUITests {
             #expect(errorController.capture() == nil)
             #expect(terminatedController.capture() == nil)
             window.isHidden = true
-        }
-
-        private func flushUIKitRendering() {
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
         }
 
         @Test("A mounted refresh control rebinds to the current coordinator after remount")
