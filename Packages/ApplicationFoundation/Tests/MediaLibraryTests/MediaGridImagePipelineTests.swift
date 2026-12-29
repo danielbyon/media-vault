@@ -247,6 +247,7 @@ struct MediaGridImagePipelineTests {
             firstResource.id: firstData,
             secondResource.id: secondData,
         ])
+        defer { Task { await loader.finish() } }
         let pipeline = MediaGridImagePipeline(cache: MediaGridImageCache(), currentResourceGeneration: { 0 }) {
             resource, _, _ in
             await loader.load(resource.id)
@@ -310,6 +311,7 @@ struct MediaGridImagePipelineTests {
         let ineligibleResource = Self.resource(id: UUID(), filename: "revoked.png")
         let asset = Self.asset(id: UUID(), resource: ineligibleResource)
         let ineligibleLoader = try ControlledThumbnailLoader(data: Self.coloredPNG(red: true))
+        defer { Task { await ineligibleLoader.finish() } }
         let ineligiblePipeline = MediaGridImagePipeline(
             cache: MediaGridImageCache(),
             currentResourceGeneration: { 0 },

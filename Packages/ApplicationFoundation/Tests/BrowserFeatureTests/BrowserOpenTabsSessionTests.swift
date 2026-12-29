@@ -179,56 +179,27 @@ struct BrowserOpenTabsSessionTests {
     }
 
     @Test("Cancellation wakes and unregisters an event waiter")
-    func cancellationWakesAndUnregistersEventWaiter() async throws {
-        let events = WorkerEventRecorder()
-        let synchronization = WorkerSynchronizationBudget()
+    func cancellationWakesAndUnregistersEventWaiter() async {
+        let logicalTime = DispatchTime(uptimeNanoseconds: 1_000_000_000)
+        let events = WorkerEventRecorder(now: { logicalTime })
+        let deadline = logicalTime + .seconds(2)
+        let cancellationWasRecorded = LockIsolated(false)
 
-        func waitForCancellationAwareResult() async -> WorkerWaitOutcome {
-            let outcome = await events.wait(
-                for: .reservationCompleted,
-                until: synchronization.workerSafety,
-                stopOnCancellation: true,
-                onWaiterRegistered: { events.record(.eventWaiterRegistered) },
-            )
-            events.record(.eventWaiterResolved)
-            return outcome
-        }
-        async let waiterResult = waitForCancellationAwareResult()
-
-        let registrationResult = await withTaskCancellationHandler {
-            await events.wait(
-                for: .eventWaiterRegistered,
-                until: synchronization.operation,
-                stopOnCancellation: true,
-            )
-        } onCancel: {
-            events.record(.coordinationCancelled)
-        }
-
-        events.record(.coordinationCancelled)
-        let cleanupResolution = await events.wait(
-            for: .eventWaiterResolved,
-            until: synchronization.cleanupDeadline,
+        let outcome = await events.wait(
+            for: .reservationCompleted,
+            until: deadline,
+            stopOnCancellation: true,
+            onWaiterRegistered: {
+                #expect(events.activeWaiterCount == 1)
+                cancellationWasRecorded.setValue(true)
+                events.record(.coordinationCancelled)
+                #expect(events.activeWaiterCount == 0)
+            },
         )
-        var waiterResolution = cleanupResolution
-        if cleanupResolution != .completed {
-            waiterResolution = await events.wait(
-                for: .eventWaiterResolved,
-                until: synchronization.workerTermination,
-            )
-        }
 
-        // The event bounds result observation. Awaiting the child below joins it.
-        let joinedWaiterOutcome = await waiterResult
-        let remainingWaiters = events.activeWaiterCount
-
-        try #require(
-            registrationResult == .completed,
-            "The worker must register its waiter before cancellation begins.",
-        )
-        #expect(waiterResolution == .completed)
-        #expect(joinedWaiterOutcome == .cancelled)
-        #expect(remainingWaiters == 0)
+        #expect(cancellationWasRecorded.value)
+        #expect(outcome == .cancelled)
+        #expect(events.activeWaiterCount == 0)
     }
 
     @Test("Revision reservations complete while a storage mutation is active")
