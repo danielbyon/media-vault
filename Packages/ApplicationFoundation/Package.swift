@@ -23,7 +23,7 @@ let package = Package(
     dependencies: [
         .package(
             url: "https://github.com/pointfreeco/sqlite-data",
-            exact: "1.12.0",
+            exact: "1.13.0",
         ),
         .package(
             url: "https://github.com/groue/GRDB.swift",
