@@ -1,5 +1,5 @@
 {
-  "originHash" : "16da30af01378615118977a9e91e23c961dcc0df820734bf2b574f23e261f1b9",
+  "originHash" : "f907fbbaf9260a830654f57b6ddae3ac9c27da94f5e97c47d34952b8413239e0",
   "pins" : [
     {
       "identity" : "combine-schedulers",
@@ -17,6 +17,15 @@
       "state" : {
         "revision" : "b83108d10f42680d78f23fe4d4d80fc88dab3212",
         "version" : "7.11.1"
+      }
+    },
+    {
+      "identity" : "grdbsnapshottesting",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/groue/GRDBSnapshotTesting",
+      "state" : {
+        "revision" : "dc9c6664160558980ebe6a327e2aef60829e7ee4",
+        "version" : "0.4.2"
       }
     },
     {

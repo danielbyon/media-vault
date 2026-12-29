@@ -30,4 +30,6 @@ This is a single-context repository using root `CONTEXT.md` and `docs/adr/`. See
 4. Follow the [test guide](docs/development/testing.md) and update the [audit](docs/testing-audit.md) when coverage or selection changes. Account for each required method, argument, phase, capture and destination, including separately scheduled checks. Obtain approval before a material migration, then establish equivalence and obtain the applicable disposition before retiring the old check or switching its gate.
 5. Do not use wall-clock sleeps, delays, or polling to advance a test. Inject a test clock for behavior that depends on elapsed time and use explicit signals to order asynchronous work. Keep the production path for the behavior under test. A bounded real-time observation window is allowed in native qualification when the claim requires observing real platform behavior over that interval; preserve its original trigger and duration. Use other real-time limits only as runner or test-harness watchdogs for hangs.
 
+6. Keep the calculator schema comparison in the functional package gate. Use GRDBSnapshotTesting directly in `CalculatorFeatureTests`. Check decoding, durability and rejected writes separately. Follow the [database reference procedure](docs/development/testing.md#1-functional-test-gate) before recording.
+
 @RTK.md

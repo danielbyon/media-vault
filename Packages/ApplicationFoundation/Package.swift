@@ -30,6 +30,10 @@ let package = Package(
             exact: "7.11.1",
         ),
         .package(
+            url: "https://github.com/groue/GRDBSnapshotTesting",
+            exact: "0.4.2",
+        ),
+        .package(
             url: "https://github.com/pointfreeco/swift-composable-architecture",
             exact: "1.26.2",
         ),
@@ -201,6 +205,8 @@ let package = Package(
                 .product(name: "ConcurrencyExtras", package: "swift-concurrency-extras"),
                 .product(name: "Dependencies", package: "swift-dependencies"),
                 .product(name: "CustomDump", package: "swift-custom-dump"),
+                .product(name: "GRDB", package: "GRDB.swift"),
+                .product(name: "GRDBSnapshotTesting", package: "GRDBSnapshotTesting"),
                 .product(name: "SnapshotTesting", package: "swift-snapshot-testing"),
             ],
         ),

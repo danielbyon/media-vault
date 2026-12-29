@@ -32,7 +32,7 @@ remain active for the three functional bundles, including rejection of an
 unexpected UI bundle and a missing non-UI bundle. The in-process Viewer checks run inside
 AppHostedTests and ApplicationFoundation. The iPhone App selection expects
 94 methods and 106 executions, the iPad privacy selection 3 and 18, and the
-package selection 692 and 790. The destination harness maintains these counts
+package selection 696 and 795. The destination harness maintains these counts
 independently of the selection manifest.
 
 ### Viewer behavior
@@ -196,6 +196,25 @@ five snapshot suites:
 3. `MediaLibraryTests/MediaLibrarySnapshotTests`
 4. `BrowserFeatureTests/BrowserViewSnapshotTests`
 5. `PresentationSupportTests/ScenePrivacyCoverCalculatorSnapshotTests`
+
+The functional iPhone package selection includes `CalculatorDatabaseSnapshotTests`.
+Its first load creates the table. Compare the empty database with GRDBSnapshotTesting
+so a changed column, missing constraint or unexpected default row is visible in
+[`freshCalculatorSchema.1.txt`](../../Packages/ApplicationFoundation/Tests/CalculatorFeatureTests/__Snapshots__/CalculatorDatabaseSnapshotTests/freshCalculatorSchema.1.txt).
+Check saved values through the production decoder after closing and reopening
+the file. JSON key order has no bearing on the restored calculator state.
+
+Keep `record: .never` throughout. For an approved new database reference, run
+only the named comparison locally and retain the initial missing-reference
+failure. SnapshotTesting attaches the candidate to the Xcode test result
+without writing the reference file.
+
+Export the attachment and compare its contents with the expected schema.
+If they match, copy the file unchanged to the approved reference path.
+For `freshCalculatorSchema`, use the exact path linked above. Review the
+full change list, then immediately rerun the same comparison with recording
+disabled and confirm it passes. An accepted reference can change only with
+approval of the contract change and review of its diff.
 
 The original functional-gate baseline recorded 77 passing App tests and 446
 passing ApplicationFoundation tests. These are baseline counts, not results
