@@ -35,7 +35,7 @@ let package = Package(
         ),
         .package(
             url: "https://github.com/pointfreeco/swift-concurrency-extras",
-            exact: "1.4.1",
+            exact: "1.4.3",
         ),
         .package(
             url: "https://github.com/pointfreeco/swift-clocks",
