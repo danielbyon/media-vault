@@ -39,7 +39,7 @@ let package = Package(
         ),
         .package(
             url: "https://github.com/pointfreeco/swift-clocks",
-            exact: "1.1.1",
+            exact: "1.1.2",
         ),
         .package(
             url: "https://github.com/pointfreeco/swift-custom-dump",
