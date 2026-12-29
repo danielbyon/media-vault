@@ -1318,7 +1318,7 @@ private func samePersistedAsset(_ stored: MediaAsset, _ expected: MediaAsset) ->
     stored.id == expected.id
         && stored.kind == expected.kind
         && Date(timeIntervalSince1970: stored.importedAt.timeIntervalSince1970)
-            == Date(timeIntervalSince1970: expected.importedAt.timeIntervalSince1970)
+        == Date(timeIntervalSince1970: expected.importedAt.timeIntervalSince1970)
         && stored.capturedAt == expected.capturedAt
         && stored.resources == expected.resources
 }

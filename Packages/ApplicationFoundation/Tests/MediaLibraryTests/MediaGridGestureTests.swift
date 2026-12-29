@@ -8,6 +8,7 @@
 import CoreFoundation
 import CoreGraphics
 import Foundation
+import FoundationTestSupport
 import ObjectiveC
 import Testing
 import UIKit
@@ -72,12 +73,12 @@ struct MediaGridGestureTests {
             onDensityChanged: { _ in },
             in: collectionView,
         )
-        controller.view.layoutIfNeeded()
-        for _ in 0 ..< 25 where collectionView.numberOfItems(inSection: 0) != assets.count {
-            try await Task.sleep(for: .milliseconds(10))
+        let itemCount = await NativeDisplayCheckpoint.wait(timeout: .milliseconds(250)) {
             controller.view.layoutIfNeeded()
+            let count = collectionView.numberOfItems(inSection: 0)
+            return count == assets.count ? count : nil
         }
-        #expect(collectionView.numberOfItems(inSection: 0) == assets.count)
+        try #require(itemCount == assets.count)
 
         collectionView.setContentOffset(CGPoint(x: 0, y: 600), animated: false)
         collectionView.layoutIfNeeded()

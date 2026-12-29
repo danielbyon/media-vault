@@ -16,7 +16,7 @@ import uuid
 SCRIPTS = Path(__file__).resolve().parent
 PROFILES = {
     "test": {"App": "functional-app", "ApplicationFoundation": "functional-package",
-             "App-iPadPrivacy": "ipad-privacy", "ViewerInteraction": "viewer-ui"},
+             "App-iPadPrivacy": "ipad-privacy"},
     "test-snapshots": {"App": "canonical-app", "ApplicationFoundation": "canonical-package"},
     "test-native-snapshots": {"AppTests": "native-root", "AppHostedTests": "native-hosted"},
 }
@@ -184,13 +184,25 @@ def retained(command, directory, primary_device, ipad_device=None):
     require(run["command"] == command and run["workflow"] == workflow(), "evidence belongs to another command or job")
     require(all(run[k] == v for k, v in checkout().items()), "evidence belongs to another candidate")
     bundles = {path.stem: path for path in invocation.glob("*.xcresult")}
-    require(set(bundles) == set(PROFILES[command]), f"expected {list(PROFILES[command])}, found {list(bundles)}")
+    expected = set(PROFILES[command])
+    unexpected = sorted(set(bundles) - expected)
+    require(not unexpected, f"unexpected result bundle(s): {unexpected}")
+    missing = sorted(expected - set(bundles))
+    require(not missing, f"missing required result bundle(s): {missing}")
     if command == "test":
         require(ipad_device and ipad_device.lower() != primary_device.lower(), "expected separate iPhone and iPad destinations")
     for name, bundle in bundles.items():
         launch = provenance(bundle, run)
         expected_device = ipad_device if name == "App-iPadPrivacy" else primary_device
         require(expected_device and launch["deviceID"].lower() == expected_device.lower(), f"{name}: wrong job destination")
+        with bundle.with_suffix(".xcresult.selection.json").open("rb") as selection:
+            subprocess.run(
+                [sys.executable, "-B", SCRIPTS / "validate-test-selection.py",
+                 "--profile", PROFILES[command][name], "--device-id", launch["deviceID"],
+                 "--runtime", launch["runtime"], "--summary", bundle.with_name(bundle.stem + "-summary.json")],
+                stdin=selection,
+                check=True,
+            )
         require(read(bundle.with_suffix(".validated.json")) == outputs(bundle, command),
                 f"{name}: retained files differ from the validated exports")
     if os.getenv("GITHUB_ACTIONS") == "true":

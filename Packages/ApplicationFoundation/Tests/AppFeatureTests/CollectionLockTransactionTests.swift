@@ -23,9 +23,12 @@ struct CollectionLockTransactionTests {
         case afterTransaction
     }
 
-    @Test(arguments: Boundary.allCases)
+    @Test(.timeLimit(.minutes(1)), arguments: Boundary.allCases)
     @MainActor
     func `lock during collection commit`(_ boundary: Boundary) async throws {
+        let diagnostic = BoundaryDiagnosticTimeline()
+        diagnostic.record("test started \(boundary)")
+        defer { diagnostic.printEvents() }
         let pause = WriterPause()
         let authorizations = LockIsolated(0)
         let fixture = try CollectionDatabaseFixture { database, root in
@@ -55,20 +58,28 @@ struct CollectionLockTransactionTests {
             db.add(transactionObserver: witness, extent: .observerLifetime)
         }
 
-        let cancelled = TestSignal()
-        let returned = TestSignal()
+        let cancelled = CollectionTestSignal()
+        let returned = CollectionTestSignal()
         let nextAlbumID = UUID()
-        let resumeNextEdit = TestSignal()
+        let nextEditEntered = CollectionTestSignal()
+        let resumeNextEdit = CollectionTestSignal()
+        defer { resumeNextEdit.finish() }
         var client = fixture.client
         let apply = client.collections.apply
         client.collections.apply = { command, session, revision in
             if case let .create(id, _, _, _) = command, id == nextAlbumID {
-                try #require(await resumeNextEdit.wait(), "The new session edit was never released")
+                diagnostic.record("replacement apply entered wait")
+                nextEditEntered.signal()
+                try await resumeNextEdit.wait()
+                diagnostic.record("replacement wait returned")
             }
+            diagnostic.record("real apply started \(command)")
             defer { returned.signal() }
             try await withTaskCancellationHandler {
                 try await apply(command, session, revision)
+                diagnostic.record("real apply completed \(command)")
             } onCancel: {
+                diagnostic.record("real apply cancellation observed \(command)")
                 cancelled.signal()
             }
         }
@@ -82,28 +93,40 @@ struct CollectionLockTransactionTests {
         let readID = store.state.vault.shell.collections.readID
         let id = UUID()
         let command = CollectionCommand.create(id: id, name: "Private album", assetIDs: [], date: Date())
-        let edit = await store.send(.vault(.shell(.collections(
-            .submit(command, session: session, revision: ready.revision, readID: readID),
-        ))))
-        defer { pause.release() }
-        try #require(await pause.entered.wait(), "The edit did not reach the writer checkpoint")
-        let oldEditID = store.state.vault.shell.collections.editID
-        #expect(store.state.vault.shell.collections.isSaving)
-        #expect(authorizations.value == (boundary == .beforeAuthorization ? 0 : 1))
-        #expect(witness.phase.value == (boundary == .afterTransaction ? .committed : .committing))
-        #expect(try await fixture.albumExists(id) == (boundary == .afterTransaction))
+        let (edit, oldEditID) = try await withTaskCancellationHandler {
+            defer {
+                pause.release()
+                diagnostic.record("writer pause released")
+            }
+            let edit = await store.send(.vault(.shell(.collections(
+                .submit(command, session: session, revision: ready.revision, readID: readID),
+            ))))
+            diagnostic.record("writer checkpoint wait entered")
+            try await pause.entered.wait()
+            diagnostic.record("writer checkpoint reached")
+            let oldEditID = store.state.vault.shell.collections.editID
+            #expect(store.state.vault.shell.collections.isSaving)
+            #expect(authorizations.value == (boundary == .beforeAuthorization ? 0 : 1))
+            #expect(witness.phase.value == (boundary == .afterTransaction ? .committed : .committing))
+            #expect(try await fixture.albumExists(id) == (boundary == .afterTransaction))
 
-        await store.send(.vault(.lock))
-        try #require(await cancelled.wait(), "Lock did not cancel the task awaiting the album edit")
-        #expect(store.state.vault.phase == .locked)
-        #expect(client.collections.currentSession() == nil)
-        #expect(store.state.vault.shell.collections == .init())
-        #expect(client.collections.revision() == ready.revision)
-        pause.release()
-        try #require(await returned.wait(), "The cancelled editor is still awaiting the writer")
+            await store.send(.vault(.lock))
+            diagnostic.record("lock sent")
+            try await cancelled.wait()
+            diagnostic.record("cancellation signal observed")
+            #expect(store.state.vault.phase == .locked)
+            #expect(client.collections.currentSession() == nil)
+            #expect(store.state.vault.shell.collections == .init())
+            #expect(client.collections.revision() == ready.revision)
+            return (edit, oldEditID)
+        } onCancel: {
+            pause.release()
+        }
+        try await returned.wait()
+        diagnostic.record("old apply return signal observed")
         await edit.finish()
+        diagnostic.record("stale edit finish returned")
         await store.finish()
-        #expect(!pause.timedOut.value)
         #expect(store.state.vault.shell.collections == .init())
         #expect(witness.phase.value == (boundary == .beforeAuthorization ? .rolledBack : .committed))
         #expect(try await fixture.albumExists(id) == (boundary != .beforeAuthorization))
@@ -125,13 +148,16 @@ struct CollectionLockTransactionTests {
                 revision: reopened.revision,
                 readID: store.state.vault.shell.collections.readID,
             )))))
+            try await nextEditEntered.wait()
             let pending = store.state.vault.shell.collections
             #expect(pending.isSaving)
             #expect(pending.editID == oldEditID)
             await store.send(.vault(.shell(.collections(.editCompleted(session, editID: oldEditID, succeeded: true)))))
             #expect(store.state.vault.shell.collections == pending)
+            diagnostic.record("replacement signal released")
             resumeNextEdit.signal()
             await newEdit.finish()
+            diagnostic.record("replacement edit finish returned")
             await store.receive(\.vault.shell.collections.editCompleted)
             #expect(!store.state.vault.shell.collections.isSaving)
             #expect(try await fixture.albumExists(nextAlbumID))
@@ -149,6 +175,27 @@ struct CollectionLockTransactionTests {
         await store.receive(\.vault.shell.collections.loaded, timeout: .seconds(8))
         try #require(store.state.vault.phase == .authenticated)
         return try #require(store.state.vault.shell.collections.session)
+    }
+}
+
+private struct BoundaryDiagnosticEvent: Sendable {
+    let instant: ContinuousClock.Instant
+    let description: String
+}
+
+private final class BoundaryDiagnosticTimeline: Sendable {
+    private let clock = ContinuousClock()
+    private let startedAt = ContinuousClock.now
+    private let events = LockIsolated<[BoundaryDiagnosticEvent]>([])
+
+    func record(_ description: String) {
+        events.withValue { $0.append(BoundaryDiagnosticEvent(instant: clock.now, description: description)) }
+    }
+
+    func printEvents() {
+        for event in events.value {
+            print("BOUNDARY-DIAGNOSTIC +\(startedAt.duration(to: event.instant)) \(event.description)")
+        }
     }
 }
 
@@ -194,10 +241,9 @@ private final class AlbumCommitWitness: TransactionObserver, Sendable {
     }
 }
 
-/// A timeout turns a missing callback into a failed assertion and lets GRDB reclaim its writer.
+/// Holds the synchronous GRDB callback until the test releases it or is cancelled.
 private final class WriterPause: Sendable {
-    let entered = TestSignal()
-    let timedOut = LockIsolated(false)
+    let entered = CollectionTestSignal()
     private let first = LockIsolated(true)
     private let resume = DispatchSemaphore(value: 0)
 
@@ -212,28 +258,10 @@ private final class WriterPause: Sendable {
         }
 
         entered.signal()
-        if resume.wait(timeout: .now() + 20) == .timedOut {
-            timedOut.setValue(true)
-        }
+        resume.wait()
     }
 
     func release() {
         resume.signal()
-    }
-}
-
-private final class TestSignal: Sendable {
-    private let semaphore = DispatchSemaphore(value: 0)
-
-    func signal() {
-        semaphore.signal()
-    }
-
-    func wait() async -> Bool {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.global().async { [semaphore] in
-                continuation.resume(returning: semaphore.wait(timeout: .now() + 8) == .success)
-            }
-        }
     }
 }
