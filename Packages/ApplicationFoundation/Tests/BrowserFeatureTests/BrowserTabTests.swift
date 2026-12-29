@@ -782,8 +782,10 @@ struct BrowserTabTests {
     @Test("A quiet-window fallback commits only the latest local target")
     func tabOverviewScrollAdapterCoalescesStableFallbacks() async {
         let clock = TestClock()
-        let adapter = BrowserTabOverviewScrollPosition(persistedPosition: first) { duration in
-            try await clock.sleep(for: duration)
+        let adapter = withDependencies {
+            $0.continuousClock = clock
+        } operation: {
+            BrowserTabOverviewScrollPosition(persistedPosition: first)
         }
         var committedPositions: [BrowserTabID] = []
 
@@ -812,8 +814,10 @@ struct BrowserTabTests {
     @Test("An explicit stable commit cancels its pending fallback")
     func tabOverviewScrollAdapterCancelsFallbackAfterCommit() async {
         let clock = TestClock()
-        let adapter = BrowserTabOverviewScrollPosition(persistedPosition: first) { duration in
-            try await clock.sleep(for: duration)
+        let adapter = withDependencies {
+            $0.continuousClock = clock
+        } operation: {
+            BrowserTabOverviewScrollPosition(persistedPosition: first)
         }
         var fallbackWasCalled = false
 

@@ -259,7 +259,7 @@ elif tool == "xcodebuild":
                 result_device["osBuildNumber"] = "wrong"
             # The result contract counts test methods and expanded parameter cases per device.
             method_count, case_count = {
-                "test": {"App": (89, 101), "ApplicationFoundation": (681, 779),
+                "test": {"App": (94, 106), "ApplicationFoundation": (692, 790),
                          "App-iPadPrivacy": (3, 18)},
                 "test-snapshots": {"App": (5, 5), "ApplicationFoundation": (47, 47)},
                 "test-native-snapshots": {"AppTests": (4, 4), "AppHostedTests": (1, 1)},
@@ -936,7 +936,7 @@ Path.open = fail_staged_read
             ),
             "wrong-result-runtime": ("Test evidence invalid: App.xcresult: summary destination/runtime differs from launch",),
             "inconsistent-summary-total": ("summary totalTestCount: expected 47, found 3",),
-            "inconsistent-device-total": ("device configuration passedTests: expected 101, found 89",),
+            "inconsistent-device-total": ("device configuration passedTests: expected 106, found 94",),
         }
         for target, scenario in environments:
             with self.subTest(scenario=scenario):

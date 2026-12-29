@@ -7,6 +7,7 @@
 
 import CoreGraphics
 import CoreMotion
+import Dependencies
 import Foundation
 import ObjectiveC
 import SwiftUI
@@ -62,6 +63,11 @@ struct EmergencyLockShakeClassifier {
     }
 }
 
+private enum EmergencyLockUptime: DependencyKey {
+    static let liveValue: @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    static let testValue: @Sendable () -> TimeInterval = { 0 }
+}
+
 /// Observes accelerometer samples only while the selected shake gesture can lock the vault.
 private struct ShakeMotionObserver: UIViewRepresentable {
     let isForeground: Bool
@@ -88,6 +94,7 @@ private struct ShakeMotionObserver: UIViewRepresentable {
 
     @MainActor
     final class Coordinator {
+        @Dependency(EmergencyLockUptime.self) private var uptime
         private let motionManager = CMMotionManager()
         private var isUpdating = false
         private var shakeClassifier = EmergencyLockShakeClassifier()
@@ -139,7 +146,7 @@ private struct ShakeMotionObserver: UIViewRepresentable {
             }
             guard shakeClassifier.recognizes(
                 magnitude: magnitude,
-                atUptime: ProcessInfo.processInfo.systemUptime,
+                atUptime: uptime(),
             ) else {
                 return
             }

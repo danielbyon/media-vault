@@ -27,6 +27,7 @@
 		A10000000000000000000034 /* AppHostedBrowserWebKitAdapterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000011 /* AppHostedBrowserWebKitAdapterTests.swift */; };
 		A10000000000000000000035 /* AppHostedBrowserProfileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000012 /* AppHostedBrowserProfileTests.swift */; };
 		A10000000000000000000036 /* AppHostedRootFeatureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000013 /* AppHostedRootFeatureTests.swift */; };
+		A3C13F98382645E295F0CCAD /* ViewerInteractionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3C13F98382645E295F0CCAD /* ViewerInteractionTests.swift */; };
 		A10000000000000000000037 /* BrowserTabTransitionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000014 /* BrowserTabTransitionTests.swift */; };
 		A10000000000000000000038 /* BrowserViewInteractionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000015 /* BrowserViewInteractionTests.swift */; };
 		A10000000000000000000039 /* Packages/ApplicationFoundation/Tests/BrowserFeatureTests/BrowserProfileConfigurationGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000016 /* Packages/ApplicationFoundation/Tests/BrowserFeatureTests/BrowserProfileConfigurationGate.swift */; };
@@ -84,6 +85,7 @@
 		B10000000000000000000011 /* AppHostedBrowserWebKitAdapterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppHostedBrowserWebKitAdapterTests.swift; sourceTree = "<group>"; };
 		B10000000000000000000012 /* AppHostedBrowserProfileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppHostedBrowserProfileTests.swift; sourceTree = "<group>"; };
 		B10000000000000000000013 /* AppHostedRootFeatureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppHostedRootFeatureTests.swift; sourceTree = "<group>"; };
+		B3C13F98382645E295F0CCAD /* ViewerInteractionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerInteractionTests.swift; sourceTree = "<group>"; };
 		B10000000000000000000014 /* BrowserTabTransitionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserTabTransitionTests.swift; sourceTree = "<group>"; };
 		B10000000000000000000015 /* BrowserViewInteractionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserViewInteractionTests.swift; sourceTree = "<group>"; };
 		B10000000000000000000016 /* Packages/ApplicationFoundation/Tests/BrowserFeatureTests/BrowserProfileConfigurationGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Packages/ApplicationFoundation/Tests/BrowserFeatureTests/BrowserProfileConfigurationGate.swift; sourceTree = "<group>"; };
@@ -273,6 +275,7 @@
 				B10000000000000000000011 /* AppHostedBrowserWebKitAdapterTests.swift */,
 				B10000000000000000000012 /* AppHostedBrowserProfileTests.swift */,
 				B10000000000000000000013 /* AppHostedRootFeatureTests.swift */,
+				B3C13F98382645E295F0CCAD /* ViewerInteractionTests.swift */,
 				B10000000000000000000014 /* BrowserTabTransitionTests.swift */,
 				B10000000000000000000015 /* BrowserViewInteractionTests.swift */,
 				B10000000000000000000019 /* AppHostedUITests.swift */,
@@ -570,6 +573,7 @@
 				A10000000000000000000034 /* AppHostedBrowserWebKitAdapterTests.swift in Sources */,
 				A10000000000000000000035 /* AppHostedBrowserProfileTests.swift in Sources */,
 				A10000000000000000000036 /* AppHostedRootFeatureTests.swift in Sources */,
+				A3C13F98382645E295F0CCAD /* ViewerInteractionTests.swift in Sources */,
 				A10000000000000000000037 /* BrowserTabTransitionTests.swift in Sources */,
 				A10000000000000000000038 /* BrowserViewInteractionTests.swift in Sources */,
 				A1000000000000000000003F /* AppHostedUITests.swift in Sources */,
