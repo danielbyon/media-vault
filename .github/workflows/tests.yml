@@ -1,6 +1,16 @@
 name: Tests
 
 on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner
+        type: choice
+        required: true
+        default: GitHub-hosted macOS
+        options:
+          - GitHub-hosted macOS
+          - This Mac
   pull_request:
     branches:
       - main
@@ -18,13 +28,13 @@ concurrency:
 jobs:
   test:
     name: iOS tests
-    runs-on: xcode-27
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runner == 'This Mac' && 'media-vault-mac' || 'xcode-27' }}
     # The prior successful iOS job took 56m59s (51m46s in make test). The
     # longest observed job took 63m38s, including 57m36s before cancellation
     # for an unspecified reason. An 80-minute budget leaves 16m22s over that.
     timeout-minutes: 80
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.3.0.app/Contents/Developer
+      DEVELOPER_DIR: ${{ (github.event_name != 'workflow_dispatch' || inputs.runner != 'This Mac') && '/Applications/Xcode_27.3.0.app/Contents/Developer' || '' }}
       TEST_RESULTS_DIRECTORY: ${{ github.workspace }}/.build/TestResults/run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
 
     steps:
@@ -289,10 +299,10 @@ jobs:
   # outcome.
   snapshot-qualification:
     name: Snapshot qualification (2x iPad)
-    runs-on: xcode-27
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runner == 'This Mac' && 'media-vault-mac' || 'xcode-27' }}
     timeout-minutes: 60
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.3.0.app/Contents/Developer
+      DEVELOPER_DIR: ${{ (github.event_name != 'workflow_dispatch' || inputs.runner != 'This Mac') && '/Applications/Xcode_27.3.0.app/Contents/Developer' || '' }}
       TEST_RESULTS_DIRECTORY: ${{ github.workspace }}/.build/TestResults/run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
 
     steps:
@@ -338,10 +348,10 @@ jobs:
 
   native-snapshot-qualification:
     name: Native snapshot qualification (3x iPhone)
-    runs-on: xcode-27
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runner == 'This Mac' && 'media-vault-mac' || 'xcode-27' }}
     timeout-minutes: 60
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.3.0.app/Contents/Developer
+      DEVELOPER_DIR: ${{ (github.event_name != 'workflow_dispatch' || inputs.runner != 'This Mac') && '/Applications/Xcode_27.3.0.app/Contents/Developer' || '' }}
       TEST_RESULTS_DIRECTORY: ${{ github.workspace }}/.build/NativeSnapshotResults/run-${{ github.run_id }}-attempt-${{ github.run_attempt }}
 
     steps:
