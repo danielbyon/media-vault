@@ -981,6 +981,7 @@ extension AppHostedUITests {
                     Issue.record("Handoff signal stream closed before the expected event.")
                     throw HandoffObservationFailure.unexpectedSignal
                 }
+
                 return signal
             }
 
@@ -999,7 +1000,10 @@ extension AppHostedUITests {
 
                 let eventSignal = try await nextSignal()
                 guard case .geometryCreated = eventSignal else {
-                    Issue.record("Handoff \(token) did not create geometry for the selected tab; received \(eventSignal).")
+                    Issue
+                        .record(
+                            "Handoff \(token) did not create geometry for the selected tab; received \(eventSignal).",
+                        )
                     throw HandoffObservationFailure.unexpectedSignal
                 }
 
@@ -1012,6 +1016,7 @@ extension AppHostedUITests {
                     Issue.record("Handoff \(token) expected an animator after geometry; received \(animatorSignal).")
                     throw HandoffObservationFailure.unexpectedSignal
                 }
+
                 return animators[animatorIndex]
             }
 
@@ -1021,6 +1026,7 @@ extension AppHostedUITests {
                 Issue.record("The early callback buffer returned \(bufferedEarlySignal).")
                 throw HandoffObservationFailure.unexpectedSignal
             }
+
             let coordinator = BrowserTabTransitionUIKitCoordinator(
                 diagnostics: .init(
                     onExecution: {
@@ -1083,9 +1089,13 @@ extension AppHostedUITests {
             #expect(abs(cardAspectRatio - contentAspectRatio) < 0.01)
 
             guard firstAnimator.state == .active, coordinator.isActive, completedTokens.isEmpty else {
-                Issue.record("Handoff 1 reached a terminal mismatch before its controlled finish; animator state \(firstAnimator.state), coordinator active \(coordinator.isActive), completions \(completedTokens).")
+                Issue
+                    .record(
+                        "Handoff 1 reached a terminal mismatch before its controlled finish; animator state \(firstAnimator.state), coordinator active \(coordinator.isActive), completions \(completedTokens).",
+                    )
                 throw HandoffObservationFailure.unexpectedSignal
             }
+
             record(.finishRequested(1))
             firstAnimator.stopAnimation(false)
             firstAnimator.finishAnimation(at: .end)
@@ -1095,11 +1105,13 @@ extension AppHostedUITests {
                 Issue.record("Expected handoff 1 finish request; received \(firstFinishSignal).")
                 throw HandoffObservationFailure.unexpectedSignal
             }
+
             let firstCompletionSignal = try await nextSignal()
             guard case .completion(1) = firstCompletionSignal else {
                 Issue.record("Expected token 1 completion; received \(firstCompletionSignal).")
                 throw HandoffObservationFailure.unexpectedSignal
             }
+
             #expect(!firstCompletionWasImmediate || completedTokens == [1])
             #expect(completedTokens == [1])
             #expect(enteredOverview)
@@ -1131,9 +1143,13 @@ extension AppHostedUITests {
             let returningCardAspectRatio = returningCardFrame.width / returningCardFrame.height
             #expect(abs(returningCardAspectRatio - contentAspectRatio) < 0.01)
             guard secondAnimator.state == .active, coordinator.isActive, completedTokens == [1] else {
-                Issue.record("Handoff 2 reached a terminal mismatch before its controlled finish; animator state \(secondAnimator.state), coordinator active \(coordinator.isActive), completions \(completedTokens).")
+                Issue
+                    .record(
+                        "Handoff 2 reached a terminal mismatch before its controlled finish; animator state \(secondAnimator.state), coordinator active \(coordinator.isActive), completions \(completedTokens).",
+                    )
                 throw HandoffObservationFailure.unexpectedSignal
             }
+
             record(.finishRequested(2))
             secondAnimator.stopAnimation(false)
             secondAnimator.finishAnimation(at: .end)
@@ -1143,16 +1159,17 @@ extension AppHostedUITests {
                 Issue.record("Expected handoff 2 finish request; received \(secondFinishSignal).")
                 throw HandoffObservationFailure.unexpectedSignal
             }
+
             let secondCompletionSignal = try await nextSignal()
             guard case .completion(2) = secondCompletionSignal else {
                 Issue.record("Expected token 2 completion; received \(secondCompletionSignal).")
                 throw HandoffObservationFailure.unexpectedSignal
             }
+
             #expect(!secondCompletionWasImmediate || completedTokens == [1, 2])
             #expect(completedTokens == [1, 2])
             #expect(store.state.presentation == .browsing)
             #expect(exitedBrowsing)
-
         }
 
         @Test("Offscreen selected cards become settled transition destinations in compact and regular layouts")
@@ -1819,7 +1836,7 @@ extension AppHostedUITests {
         }
 
         @Test("Settled Tab Overview cards follow the resizable layout probe")
-        func settledOverviewResizesEveryCardFromTheCurrentProbe() async {
+        func settledOverviewResizesEveryCardFromTheCurrentProbe() {
             let firstTab = BrowserTab.startPage(id: BrowserTabID(UUID(1)))
             let secondTab = BrowserTab.startPage(id: BrowserTabID(UUID(2)))
             let store = makeBrowserViewStore(
