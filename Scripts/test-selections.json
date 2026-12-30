@@ -80,7 +80,6 @@
           "sceneDeactivationCommitsLatestOverviewPosition()": {},
           "settledOverviewResizesEveryCardFromTheCurrentProbe()": {},
           "startPageNativeHostReceivesInteractiveDismissal()": {},
-          "switchingLoadedWebKitTabsSurvivesTwentyCycles()": {},
           "webKitPresentationReadinessRequiresTwoStableDisplayTurns()": {},
           "wrongAdapterIdentityBecomesUnavailable()": {}
         },
