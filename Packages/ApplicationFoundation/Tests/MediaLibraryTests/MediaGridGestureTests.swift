@@ -18,7 +18,7 @@ import UIKit
 @Suite("Media grid native pinch gesture")
 struct MediaGridGestureTests {
     @Test("Changing density keeps a scrolled asset near its previous screen position")
-    func densityChangePreservesScrollAnchor() async throws {
+    func densityChangePreservesScrollAnchor() throws {
         let frame = CGRect(x: 0, y: 0, width: 390, height: 700)
         let window = UIWindow(frame: frame)
         let controller = UIViewController()
@@ -73,12 +73,14 @@ struct MediaGridGestureTests {
             onDensityChanged: { _ in },
             in: collectionView,
         )
-        let itemCount = await NativeDisplayCheckpoint.wait(timeout: .milliseconds(250)) {
-            controller.view.layoutIfNeeded()
-            let count = collectionView.numberOfItems(inSection: 0)
-            return count == assets.count ? count : nil
-        }
-        try #require(itemCount == assets.count)
+        controller.view.layoutIfNeeded()
+        collectionView.layoutIfNeeded()
+        try #require(collectionView.numberOfSections == 1)
+        try #require(collectionView.numberOfItems(inSection: 0) == assets.count)
+        let diffableSource = try #require(
+            collectionView.dataSource as? UICollectionViewDiffableDataSource<Int, UUID>,
+        )
+        #expect(diffableSource.snapshot().itemIdentifiers == assets.map(\.id))
 
         collectionView.setContentOffset(CGPoint(x: 0, y: 600), animated: false)
         collectionView.layoutIfNeeded()
@@ -110,6 +112,8 @@ struct MediaGridGestureTests {
             in: collectionView,
         )
         collectionView.layoutIfNeeded()
+        try #require(collectionView.numberOfSections == 1)
+        try #require(collectionView.numberOfItems(inSection: 0) == assets.count)
 
         let restoredAttributes = try #require(
             collectionView.collectionViewLayout.layoutAttributesForItem(

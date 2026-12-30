@@ -67,7 +67,7 @@
           "cancelingPresentationReadinessPermitsRescheduling()": {},
           "freshCommitRequirementBlocksPreviouslyCommittedDocument()": {},
           "invalidWebKitDestinationBecomesUnavailableOnce()": {},
-          "loadedWebKitTransitionUsesActualPageSurface()": {},
+          "mountedBrowserViewRegistersExactLiveWebKitPageSurface()": {},
           "mountedBrowserViewUsesReplacementScrollPosition()": {},
           "mountedCardSurfaceIsInsideEnabledOverflowingTabOverviewScrollSurface()": {},
           "mountedOffscreenSelectedCardsBecomeUsableTransitionDestinations()": {},

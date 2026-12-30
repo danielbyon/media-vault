@@ -66,7 +66,7 @@ extension AppHostedUITests {
                     webKitExecute: webKitExecute,
                 )
                 let (controller, window) = mountRootView(store)
-                await settle(controller)
+                controller.view.layoutIfNeeded()
 
                 #expect(!hasBrowserOmnibox(in: controller.view))
                 #expect(loadCount.value == 0)
@@ -85,7 +85,7 @@ extension AppHostedUITests {
                 webKitExecute: webKitExecute,
             )
             let (shellController, shellWindow) = mountRootView(beforeBrowserEntry)
-            await settle(shellController)
+            shellController.view.layoutIfNeeded()
             #expect(!hasBrowserOmnibox(in: shellController.view))
             #expect(loadCount.value == 0)
             #expect(navigatedURLs(in: webKitCommands.value).isEmpty)
@@ -99,8 +99,22 @@ extension AppHostedUITests {
                 sessionLoad: sessionLoad,
                 webKitExecute: webKitExecute,
             )
+            let browserEntryUpdates = AsyncStream.makeStream(of: RootFeature.State.self)
+            let browserEntryObservation = browserEntry.publisher.sink { state in
+                browserEntryUpdates.continuation.yield(state)
+            }
+            defer {
+                browserEntryObservation.cancel()
+                browserEntryUpdates.continuation.finish()
+            }
             let (browserController, browserWindow) = mountRootView(browserEntry)
-            await settleUntilBrowserEntryCompletes(browserEntry, browserController)
+            _ = try await waitForStreamValue(
+                browserEntryUpdates.stream,
+                description: "completed Browser entry",
+                timeout: .seconds(10),
+                matching: { $0.vault.shell.browser.openTabsEntryLifecycle == .completed },
+            )
+            browserController.view.layoutIfNeeded()
             #expect(hasBrowserOmnibox(in: browserController.view))
             #expect(browserEntry.state.vault.shell.browser.profileLifecycle == .ready)
             #expect(browserEntry.state.vault.shell.browser.openTabsEntryLifecycle == .completed)
@@ -260,24 +274,6 @@ private func mountRootView(
     return (controller, window)
 }
 
-@MainActor
-private func settle(_ controller: UIViewController) async {
-    for _ in 0 ..< 8 {
-        await Task.yield()
-        controller.view.layoutIfNeeded()
-    }
-}
-
-@MainActor
-private func settleUntilBrowserEntryCompletes(
-    _ store: StoreOf<RootFeature>,
-    _ controller: UIViewController,
-) async {
-    await settleUntil(controller, "completed Browser entry") {
-        store.state.vault.shell.browser.openTabsEntryLifecycle == .completed
-    }
-}
-
 private enum StreamWaitOutcome<Value: Sendable>: Sendable {
     case value(Value)
     case timedOut
@@ -368,23 +364,6 @@ private func waitForLibraryAssets(
         timeout: timeout,
         matching: { $0.vault.shell.library.assets.contains(where: { $0.id == assetID }) },
     )
-}
-
-@MainActor
-private func settleUntil(
-    _ controller: UIViewController,
-    _ description: String,
-    timeoutIterations: Int = 1_000,
-    condition: () -> Bool,
-) async {
-    for _ in 0 ..< timeoutIterations {
-        await Task.yield()
-        controller.view.layoutIfNeeded()
-        if condition() {
-            return
-        }
-    }
-    Issue.record("Timed out waiting for \(description) after \(timeoutIterations) yields")
 }
 
 @MainActor

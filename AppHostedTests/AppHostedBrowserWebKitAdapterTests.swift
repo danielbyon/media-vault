@@ -23,7 +23,7 @@ extension AppHostedUITests {
     @MainActor
     struct AppHostedBrowserWebKitAdapterTests {
         @Test("Native preview capture honors draw failure and detachment")
-        func nativePreviewCaptureHonorsFailureAndDetachment() async throws {
+        func nativePreviewCaptureHonorsFailureAndDetachment() throws {
             var requestedAfterScreenUpdates = false
             let controller = BrowserNativePreviewCaptureController { view, _, afterScreenUpdates in
                 requestedAfterScreenUpdates = afterScreenUpdates
@@ -44,7 +44,9 @@ extension AppHostedUITests {
             rootViewController.view.frame = window.bounds
             surface.frame = rootViewController.view.bounds
             rootViewController.view.layoutIfNeeded()
-            try #require(await NativeDisplayCheckpoint.nextFrame())
+            try #require(surface.window === window)
+            try #require(surface.bounds.width > 0)
+            try #require(surface.bounds.height > 0)
             controller.attach(surface: surface)
 
             #expect(controller.capture()?.isEmpty == false)
@@ -60,7 +62,7 @@ extension AppHostedUITests {
         }
 
         @Test("Mounted native preview capture includes only the represented surface")
-        func mountedNativePreviewCaptureUsesRepresentedSurface() async throws {
+        func mountedNativePreviewCaptureUsesRepresentedSurface() throws {
             let renderLayer: @MainActor (UIView, CGRect, Bool) -> Bool = { view, _, _ in
                 guard let context = UIGraphicsGetCurrentContext() else {
                     return false
@@ -108,7 +110,8 @@ extension AppHostedUITests {
             window.makeKeyAndVisible()
             hostingController.view.frame = window.bounds
             hostingController.view.layoutIfNeeded()
-            try #require(await NativeDisplayCheckpoint.nextFrame())
+            try #require(hostingController.view.window === window)
+            hostingController.view.layoutIfNeeded()
 
             let startImageData = try #require(
                 startController.capture(),

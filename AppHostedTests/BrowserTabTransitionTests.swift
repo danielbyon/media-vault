@@ -210,14 +210,14 @@ extension AppHostedUITests {
 
         @Test("A live content boundary transforms in place without an overlay clone")
         func uikitCoordinatorTransformsLiveContentInPlace() async throws {
-            var animator: UIViewPropertyAnimator?
+            var animators: [UIViewPropertyAnimator] = []
             let harness = await BrowserTabTransitionUIKitHarness(
                 contentFrame: CGRect(x: 20, y: 70, width: 200, height: 400),
                 cardFrame: CGRect(x: 60, y: 320, width: 100, height: 200),
                 contentRepresentation: .live,
-                diagnostics: .init(onAnimatorCreated: { animator = $0 }),
+                diagnostics: .init(onAnimatorCreated: { animators.append($0) }),
             )
-            var completed = false
+            var completedTokens: [Int] = []
 
             harness.coordinator.begin(
                 token: 1,
@@ -225,11 +225,11 @@ extension AppHostedUITests {
                 tabID: harness.tabID,
                 reduceMotion: false,
                 onPresentationChange: { harness.registerCard() },
-                onCompletion: { completed = true },
+                onCompletion: { completedTokens.append(1) },
             )
 
             #expect(harness.overlay.subviews.isEmpty)
-            let transitionAnimator = try #require(animator)
+            let transitionAnimator = try #require(animators.first)
             #expect(abs(transitionAnimator.duration - 0.22) < 0.001)
             transitionAnimator.pauseAnimation()
             transitionAnimator.fractionComplete = 0.5
@@ -241,10 +241,44 @@ extension AppHostedUITests {
 
             transitionAnimator.stopAnimation(false)
             transitionAnimator.finishAnimation(at: .end)
-            await harness.waitForLayout()
 
-            #expect(completed)
+            #expect(completedTokens == [1])
             #expect(harness.content.superview === harness.rootViewController.view)
+            #expect(harness.content.transform == .identity)
+
+            harness.registerCard()
+            var exitedOverview = false
+            harness.coordinator.begin(
+                token: 2,
+                direction: .toBrowsing,
+                tabID: harness.tabID,
+                reduceMotion: false,
+                onPresentationChange: { harness.registerContent() },
+                onCompletion: {
+                    completedTokens.append(2)
+                    exitedOverview = true
+                },
+            )
+            try #require(animators.count == 2)
+            let reverseAnimator = animators[1]
+            try #require(reverseAnimator !== transitionAnimator)
+            try #require(reverseAnimator.state == .active)
+            try #require(harness.coordinator.isActive)
+            try #require(completedTokens == [1])
+            #expect(harness.content.superview === harness.rootViewController.view)
+            #expect(harness.coordinator.surfaceRegistry.view(for: .content(harness.tabID)) === harness.content)
+            let reverseClone = try #require(harness.overlay.subviews.first)
+            #expect(harness.overlay.subviews.count == 1)
+            #expect(reverseClone !== harness.content)
+            #expect(harness.content.transform == .identity)
+            reverseAnimator.stopAnimation(false)
+            reverseAnimator.finishAnimation(at: .end)
+            #expect(exitedOverview)
+            #expect(completedTokens == [1, 2])
+            #expect(harness.content.superview === harness.rootViewController.view)
+            #expect(harness.coordinator.surfaceRegistry.view(for: .content(harness.tabID)) === harness.content)
+            #expect(harness.overlay.subviews.isEmpty)
+            #expect(reverseClone.superview == nil)
             #expect(harness.content.transform == .identity)
             harness.window.isHidden = true
         }
@@ -1069,7 +1103,6 @@ private final class BrowserTabTransitionUIKitHarness {
         content.backgroundColor = .systemBlue
         card.backgroundColor = .systemGreen
         rootViewController.view.layoutIfNeeded()
-        #expect(await NativeDisplayCheckpoint.nextFrame())
         coordinator.attach(overlay: overlay)
         if registerContentInitially {
             registry.register(
