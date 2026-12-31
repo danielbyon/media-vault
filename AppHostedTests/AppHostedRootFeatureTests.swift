@@ -65,6 +65,8 @@ extension AppHostedUITests {
                     sessionLoad: sessionLoad,
                     webKitExecute: webKitExecute,
                 )
+                await store.send(.task).finish()
+                #expect(store.state.vault.shell.browser.openTabsEntryLifecycle == .notEntered)
                 let (controller, window) = mountRootView(store)
                 controller.view.layoutIfNeeded()
 
@@ -84,6 +86,8 @@ extension AppHostedUITests {
                 sessionLoad: sessionLoad,
                 webKitExecute: webKitExecute,
             )
+            await beforeBrowserEntry.send(.task).finish()
+            #expect(beforeBrowserEntry.state.vault.shell.browser.openTabsEntryLifecycle == .notEntered)
             let (shellController, shellWindow) = mountRootView(beforeBrowserEntry)
             shellController.view.layoutIfNeeded()
             #expect(!hasBrowserOmnibox(in: shellController.view))

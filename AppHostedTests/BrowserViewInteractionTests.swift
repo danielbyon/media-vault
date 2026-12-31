@@ -784,8 +784,9 @@ extension AppHostedUITests {
                         executions.append($0)
                         record(.execution($0))
                     },
-                    onAnimatorCreated: {
-                        animators.append($0)
+                    onAnimatorCreated: { animator in
+                        animator.pausesOnCompletion = true
+                        animators.append(animator)
                         record(.animatorCreated(animators.count - 1))
                     },
                     onEvent: { event in
@@ -828,6 +829,7 @@ extension AppHostedUITests {
                 },
             )
             let firstAnimator = try await geometryAnimator(for: 1)
+            #expect(firstAnimator.pausesOnCompletion)
             #expect(executions.contains(.geometry))
             rootView.layoutIfNeeded()
 
@@ -884,6 +886,7 @@ extension AppHostedUITests {
                 },
             )
             let secondAnimator = try await geometryAnimator(for: 2)
+            #expect(secondAnimator.pausesOnCompletion)
             #expect(animators.count == 2)
             #expect(executions.count(where: { $0 == .geometry }) == 2)
             let returningCardSurface = try #require(coordinator.surfaceRegistry.view(for: .card(tab.id)))
