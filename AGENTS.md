@@ -1,5 +1,14 @@
 # Agent Instructions
 
+## Swift changes
+
+Run `make bootstrap` once per worktree. Use `make format` for a full rewrite
+and `make lint` for a read-only check. Stage with `git add` or `git add -p`,
+then run plain `git commit`. After a hook failure or patch warning, inspect
+both `git diff --cached` and `git diff` before retrying. Follow the
+[Swift workflow](docs/development/testing.md#swift-formatting-and-lint)
+for protected files, recovery and the full quality checks.
+
 ## Code exploration toolset
 
 When available, use CodeGraph and Serena before falling back to broad text searches or whole-file reads.

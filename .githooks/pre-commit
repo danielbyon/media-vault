@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+for tool in python3 git-format-staged xcrun cmp make; do
+  command -v "$tool" >/dev/null || { echo "Missing $tool. Run make bootstrap." >&2; exit 1; }
+done
+if ! git show :.swift-format | cmp -s .swift-format -; then
+  echo "Reconcile .swift-format with the commit index before committing." >&2
+  exit 1
+fi
+python3 -B ./Scripts/swift-format.py staged
+make lint

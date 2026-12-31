@@ -35,6 +35,37 @@ AppHostedTests and ApplicationFoundation. The iPhone App selection expects
 package selection 696 and 795. The destination harness maintains these counts
 independently of the selection manifest.
 
+### Swift formatting and lint
+
+Use Xcode 27.3 (27C47) with its bundled `swift-format` 6.4.4. Run
+`make bootstrap` in each worktree. It runs the pinned `make tools` setup
+and installs `git-format-staged` through Homebrew only if it is missing.
+The staged workflow uses version 4.0.2. Keep Python 3 and the tools on
+the PATH used by your Git client.
+
+The hook uses Git's worktree configuration. If your clone has this feature
+disabled, review `git help worktree` under CONFIGURATION FILE before enabling
+`git config extensions.worktreeConfig true` for the clone. Bootstrap stops
+if changing the hook path would hide existing hooks. In that case, keep
+your hooks and invoke the repository's `.githooks/pre-commit` last from
+your existing pre-commit hook, propagating its exit status.
+
+1. Use `make format` to rewrite all tracked first-party Swift files in
+   place, including manifests and scripts. `make lint` checks the same
+   working files with strict diagnostics. Both skip generated, vendored,
+   dependency, build and cache files and the [protected test files](../testing-audit.md#current-execution-status).
+2. Stage changes with `git add` or `git add -p`, then run plain `git commit`.
+   The hook requires identical staged and working copies of `.swift-format`.
+   It formats staged Swift, checks those blobs, then runs `make lint`.
+   An unrelated unstaged violation can block the commit.
+3. A failed hook can leave edits staged. A patch warning means the working
+   copy may still need formatting. Inspect `git diff --cached` and `git diff`,
+   reconcile the two versions, then stage only the intended changes and retry.
+
+`make quality` runs native lint, static SwiftLint, compiler analysis,
+release identity and whitespace checks. Use `make lint-analyze` for
+compiler analysis alone. `make all` runs quality, build and functional tests.
+
 ### Viewer behavior
 
 The authenticated Road Trip test starts with a locked vault. Unlock installs
