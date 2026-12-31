@@ -175,6 +175,7 @@ extension BrowserTabTransitionUIKitCoordinator {
   }
 
   /// Waits briefly for an unmounted destination to appear, then aborts without revealing it.
+  ///
   /// The clone remains visible during this bounded wait; it is never retained as a second
   /// transition lifecycle.
   func scheduleDestinationAbort() {

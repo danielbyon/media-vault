@@ -45,6 +45,7 @@ public struct NativeSnapshotScale: Sendable {
   }
 
   /// Reads and records the environment inside the test process before validating it.
+  ///
   /// Direct Xcode runs may omit qualification settings and still use native references.
   @MainActor
   public static func current(capture: String, target: String) throws -> Self {

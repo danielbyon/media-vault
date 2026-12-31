@@ -12,7 +12,6 @@ import CoreFoundation
 import CoreGraphics
 import Dependencies
 import Foundation
-import FoundationTestSupport
 import ObjectiveC
 import QuartzCore
 import SwiftUI
@@ -565,6 +564,8 @@ extension AppHostedUITests {
     }
 
     @Test("Real compact layout drives the normal geometry handoff in both directions")
+    // Both directions share one mounted transition. Keep the ordered signal checks in this test.
+    // swiftlint:disable:next cyclomatic_complexity
     func realLayoutTabOverviewUsesMountedContentRatio() async throws {
       enum HandoffSignal: Sendable {
         case begin(Int)
@@ -747,7 +748,10 @@ extension AppHostedUITests {
 
       guard firstAnimator.state == .active, coordinator.isActive, completedTokens.isEmpty else {
         Issue.record(
-          "Handoff 1 reached a terminal mismatch before its controlled finish; animator state \(firstAnimator.state), coordinator active \(coordinator.isActive), completions \(completedTokens)."
+          """
+          Handoff 1 reached a terminal mismatch before its controlled finish; \
+          animator state \(firstAnimator.state), coordinator active \(coordinator.isActive), completions \(completedTokens).
+          """
         )
         throw HandoffObservationFailure.unexpectedSignal
       }
@@ -801,7 +805,10 @@ extension AppHostedUITests {
       #expect(abs(returningCardAspectRatio - contentAspectRatio) < 0.01)
       guard secondAnimator.state == .active, coordinator.isActive, completedTokens == [1] else {
         Issue.record(
-          "Handoff 2 reached a terminal mismatch before its controlled finish; animator state \(secondAnimator.state), coordinator active \(coordinator.isActive), completions \(completedTokens)."
+          """
+          Handoff 2 reached a terminal mismatch before its controlled finish; \
+          animator state \(secondAnimator.state), coordinator active \(coordinator.isActive), completions \(completedTokens).
+          """
         )
         throw HandoffObservationFailure.unexpectedSignal
       }
@@ -1550,62 +1557,6 @@ extension AppHostedUITests {
       }
     }
 
-    private func waitForRenderedPixel(
-      in view: UIView,
-      expected: RenderedPixel,
-      maximumDisplayTurns: Int = 30,
-      at point: () -> CGPoint,
-    ) async -> RenderedPixel? {
-      var pixel: RenderedPixel?
-      for _ in 0..<maximumDisplayTurns {
-        pixel = renderedPixel(in: view, at: point())
-        if pixel?.approximatelyMatches(expected) == true { return pixel }
-        await waitForDisplayTurn()
-      }
-      return pixel
-    }
-
-    private func renderedPixel(in view: UIView, at point: CGPoint) -> RenderedPixel? {
-      guard view.bounds.width > 0, view.bounds.height > 0, view.bounds.contains(point) else { return nil }
-
-      let format = UIGraphicsImageRendererFormat()
-      format.scale = 1
-      format.opaque = false
-      var didRender = false
-      let image = UIGraphicsImageRenderer(size: view.bounds.size, format: format)
-        .image { context in
-          view.layer.render(in: context.cgContext)
-          didRender = true
-        }
-      guard didRender, let imageReference = image.cgImage else { return nil }
-
-      let width = imageReference.width
-      let height = imageReference.height
-      var bytes = [UInt8](repeating: 0, count: width * height * 4)
-      guard
-        let context = CGContext(
-          data: &bytes,
-          width: width,
-          height: height,
-          bitsPerComponent: 8,
-          bytesPerRow: width * 4,
-          space: CGColorSpaceCreateDeviceRGB(),
-          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue,
-        )
-      else { return nil }
-
-      context.draw(imageReference, in: CGRect(x: 0, y: 0, width: width, height: height))
-      let x = min(max(Int(point.x.rounded()), 0), width - 1)
-      let y = min(max(Int(point.y.rounded()), 0), height - 1)
-      let offset = ((height - 1 - y) * width + x) * 4
-      return RenderedPixel(
-        red: bytes[offset],
-        green: bytes[offset + 1],
-        blue: bytes[offset + 2],
-        alpha: bytes[offset + 3],
-      )
-    }
-
     private func webKitTestDocument(text: String, background: String, includeVisibleText: Bool = true) -> String {
       let bodyContent = includeVisibleText ? "<p>\(text)</p>" : "<p style=\"display: none\">\(text)</p>"
       return """
@@ -1622,18 +1573,6 @@ extension AppHostedUITests {
         <body>\(bodyContent)</body>
         </html>
         """
-    }
-
-    private func solidPreviewData(red: UInt8, green: UInt8, blue: UInt8) throws -> Data {
-      let format = UIGraphicsImageRendererFormat()
-      format.scale = 1
-      format.opaque = true
-      let image = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64), format: format)
-        .image { context in
-          UIColor(red: CGFloat(red) / 255, green: CGFloat(green) / 255, blue: CGFloat(blue) / 255, alpha: 1).setFill()
-          context.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
-        }
-      return try #require(image.pngData())
     }
 
     private func waitForWebKitDocument(in webView: WKWebView, expectedText: String) async throws {
@@ -1659,25 +1598,6 @@ extension AppHostedUITests {
         displayLink.add(to: .main, forMode: .common)
       }
     }
-  }
-}
-
-private struct RenderedPixel: Equatable {
-  let red: UInt8
-  let green: UInt8
-  let blue: UInt8
-  let alpha: UInt8
-
-  init(red: UInt8, green: UInt8, blue: UInt8, alpha: UInt8 = 255) {
-    self.red = red
-    self.green = green
-    self.blue = blue
-    self.alpha = alpha
-  }
-
-  func approximatelyMatches(_ expected: RenderedPixel, tolerance: UInt8 = 8) -> Bool {
-    abs(Int(red) - Int(expected.red)) <= Int(tolerance) && abs(Int(green) - Int(expected.green)) <= Int(tolerance)
-      && abs(Int(blue) - Int(expected.blue)) <= Int(tolerance) && alpha >= 240
   }
 }
 

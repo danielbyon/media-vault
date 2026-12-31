@@ -40,8 +40,9 @@ public struct DecoyHiddenEntryTriggerDescriptor: Hashable, Identifiable, Sendabl
 
   /// Creates a declaration for one decoy-owned hidden-entry trigger.
   ///
-  /// - Parameter id: The trigger's stable identity.
-  /// - Parameter intentKind: The one normalized intent produced by this trigger.
+  /// - Parameters:
+  ///   - id: The trigger's stable identity.
+  ///   - intentKind: The one normalized intent produced by this trigger.
   public init(id: DecoyHiddenEntryTriggerID, intentKind: DecoyHiddenEntryIntentKind) {
     self.id = id
     self.intentKind = intentKind

@@ -98,6 +98,7 @@ actor MediaGridPreferencesStore {
   }
 
   /// Starts a preference session and invalidates writes from older sessions.
+  ///
   /// Returns `nil` if the calling task has already been canceled.
   func beginSession() -> UInt64? {
     guard !Task.isCancelled else { return nil }

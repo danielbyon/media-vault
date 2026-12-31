@@ -5,6 +5,7 @@
 //  SPDX-License-Identifier: GPL-3.0-or-later
 //
 
+import Combine
 import CoreFoundation
 import CoreGraphics
 import Dependencies
@@ -425,7 +426,9 @@ private struct BrowserWebKitNavigationCorrelation {
     publishMetadataEpoch()
   }
 
-  /// Registers the navigation returned by a command. Returns `false` for a synchronous no-op.
+  /// Registers the navigation returned by a command.
+  ///
+  /// Returns `false` for a synchronous no-op.
   mutating func register(_ navigation: WKNavigation?, operationID: BrowserNavigationOperationID) -> Bool {
     isAwaitingNavigationRegistration = false
     generation &+= 1
@@ -526,7 +529,9 @@ private struct BrowserWebKitNavigationCorrelation {
   }
 
   /// Republishes the epoch that nonisolated WebKit observations capture before hopping onto the
-  /// main actor. Every change that moves the generation or the active operation calls this, so the
+  /// main actor.
+  ///
+  /// Every change that moves the generation or the active operation calls this, so the
   /// published snapshot always describes the state the main actor validates against.
   private func publishMetadataEpoch() {
     metadataEpoch.publish(generation: generation, operationID: currentOperationID())

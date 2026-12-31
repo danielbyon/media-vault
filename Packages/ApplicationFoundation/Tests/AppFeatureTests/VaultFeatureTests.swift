@@ -316,7 +316,7 @@ struct VaultFeatureTests {
       $0.vaultCredential.verify = { _ in .succeeded }
     }
     store.exhaustivity = .on
-    defer { observationContinuations.withValue { continuations in continuations.forEach { $0.finish() } } }
+    defer { observationContinuations.withValue { streams in for stream in streams { stream.finish() } } }
 
     await store.send(.beginAuthentication) {
       $0.phase = .authentication
@@ -1390,7 +1390,7 @@ struct VaultFeatureTests {
       loadStartedContinuation.finish()
       loadCancelledContinuation.finish()
       retiredContinuation.finish()
-      observationContinuations.withValue { continuations in continuations.forEach { $0.finish() } }
+      observationContinuations.withValue { streams in for stream in streams { stream.finish() } }
     }
 
     await store.send(.beginAuthentication) {

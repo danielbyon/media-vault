@@ -560,7 +560,9 @@ public actor MediaLibraryImporter {
     try await store.withDurableOperation { try await loadLibrarySnapshotWhileGated().library }
   }
 
-  /// A journal query failure still permits ordinary Library browsing. Organization needs a complete read.
+  /// A journal query failure still permits ordinary Library browsing.
+  ///
+  /// Organization needs a complete read.
   func loadLibrarySnapshotWhileGated(
     authorize: @Sendable () throws -> Void = {}
   ) async throws -> (library: MediaLibrarySnapshot, journalAvailable: Bool, recoveryFiltered: Bool) {

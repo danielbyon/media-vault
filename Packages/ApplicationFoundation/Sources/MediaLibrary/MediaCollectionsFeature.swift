@@ -60,7 +60,9 @@ public struct MediaCollectionsFeature {
     public fileprivate(set) var editID: UInt64 = 0
     /// Whether the accepted edit still awaits a storage response.
     public fileprivate(set) var isSaving = false
-    /// Whether the last accepted edit failed. A rejected submission leaves this result intact.
+    /// Whether the last accepted edit failed.
+    ///
+    /// A rejected submission leaves this result intact.
     public fileprivate(set) var editFailed = false
     /// Explicit settings override the defaults for each Library destination.
     var gridPreferences: [MediaGridDestination: MediaGridPreferences] = [:]

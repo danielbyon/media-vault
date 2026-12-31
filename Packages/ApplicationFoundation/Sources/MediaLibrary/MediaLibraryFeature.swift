@@ -416,7 +416,9 @@ public struct MediaLibraryFeature {
     return .none
   }
 
-  /// The durable gate schedules the joint read after an import or duplicate decision. Completion
+  /// The durable gate schedules the joint read after an import or duplicate decision.
+  ///
+  /// Completion
   /// callbacks update operation feedback only, since the read may already include a later edit.
   private func reduceJointLibrary(
     into state: inout State,
@@ -775,6 +777,7 @@ public struct MediaLibraryFeature {
   }
 
   /// Results from an earlier session can refresh committed assets.
+  ///
   /// They must leave the current session's import and entitlement state unchanged.
   private func handleImportCompleted(
     _ result: Result<MediaAsset, MediaImportError>,

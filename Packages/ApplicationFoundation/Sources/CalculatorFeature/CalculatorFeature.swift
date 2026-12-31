@@ -44,7 +44,9 @@ public struct CalculatorFeature {
     public var isShowingResult: Bool
 
     /// Coordinates saves for this state instance without becoming part of observable calculator
-    /// data. Keeping it in state preserves one persistence worker when reducer values are rebuilt.
+    /// data.
+    ///
+    /// Keeping it in state preserves one persistence worker when reducer values are rebuilt.
     @ObservationStateIgnored
     let persistenceCoordinator: CalculatorPersistenceCoordinator
 

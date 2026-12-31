@@ -1645,7 +1645,7 @@ private actor DuplicateDecisionSuspension {
       resultContinuation = continuation
       let waiters = callWaiters
       callWaiters.removeAll()
-      waiters.forEach { $0.resume() }
+      for waitingTask in waiters { waitingTask.resume() }
     }
   }
 

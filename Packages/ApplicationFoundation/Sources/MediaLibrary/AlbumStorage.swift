@@ -8,9 +8,13 @@
 import Foundation
 import GRDB
 
-/// A named collection. Its identifier survives changes to its contents.
+/// A named collection.
+///
+/// Its identifier survives changes to its contents.
 public struct Album: Identifiable, Equatable, Sendable {
-  /// The stable key for the album. Display names may repeat.
+  /// The stable key for the album.
+  ///
+  /// Display names may repeat.
   public let id: UUID
   /// The name shown inside the authenticated vault.
   public let name: String
@@ -25,7 +29,9 @@ public struct Album: Identifiable, Equatable, Sendable {
   }
 }
 
-/// The date belongs to the relationship. Two albums can acquire the same asset at different times.
+/// The date belongs to the relationship.
+///
+/// Two albums can acquire the same asset at different times.
 public struct AlbumMembership: Equatable, Sendable {
   /// The album that owns this membership.
   public let albumID: UUID

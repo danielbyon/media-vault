@@ -51,7 +51,9 @@ public enum MediaViewerPanel: Equatable, Sendable {
   case addToAlbum
 }
 
-/// The viewer's session-scoped route. The originating order survives collection edits.
+/// The viewer's session-scoped route.
+///
+/// The originating order survives collection edits.
 public struct MediaViewerState: Equatable, Sendable {
   /// The identity of this viewer instance.
   public let id: UUID

@@ -15,15 +15,21 @@ import UIKit
 struct BrowserLibraryView: View {
   let store: StoreOf<BrowserFeature>
 
-  /// The calendar that defines History day boundaries. Defaults to the reader's current calendar.
+  /// The calendar that defines History day boundaries.
+  ///
+  /// Defaults to the reader's current calendar.
   @Environment(\.calendar)
   private var calendar
 
-  /// The locale that selects History date and time conventions. Defaults to the reader's locale.
+  /// The locale that selects History date and time conventions.
+  ///
+  /// Defaults to the reader's locale.
   @Environment(\.locale)
   private var locale
 
-  /// The time zone that interprets History visit instants. Defaults to the reader's time zone.
+  /// The time zone that interprets History visit instants.
+  ///
+  /// Defaults to the reader's time zone.
   @Environment(\.timeZone)
   private var timeZone
 

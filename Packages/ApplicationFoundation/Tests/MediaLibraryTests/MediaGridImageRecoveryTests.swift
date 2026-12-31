@@ -132,7 +132,7 @@ private actor RecoveryThumbnailLoader {
 
   func load() async -> Data? {
     hasStarted = true
-    startWaiters.forEach { $0.resume() }
+    for waitingTask in startWaiters { waitingTask.resume() }
     startWaiters.removeAll()
     return await withCheckedContinuation { continuation in self.continuation = continuation }
   }

@@ -74,45 +74,45 @@ extension AppHostedUITests {
       #expect(observedError == ViewerDisplayFrameWaitError(expected: 2, observed: 0))
 
       do {
-        let (frames, emitter) = AsyncStream<ContinuousClock.Instant>.makeStream()
-        emitter.yield(instant)
-        emitter.finish()
+        let (partialFrames, partialEmitter) = AsyncStream<ContinuousClock.Instant>.makeStream()
+        partialEmitter.yield(instant)
+        partialEmitter.finish()
 
-        var observedError: ViewerDisplayFrameWaitError?
+        var partialObservedError: ViewerDisplayFrameWaitError?
         do {
           try await ViewerDisplayFrameWait.wait(
-            for: frames,
+            for: partialFrames,
             count: 2,
             deadline: deadline,
             now: { instant },
             check: { _ in },
           )
-        } catch let error as ViewerDisplayFrameWaitError { observedError = error } catch {
+        } catch let error as ViewerDisplayFrameWaitError { partialObservedError = error } catch {
           Issue.record("Unexpected display-frame error: \(error)")
         }
 
-        #expect(observedError == ViewerDisplayFrameWaitError(expected: 2, observed: 1))
+        #expect(partialObservedError == ViewerDisplayFrameWaitError(expected: 2, observed: 1))
       }
 
       do {
-        let (frames, emitter) = AsyncStream<ContinuousClock.Instant>.makeStream()
-        emitter.yield(instant)
-        emitter.finish()
+        let (lateFrames, lateEmitter) = AsyncStream<ContinuousClock.Instant>.makeStream()
+        lateEmitter.yield(instant)
+        lateEmitter.finish()
 
-        var observedError: ViewerDisplayFrameWaitError?
+        var lateObservedError: ViewerDisplayFrameWaitError?
         do {
           try await ViewerDisplayFrameWait.wait(
-            for: frames,
+            for: lateFrames,
             count: 1,
             deadline: deadline,
             now: { deadline },
             check: { _ in },
           )
-        } catch let error as ViewerDisplayFrameWaitError { observedError = error } catch {
+        } catch let error as ViewerDisplayFrameWaitError { lateObservedError = error } catch {
           Issue.record("Unexpected display-frame error: \(error)")
         }
 
-        #expect(observedError == ViewerDisplayFrameWaitError(expected: 1, observed: 1))
+        #expect(lateObservedError == ViewerDisplayFrameWaitError(expected: 1, observed: 1))
       }
     }
 

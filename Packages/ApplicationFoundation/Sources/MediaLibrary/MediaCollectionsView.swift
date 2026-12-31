@@ -520,7 +520,9 @@ struct FavoriteButton: View {
 }
 
 extension CollectionProjection {
-  /// Album order follows the date each item joined this album. IDs break ties between items added together.
+  /// Album order follows the date each item joined this album.
+  ///
+  /// IDs break ties between items added together.
   func members(of albumID: UUID) -> [MediaAsset] {
     let assets = Dictionary(uniqueKeysWithValues: library.assets.map { ($0.id, $0) })
     return contents.memberships.filter { $0.albumID == albumID }
@@ -667,7 +669,9 @@ struct AlbumEditorDraft {
     }
   }
 
-  /// A refreshed Library can remove picker candidates. Review keeps only the choices that are still eligible.
+  /// A refreshed Library can remove picker candidates.
+  ///
+  /// Review keeps only the choices that are still eligible.
   mutating func review(_ projection: CollectionProjection, readID: UInt64) {
     var eligible = Set(projection.library.assets.map(\.id))
     if case .addItems(let albumID) = purpose {
@@ -725,7 +729,9 @@ struct AlbumEditorDraft {
   }
 }
 
-/// Uses the recovered Library as the picker source. Selection stays local until the user confirms.
+/// Uses the recovered Library as the picker source.
+///
+/// Selection stays local until the user confirms.
 struct AlbumEditorView: View {
   let route: AlbumEditorRoute
   let store: StoreOf<MediaCollectionsFeature>

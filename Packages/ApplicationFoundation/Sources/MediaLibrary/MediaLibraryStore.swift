@@ -208,7 +208,7 @@ public actor SQLiteMediaLibraryStore: MediaLibraryStore {
         durableOperationWaiters.append(DurableOperationWaiter(id: waiterID, continuation: continuation))
         let observers = durableOperationWaiterObservers
         durableOperationWaiterObservers.removeAll(keepingCapacity: true)
-        observers.forEach { $0.resume() }
+        for waitingTask in observers { waitingTask.resume() }
       }
     } onCancel: {
       Task { await self.cancelDurableOperationWaiter(waiterID) }

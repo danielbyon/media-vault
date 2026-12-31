@@ -207,9 +207,9 @@ struct MediaLibrarySnapshotTests {
       try #require(cell.hasImage)
       let snapshotFormat = UIGraphicsImageRendererFormat()
       snapshotFormat.scale = scale.value
-      let image = UIGraphicsImageRenderer(size: size, format: snapshotFormat)
+      let snapshot = UIGraphicsImageRenderer(size: size, format: snapshotFormat)
         .image { canvas in view.layer.render(in: canvas.cgContext) }
-      assertSnapshotComparison(of: image, as: .image, named: scale.referenceName(name))
+      assertSnapshotComparison(of: snapshot, as: .image, named: scale.referenceName(name))
     }
   }
 

@@ -28,12 +28,6 @@ struct BrowserTabPreviewCacheEntry: Equatable, Sendable {
   let revision: BrowserTabPreviewRevision
   /// PNG bytes captured from the corresponding visible surface.
   let pngData: Data
-
-  /// Creates one revision-scoped transient preview entry.
-  init(revision: BrowserTabPreviewRevision, pngData: Data) {
-    self.revision = revision
-    self.pngData = pngData
-  }
 }
 
 /// A preview representation that can be frozen independently of live Browser content.

@@ -132,6 +132,7 @@ extension BrowserTabTransitionUIKitCoordinator {
   }
 
   /// Gives the presentation layer another chance to prepare a destination after layout changes.
+  ///
   /// The bounded display-turn probe remains responsible for ending an unready handoff.
   @discardableResult
   func prepareDestinationIfNeeded() -> Bool {

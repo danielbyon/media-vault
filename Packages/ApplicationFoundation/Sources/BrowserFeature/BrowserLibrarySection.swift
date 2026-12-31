@@ -82,7 +82,9 @@ struct BrowserLibraryPresentation: Equatable, Sendable {
   }
 }
 
-/// Transient add/edit form state. Issue #39 supplies durable storage through `BrowserLibraryClient`.
+/// Transient add/edit form state.
+///
+/// Issue #39 supplies durable storage through `BrowserLibraryClient`.
 struct BrowserBookmarkEditor: Equatable, Sendable {
   var bookmarkID: UUID?
   var title: String
@@ -97,7 +99,9 @@ struct BrowserBookmarkEditor: Equatable, Sendable {
   }
 }
 
-/// Injectable Issue #39 backing seam. These values are presentation models, not a storage schema.
+/// Injectable Issue #39 backing seam.
+///
+/// These values are presentation models, not a storage schema.
 struct BrowserLibraryClient: Sendable {
   var loadBookmarks: @Sendable () async throws -> [BrowserBookmark]
   var loadHistory: @Sendable () async throws -> [BrowserHistoryEntry]

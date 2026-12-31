@@ -8,7 +8,6 @@
 import CoreFoundation
 import CoreGraphics
 import Foundation
-import FoundationTestSupport
 import ObjectiveC
 import QuartzCore
 import SwiftUI

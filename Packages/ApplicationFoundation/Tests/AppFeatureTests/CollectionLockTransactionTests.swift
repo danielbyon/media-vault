@@ -197,7 +197,9 @@ private final class BoundaryDiagnosticTimeline: Sendable {
   }
 }
 
-/// GRDB visits observers in registration order. This observer sees the album INSERT enter SQLite's
+/// GRDB visits observers in registration order.
+///
+/// This observer sees the album INSERT enter SQLite's
 /// commit hook before the authorization observer runs. The WAL reader checks when it becomes visible.
 private final class AlbumCommitWitness: TransactionObserver, Sendable {
   enum Phase { case idle, inserted, committing, committed, rolledBack }

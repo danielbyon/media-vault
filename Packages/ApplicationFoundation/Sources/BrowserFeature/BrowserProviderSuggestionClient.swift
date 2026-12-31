@@ -14,7 +14,9 @@ public enum BrowserProviderSuggestionError: Error, Equatable, Sendable {
   case unavailable
 }
 
-/// Optional network autocomplete boundary. Calls occur only after the reducer's opt-in gate.
+/// Optional network autocomplete boundary.
+///
+/// Calls occur only after the reducer's opt-in gate.
 struct BrowserProviderSuggestionClient: Sendable {
   var fetch: @Sendable (String, BrowserSearchProvider) async throws -> [String]
 }

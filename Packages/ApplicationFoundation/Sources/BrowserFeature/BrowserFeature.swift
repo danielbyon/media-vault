@@ -125,7 +125,9 @@ enum BrowserPendingProfileChange: Equatable, Sendable {
 /// Deterministic app-owned browser state and routing.
 @Reducer
 public struct BrowserFeature {
-  /// App-visible browser state. Platform WebKit objects are intentionally excluded.
+  /// App-visible browser state.
+  ///
+  /// Platform WebKit objects are intentionally excluded.
   @ObservableState
   public struct State: Equatable, Sendable {
     var tabs: [BrowserTab]

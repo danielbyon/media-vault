@@ -70,7 +70,8 @@ public struct ScenePrivacyCover: UIViewRepresentable {
 
   /// Creates the hidden anchor view that binds the cover to its exact window scene.
   ///
-  /// - Parameter context: The representable context supplied by SwiftUI.
+  /// SwiftUI supplies the context, but the anchor manages its own state.
+  ///
   /// - Returns: A view that manages this scene's transparent interaction and accessibility barrier.
   public func makeUIView(context _: Context) -> UIView {
     let anchor = ScenePrivacyCoverAnchorView(
@@ -83,9 +84,7 @@ public struct ScenePrivacyCover: UIViewRepresentable {
 
   /// Applies validated coverage updates to the scene window host.
   ///
-  /// - Parameters:
-  ///   - uiView: The anchor view previously created for this representable.
-  ///   - context: The representable context supplied by SwiftUI.
+  /// SwiftUI passes the original anchor view and its context. Only the anchor needs updating.
   public func updateUIView(_ uiView: UIView, context _: Context) {
     guard let anchorView = uiView as? ScenePrivacyCoverAnchorView else { return }
 
@@ -96,9 +95,7 @@ public struct ScenePrivacyCover: UIViewRepresentable {
 
   /// Removes lifecycle observers and the transparent interaction and accessibility barrier window when the anchor leaves the hierarchy.
   ///
-  /// - Parameters:
-  ///   - uiView: The anchor view being removed.
-  ///   - coordinator: The coordinator created for this representable, which is unused.
+  /// The anchor owns the cleanup. The representable has no coordinator state.
   public static func dismantleUIView(_ uiView: UIView, coordinator _: Void) {
     (uiView as? ScenePrivacyCoverAnchorView)?.dismantle()
   }

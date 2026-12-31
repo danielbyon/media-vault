@@ -45,6 +45,7 @@ private final class CollectionCommitObserver: TransactionObserver {
 }
 
 /// A callback owns the transaction until GRDB returns from COMMIT or ROLLBACK.
+///
 /// Canceling a presentation can suppress a queued edit. It cannot interrupt SQLite after writer entry.
 struct AlbumWriter: Sendable {
   let database: any DatabaseWriter

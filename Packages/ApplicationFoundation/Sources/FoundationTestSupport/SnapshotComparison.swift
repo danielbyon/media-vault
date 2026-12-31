@@ -11,6 +11,7 @@ import SnapshotTesting
 import Testing
 
 /// Compares a snapshot and attaches the reference path to the current test on success.
+///
 /// Give each additional capture in a method a name. Supply a phase when lifecycle states share a reference.
 @MainActor
 public func assertSnapshotComparison<Value>(

@@ -75,6 +75,8 @@ struct RootSurfaceSnapshotTests {
   }
 }
 
+// Keep snapshot rendering in the test bundle so the app does not depend on SnapshotTesting.
+// swift-format-ignore: AvoidRetroactiveConformances
 extension RootFeature.State: @retroactive AnySnapshotStringConvertible {
   /// Prevents snapshot rendering from recursively expanding child values.
   public static var renderChildren: Bool { false }

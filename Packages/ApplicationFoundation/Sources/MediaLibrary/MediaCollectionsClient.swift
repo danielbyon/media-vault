@@ -8,7 +8,9 @@
 import Foundation
 import Synchronization
 
-/// Issued when the vault authenticates. Commands retain the token of the presentation that created them.
+/// Issued when the vault authenticates.
+///
+/// Commands retain the token of the presentation that created them.
 public struct CollectionSession: Hashable, Sendable {
   /// An opaque identifier valid for one authenticated session.
   public let id: UUID
@@ -43,7 +45,9 @@ public enum CollectionProjectionFailure: Error, Equatable, Sendable {
   case organizationUnavailable(library: MediaLibrarySnapshot, revision: UInt64, recoveryFiltered: Bool)
 }
 
-/// A user edit to committed media. Creation and batch membership changes are atomic.
+/// A user edit to committed media.
+///
+/// Creation and batch membership changes are atomic.
 public enum CollectionCommand: Equatable, Sendable {
   /// Creates an album and all selected memberships together.
   case create(id: UUID, name: String, assetIDs: Set<UUID>, date: Date)
@@ -85,7 +89,9 @@ public struct MediaCollectionsClient: Sendable {
   public var load: @Sendable (CollectionSession) async throws -> CollectionProjection
   /// Applies an edit using the session and revision that presented it.
   public var apply: @Sendable (CollectionCommand, CollectionSession, UInt64) async throws -> Void
-  /// Streams revision numbers until the session ends. Subscribers receive the current revision first.
+  /// Streams revision numbers until the session ends.
+  ///
+  /// Subscribers receive the current revision first.
   public var changes: @Sendable (CollectionSession) -> AsyncStream<UInt64>
   /// The latest completed operation that could affect collection visibility.
   public var revision: @Sendable () -> UInt64
@@ -123,7 +129,9 @@ public struct MediaCollectionsClient: Sendable {
   }
 }
 
-/// Orders commit authorization against Lock. Revisions carry no asset or album information.
+/// Orders commit authorization against Lock.
+///
+/// Revisions carry no asset or album information.
 final class CollectionAccess: Sendable {
   private struct State {
     var session: CollectionSession?

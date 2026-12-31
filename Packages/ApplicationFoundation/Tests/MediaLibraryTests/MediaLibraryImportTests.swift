@@ -3830,7 +3830,7 @@ private actor SuspendedAcceptedResourceRead {
         firstReadRelease = continuation
         let observers = firstReadObservers
         firstReadObservers.removeAll(keepingCapacity: true)
-        observers.forEach { $0.resume() }
+        for waitingTask in observers { waitingTask.resume() }
       }
     }
 

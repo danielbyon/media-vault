@@ -36,6 +36,7 @@ struct BrowserTabCardInteraction: Equatable {
   private var physicalPressIsActive = false
 
   /// Begins a physical interaction at the Button's press-down boundary.
+  ///
   /// Repeated callbacks for the same active press do not rearm its selection state.
   mutating func beginPhysicalPress(for tabID: BrowserTabID) {
     guard interactionTabID != tabID || !physicalPressIsActive else { return }
@@ -167,7 +168,9 @@ struct BrowserPresentationKeyboardDismissalModifier: ViewModifier {
 }
 
 /// Installs one non-cancelling outside-tap observer on the hosting view for the whole browsing
-/// presentation. SwiftUI's generic keyboard-dismissal modifier mounts its UIKit observer beside a
+/// presentation.
+///
+/// SwiftUI's generic keyboard-dismissal modifier mounts its UIKit observer beside a
 /// complex safe-area presentation, so this Browser-owned observer deliberately resolves the
 /// hosting view as its gesture owner and covers both page content and chrome.
 @MainActor

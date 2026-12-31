@@ -9,7 +9,6 @@ import ConcurrencyExtras
 import CoreFoundation
 import CoreGraphics
 import Foundation
-import FoundationTestSupport
 import ObjectiveC
 import Testing
 import UIKit
@@ -390,8 +389,8 @@ private actor ControlledThumbnailLoader {
       pendingIDs.append(id)
       startWaiters.removeValue(forKey: id)?.yield(())
       let ready = countWaiters.filter { startedIDs.count >= $0.value.0 }
-      for (id, waiter) in ready {
-        countWaiters.removeValue(forKey: id)
+      for (waiterID, waiter) in ready {
+        countWaiters.removeValue(forKey: waiterID)
         waiter.1.yield(())
       }
     }

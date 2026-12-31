@@ -160,6 +160,7 @@ struct MediaGridSection: Equatable, Sendable {
 /// Sorts Library and Favorites by their selected timestamp and local calendar day.
 enum MediaGridProjection {
   /// Builds grid sections from saved preferences and destination-specific dates.
+  ///
   /// Album addition dates come from membership records because they belong to an asset's relationship with one album.
   static func make(
     assets: [MediaAsset],

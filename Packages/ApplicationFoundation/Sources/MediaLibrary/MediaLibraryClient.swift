@@ -291,7 +291,19 @@ extension MediaLibraryClient: DependencyKey {
 
   /// Creates the app client with a temporary database and hooks for writer tests.
   ///
-  /// - Parameter now: Supplies import timestamps for deterministic ingestion tests.
+  /// - Parameters:
+  ///   - database: The database that stores the test library.
+  ///   - resourceRoot: Directory for the library's media files.
+  ///   - now: Supplies import timestamps for deterministic ingestion tests.
+  ///   - beforeWriterSubmission: Lets the test suspend an edit before submission.
+  ///   - afterWriterSubmission: Reports that the writer received the edit.
+  ///   - afterCancellationRequested: Reports a request to cancel the edit.
+  ///   - beforeAuthorization: Runs just before the authorization check.
+  ///   - afterAuthorization: Runs after the authorization check.
+  ///   - afterTransaction: Runs when the transaction ends.
+  ///   - afterObserverInstalled: Receives the database after observer installation.
+  /// - Returns: A client that imports local files using the supplied database and hooks.
+  /// - Throws: An error if the media resource directory cannot be prepared.
   @_spi(Testing)
   public static func forCollectionsTesting(
     database: any DatabaseWriter,

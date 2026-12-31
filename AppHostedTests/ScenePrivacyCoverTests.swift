@@ -1864,6 +1864,7 @@ extension AppHostedUITests {
     }
 
     /// Observe dismantling while the primary window can still regain key status.
+    ///
     /// Detaching its controller first could remove evidence of a stranded overlay.
     private func unmount(
       _ host: ScenePrivacyCoverTestHost,
@@ -1990,6 +1991,7 @@ extension AppHostedUITests {
     }
 
     /// A window released during mounting can leave its address to the next cover.
+    ///
     /// Exclude only the original windows that are still alive.
     private func existingWindows(in scene: UIWindowScene) -> NSHashTable<UIWindow> {
       let windows = NSHashTable<UIWindow>(options: [.weakMemory, .objectPointerPersonality])
