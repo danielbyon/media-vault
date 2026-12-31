@@ -10,14 +10,19 @@ XCUITest and dedicated host Swift files remain unchanged as read-only reference
 material. The shared UI scheme has been removed, and its host and test targets
 are detached from the active project target list.
 
-The three required CI jobs and their names remain unchanged. `make test`
+The three existing test jobs keep their names and selections. `make test`
 retains only `App`, `App-iPadPrivacy` and `ApplicationFoundation` bundles.
 `AppHostedTests` stays in process under the App scheme, and the existing iPad
 privacy selection remains. The canonical and native snapshot jobs keep their
-current bundles. Swift formatting and analyzer inputs exclude only
-`BrowserTabOverviewUITestHost` and `BrowserTabOverviewUITests`; all other source
-roots, including `AppHostedTests`, remain selected. The workflow file is
-unchanged.
+current bundles. The separate Swift formatting job runs `make lint`.
+
+The native formatter and linter skip four protected Swift files in both
+the working tree and the commit index. These are the two files in
+`BrowserTabOverviewUITests/`, the dedicated host in `BrowserTabOverviewUITestHost/`
+and the serialized parent suite `AppHostedTests/AppHostedUITests.swift`.
+The last file belongs to the in-process test bundle. Its tests still run.
+The existing SwiftLint analyzer keeps its own compiled inputs, including
+`AppHostedTests` and excluding package manifests and the detached targets.
 
 All 23 former XCUITest selectors and the `ViewerInteraction.xcresult` name are
 preserved in `Scripts/test-selections.json` under

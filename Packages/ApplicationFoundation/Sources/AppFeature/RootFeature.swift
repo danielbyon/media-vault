@@ -17,655 +17,492 @@ import VaultFeature
 
 /// The application-wide lifecycle phase used to start and evaluate an auto-lock grace period.
 public enum VaultApplicationScenePhase: Equatable, Sendable {
-    /// The application is foregrounded and can reveal its authenticated scenes.
-    case active
+  /// The application is foregrounded and can reveal its authenticated scenes.
+  case active
 
-    /// The application is temporarily inactive; no background grace period starts.
-    case inactive
+  /// The application is temporarily inactive; no background grace period starts.
+  case inactive
 
-    /// The application has entered the background and may begin the shared grace period.
-    case background
+  /// The application has entered the background and may begin the shared grace period.
+  case background
 
-    /// The platform phase could not be interpreted, so configured vaults fail closed.
-    case unknown
+  /// The platform phase could not be interpreted, so configured vaults fail closed.
+  case unknown
 }
 
 /// The application composition root for a registered decoy and the vault lifecycle.
 @Reducer
 public struct RootFeature {
-    /// State owned by the application composition root.
-    @ObservableState
-    public struct State: Equatable, Sendable {
-        /// The vault lifecycle and authenticated shell state.
-        public var vault: VaultFeature.State
+  /// State owned by the application composition root.
+  @ObservableState
+  public struct State: Equatable, Sendable {
+    /// The vault lifecycle and authenticated shell state.
+    public var vault: VaultFeature.State
 
-        /// The attempt currently waiting for hidden-credential evaluation.
-        public var pendingHiddenAttemptID: DecoyHiddenEntryAttempt.ID?
+    /// The attempt currently waiting for hidden-credential evaluation.
+    public var pendingHiddenAttemptID: DecoyHiddenEntryAttempt.ID?
 
-        /// The vault session generation that owns the pending hidden-entry attempt.
-        public var pendingHiddenSessionGeneration: UInt64?
+    /// The vault session generation that owns the pending hidden-entry attempt.
+    public var pendingHiddenSessionGeneration: UInt64?
 
-        /// The monotonic instant when the whole application entered the background.
-        public var autoLockBackgroundStartedAt: ContinuousClock.Instant?
+    /// The monotonic instant when the whole application entered the background.
+    public var autoLockBackgroundStartedAt: ContinuousClock.Instant?
 
-        /// The timeout selected when the current background grace period began.
-        public var autoLockTimeoutAtBackground: Duration?
+    /// The timeout selected when the current background grace period began.
+    public var autoLockTimeoutAtBackground: Duration?
 
-        /// Keeps scene privacy covers in place until the application-wide active return is evaluated.
-        public var applicationReturnPending: Bool
+    /// Keeps scene privacy covers in place until the application-wide active return is evaluated.
+    public var applicationReturnPending: Bool
 
-        /// The long-lived decoy surface associated with this root store.
-        @ObservationStateIgnored
-        public var decoySession: AnyDecoySession
+    /// The long-lived decoy surface associated with this root store.
+    @ObservationStateIgnored
+    public var decoySession: AnyDecoySession
 
-        /// Creates root state for one already-composed decoy session.
-        public init(
-            decoySession: AnyDecoySession,
-            vault: VaultFeature.State = .init(),
-        ) {
-            self.vault = vault
-            self.decoySession = decoySession
-            pendingHiddenAttemptID = nil
-            pendingHiddenSessionGeneration = nil
-            autoLockBackgroundStartedAt = nil
-            autoLockTimeoutAtBackground = nil
-            applicationReturnPending = false
-        }
-
-        /// Compares lifecycle and attempt state while ignoring the retained UI session reference.
-        public static func == (lhs: Self, rhs: Self) -> Bool {
-            lhs.vault == rhs.vault
-                && lhs.pendingHiddenAttemptID == rhs.pendingHiddenAttemptID
-                && lhs.pendingHiddenSessionGeneration == rhs.pendingHiddenSessionGeneration
-                && lhs.autoLockBackgroundStartedAt == rhs.autoLockBackgroundStartedAt
-                && lhs.autoLockTimeoutAtBackground == rhs.autoLockTimeoutAtBackground
-                && lhs.applicationReturnPending == rhs.applicationReturnPending
-        }
+    /// Creates root state for one already-composed decoy session.
+    public init(decoySession: AnyDecoySession, vault: VaultFeature.State = .init()) {
+      self.vault = vault
+      self.decoySession = decoySession
+      pendingHiddenAttemptID = nil
+      pendingHiddenSessionGeneration = nil
+      autoLockBackgroundStartedAt = nil
+      autoLockTimeoutAtBackground = nil
+      applicationReturnPending = false
     }
 
-    /// Actions handled by the root and forwarded to child features.
-    public enum Action: Equatable, Sendable {
-        /// Starts root-owned lifecycle work.
-        case task
-
-        /// Applies the application-wide scene phase to the shared session lifecycle.
-        case applicationPhaseChanged(VaultApplicationScenePhase)
-        /// Invalidates viewer callbacks when the native scene cover becomes visible.
-        case nativeViewerConcealed
-
-        /// Reports local scene activation without changing the application-wide grace period.
-        case sceneBecameActive
-
-        /// Applies the selected emergency gesture for one foreground scene.
-        case emergencyLockGestureRecognized(
-            gesture: VaultEmergencyLockGesture,
-            isForeground: Bool,
-        )
-
-        /// Receives a normalized attempt emitted by the active decoy session.
-        case decoyAttempt(DecoyHiddenEntryAttempt)
-
-        /// Forwards vault lifecycle and shell actions.
-        case vault(VaultFeature.Action)
+    /// Compares lifecycle and attempt state while ignoring the retained UI session reference.
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+      lhs.vault == rhs.vault && lhs.pendingHiddenAttemptID == rhs.pendingHiddenAttemptID
+        && lhs.pendingHiddenSessionGeneration == rhs.pendingHiddenSessionGeneration
+        && lhs.autoLockBackgroundStartedAt == rhs.autoLockBackgroundStartedAt
+        && lhs.autoLockTimeoutAtBackground == rhs.autoLockTimeoutAtBackground
+        && lhs.applicationReturnPending == rhs.applicationReturnPending
     }
+  }
 
-    @Dependency(\.vaultSessionClock)
-    var sessionClock
+  /// Actions handled by the root and forwarded to child features.
+  public enum Action: Equatable, Sendable {
+    /// Starts root-owned lifecycle work.
+    case task
 
-    @Dependency(\.mediaLibrary)
-    var mediaLibrary
+    /// Applies the application-wide scene phase to the shared session lifecycle.
+    case applicationPhaseChanged(VaultApplicationScenePhase)
+    /// Invalidates viewer callbacks when the native scene cover becomes visible.
+    case nativeViewerConcealed
 
-    @Dependency(\.browserProfileConfigurationFence)
-    var browserProfileConfigurationFence
+    /// Reports local scene activation without changing the application-wide grace period.
+    case sceneBecameActive
 
-    private let definition: DecoyDefinition
+    /// Applies the selected emergency gesture for one foreground scene.
+    case emergencyLockGestureRecognized(gesture: VaultEmergencyLockGesture, isForeground: Bool)
 
-    /// Creates the generic host for one statically registered decoy.
-    ///
-    /// - Parameter definition: The active decoy's declared triggers and session factory.
-    public init(definition: DecoyDefinition) {
-        self.definition = definition
-    }
+    /// Receives a normalized attempt emitted by the active decoy session.
+    case decoyAttempt(DecoyHiddenEntryAttempt)
 
-    /// Composes vault lifecycle handling with generic decoy-attempt policy.
-    public var body: some ReducerOf<Self> {
-        Scope(state: \.vault, action: \.vault) {
-            VaultFeature()
-        }
-        Reduce { state, action in
-            switch action {
-            case .task:
-                return .merge(
-                    updateTriggerConfiguration(state: state),
-                    .send(.vault(.task)),
-                )
-            case .nativeViewerConcealed:
-                concealViewer(in: &state)
-                return .none
-            case let .applicationPhaseChanged(phase):
-                return handleApplicationPhase(phase, state: &state)
-            case .sceneBecameActive:
-                return .none
-            case let .emergencyLockGestureRecognized(gesture, isForeground):
-                guard gesture != .off,
-                      isForeground,
-                      state.vault.phase == .authenticated,
-                      state.vault.sessionSettings.emergencyLockGesture == gesture
-                else {
-                    return .none
-                }
+    /// Forwards vault lifecycle and shell actions.
+    case vault(VaultFeature.Action)
+  }
 
-                return lockApplication(state: &state)
-            case let .decoyAttempt(attempt):
-                return handle(attempt, state: &state)
-            case let .vault(vaultAction):
-                return handleVaultAction(vaultAction, state: &state)
-            }
-        }
-    }
+  @Dependency(\.vaultSessionClock)
+  var sessionClock
 
-    private func handleApplicationPhase(
-        _ phase: VaultApplicationScenePhase,
-        state: inout State,
-    ) -> Effect<Action> {
-        switch phase {
-        case .inactive:
-            concealViewer(in: &state)
-            return .none
-        case .unknown:
-            concealViewer(in: &state)
-            state.applicationReturnPending = true
-            guard state.vault.configuredKind != nil || state.vault.phase == .authenticated else {
-                return .none
-            }
+  @Dependency(\.mediaLibrary)
+  var mediaLibrary
 
-            return lockApplication(state: &state)
-        case .background:
-            concealViewer(in: &state)
-            return handleApplicationBackground(state: &state)
-        case .active:
-            let effect = handleApplicationActive(state: &state)
-            state.vault.shell.setViewerConcealed(false)
-            return effect
-        }
-    }
+  @Dependency(\.browserProfileConfigurationFence)
+  var browserProfileConfigurationFence
 
-    private func concealViewer(in state: inout State) {
-        guard state.vault.phase == .authenticated else {
-            return
-        }
+  private let definition: DecoyDefinition
 
-        state.vault.shell.setViewerConcealed(true)
-    }
+  /// Creates the generic host for one statically registered decoy.
+  ///
+  /// - Parameter definition: The active decoy's declared triggers and session factory.
+  public init(definition: DecoyDefinition) { self.definition = definition }
 
-    private func handleApplicationBackground(state: inout State) -> Effect<Action> {
-        state.applicationReturnPending = true
-        guard state.vault.phase == .authenticated else {
-            state.autoLockBackgroundStartedAt = nil
-            state.autoLockTimeoutAtBackground = nil
-            return .none
-        }
-        guard state.autoLockBackgroundStartedAt == nil else {
-            return .none
-        }
-        guard let instant = sessionClock.now() else {
-            return lockApplication(state: &state)
-        }
-
-        let timeout = state.vault.sessionSettings.autoLockTimeout.duration ?? .zero
-        guard timeout > .zero else {
-            return lockApplication(state: &state)
-        }
-
-        state.autoLockBackgroundStartedAt = instant
-        state.autoLockTimeoutAtBackground = timeout
+  /// Composes vault lifecycle handling with generic decoy-attempt policy.
+  public var body: some ReducerOf<Self> {
+    Scope(state: \.vault, action: \.vault) { VaultFeature() }
+    Reduce { state, action in
+      switch action {
+      case .task: return .merge(updateTriggerConfiguration(state: state), .send(.vault(.task)))
+      case .nativeViewerConcealed:
+        concealViewer(in: &state)
         return .none
+      case .applicationPhaseChanged(let phase): return handleApplicationPhase(phase, state: &state)
+      case .sceneBecameActive: return .none
+      case .emergencyLockGestureRecognized(let gesture, let isForeground):
+        guard gesture != .off, isForeground, state.vault.phase == .authenticated,
+          state.vault.sessionSettings.emergencyLockGesture == gesture
+        else { return .none }
+
+        return lockApplication(state: &state)
+      case .decoyAttempt(let attempt): return handle(attempt, state: &state)
+      case .vault(let vaultAction): return handleVaultAction(vaultAction, state: &state)
+      }
     }
+  }
 
-    private func handleApplicationActive(state: inout State) -> Effect<Action> {
-        guard state.applicationReturnPending
-            || state.autoLockBackgroundStartedAt != nil
-        else {
-            return .none
-        }
+  private func handleApplicationPhase(_ phase: VaultApplicationScenePhase, state: inout State) -> Effect<Action> {
+    switch phase {
+    case .inactive:
+      concealViewer(in: &state)
+      return .none
+    case .unknown:
+      concealViewer(in: &state)
+      state.applicationReturnPending = true
+      guard state.vault.configuredKind != nil || state.vault.phase == .authenticated else { return .none }
 
-        let backgroundStart = state.autoLockBackgroundStartedAt
-        let originalTimeout = state.autoLockTimeoutAtBackground ?? .zero
-        state.autoLockBackgroundStartedAt = nil
-        state.autoLockTimeoutAtBackground = nil
-        guard let backgroundStart else {
-            let authorizationIsInFlight = state.vault.isWorking
-                && (state.vault.phase == .authentication
-                    || state.vault.pendingHiddenVerificationID != nil)
-            guard state.vault.phase == .authenticated || authorizationIsInFlight else {
-                state.applicationReturnPending = false
-                return .none
-            }
+      return lockApplication(state: &state)
+    case .background:
+      concealViewer(in: &state)
+      return handleApplicationBackground(state: &state)
+    case .active:
+      let effect = handleApplicationActive(state: &state)
+      state.vault.shell.setViewerConcealed(false)
+      return effect
+    }
+  }
 
-            let effect = lockApplication(state: &state)
-            state.applicationReturnPending = false
-            return effect
-        }
-        guard state.vault.phase == .authenticated else {
-            state.applicationReturnPending = false
-            return .none
-        }
-        guard let now = sessionClock.now() else {
-            let effect = lockApplication(state: &state)
-            state.applicationReturnPending = false
-            return effect
-        }
+  private func concealViewer(in state: inout State) {
+    guard state.vault.phase == .authenticated else { return }
 
-        let elapsed = backgroundStart.duration(to: now)
-        guard elapsed >= .zero else {
-            let effect = lockApplication(state: &state)
-            state.applicationReturnPending = false
-            return effect
-        }
+    state.vault.shell.setViewerConcealed(true)
+  }
 
-        let currentTimeout = state.vault.sessionSettings.autoLockTimeout.duration ?? .zero
-        guard elapsed < min(originalTimeout, currentTimeout) else {
-            let effect = lockApplication(state: &state)
-            state.applicationReturnPending = false
-            return effect
-        }
+  private func handleApplicationBackground(state: inout State) -> Effect<Action> {
+    state.applicationReturnPending = true
+    guard state.vault.phase == .authenticated else {
+      state.autoLockBackgroundStartedAt = nil
+      state.autoLockTimeoutAtBackground = nil
+      return .none
+    }
+    guard state.autoLockBackgroundStartedAt == nil else { return .none }
+    guard let instant = sessionClock.now() else { return lockApplication(state: &state) }
 
+    let timeout = state.vault.sessionSettings.autoLockTimeout.duration ?? .zero
+    guard timeout > .zero else { return lockApplication(state: &state) }
+
+    state.autoLockBackgroundStartedAt = instant
+    state.autoLockTimeoutAtBackground = timeout
+    return .none
+  }
+
+  private func handleApplicationActive(state: inout State) -> Effect<Action> {
+    guard state.applicationReturnPending || state.autoLockBackgroundStartedAt != nil else { return .none }
+
+    let backgroundStart = state.autoLockBackgroundStartedAt
+    let originalTimeout = state.autoLockTimeoutAtBackground ?? .zero
+    state.autoLockBackgroundStartedAt = nil
+    state.autoLockTimeoutAtBackground = nil
+    guard let backgroundStart else {
+      let authorizationIsInFlight =
+        state.vault.isWorking
+        && (state.vault.phase == .authentication || state.vault.pendingHiddenVerificationID != nil)
+      guard state.vault.phase == .authenticated || authorizationIsInFlight else {
         state.applicationReturnPending = false
         return .none
+      }
+
+      let effect = lockApplication(state: &state)
+      state.applicationReturnPending = false
+      return effect
+    }
+    guard state.vault.phase == .authenticated else {
+      state.applicationReturnPending = false
+      return .none
+    }
+    guard let now = sessionClock.now() else {
+      let effect = lockApplication(state: &state)
+      state.applicationReturnPending = false
+      return effect
     }
 
-    private func lockApplication(state: inout State) -> Effect<Action> {
-        state.autoLockBackgroundStartedAt = nil
-        state.autoLockTimeoutAtBackground = nil
-        let pendingAttemptID = state.pendingHiddenAttemptID
+    let elapsed = backgroundStart.duration(to: now)
+    guard elapsed >= .zero else {
+      let effect = lockApplication(state: &state)
+      state.applicationReturnPending = false
+      return effect
+    }
+
+    let currentTimeout = state.vault.sessionSettings.autoLockTimeout.duration ?? .zero
+    guard elapsed < min(originalTimeout, currentTimeout) else {
+      let effect = lockApplication(state: &state)
+      state.applicationReturnPending = false
+      return effect
+    }
+
+    state.applicationReturnPending = false
+    return .none
+  }
+
+  private func lockApplication(state: inout State) -> Effect<Action> {
+    state.autoLockBackgroundStartedAt = nil
+    state.autoLockTimeoutAtBackground = nil
+    let pendingAttemptID = state.pendingHiddenAttemptID
+    state.pendingHiddenAttemptID = nil
+    state.pendingHiddenSessionGeneration = nil
+
+    let lock = state.vault
+      .commitGlobalLock(
+        advanceResourceLoadGeneration: mediaLibrary.advanceResourceLoadGeneration,
+        advanceBrowserProfileConfigurationGeneration: browserProfileConfigurationFence.advance,
+        gridPreferencesClient: mediaLibrary.gridPreferences,
+      )
+      .map(Action.vault)
+    let update = updateTriggerConfiguration(state: state)
+    guard let pendingAttemptID else { return .merge(lock, update) }
+
+    return .merge(
+      lock,
+      update,
+      deliver(attemptID: pendingAttemptID, result: .failure(.evaluationFailed), to: state.decoySession),
+    )
+  }
+
+  private func handle(_ attempt: DecoyHiddenEntryAttempt, state: inout State) -> Effect<Action> {
+    let declarations = definition.declaredTriggers.filter { $0.id == attempt.triggerID }
+    guard declarations.count == 1, let descriptor = declarations.first, descriptor.intentKind == attempt.intent.kind
+    else { return deliver(attemptID: attempt.id, result: .success(false), to: state.decoySession) }
+
+    let configuration = triggerConfiguration(for: state.vault)
+    guard configuration.isEnabled(attempt.triggerID) else {
+      return deliver(attemptID: attempt.id, result: .success(false), to: state.decoySession)
+    }
+
+    switch attempt.intent {
+    case .authenticationRequest:
+      let nextPhase: VaultFeature.Action
+      switch state.vault.phase {
+      case .unconfigured: nextPhase = .beginSetup
+      case .locked: nextPhase = .beginAuthentication
+      case .loading, .unavailable, .setup, .authentication, .authenticated:
+        return deliver(attemptID: attempt.id, result: .success(false), to: state.decoySession)
+      }
+
+      let supersededAttemptID = state.pendingHiddenAttemptID
+      state.pendingHiddenAttemptID = nil
+      state.pendingHiddenSessionGeneration = nil
+      if let supersededAttemptID {
+        return .concatenate(
+          .send(.vault(nextPhase)),
+          deliver(attemptID: supersededAttemptID, result: .failure(.evaluationFailed), to: state.decoySession),
+          deliver(attemptID: attempt.id, result: .success(true), to: state.decoySession),
+        )
+      }
+
+      return .concatenate(
+        .send(.vault(nextPhase)),
+        deliver(attemptID: attempt.id, result: .success(true), to: state.decoySession),
+      )
+    case .credentialCandidate(let candidate):
+      guard state.vault.canUseHiddenEntry, !state.vault.isWorking, state.pendingHiddenAttemptID == nil else {
+        return deliver(attemptID: attempt.id, result: .success(false), to: state.decoySession)
+      }
+
+      state.pendingHiddenAttemptID = attempt.id
+      state.pendingHiddenSessionGeneration = state.vault.sessionGeneration
+      return .send(.vault(.verifyHidden(attemptID: attempt.id, candidate: candidate)))
+    }
+  }
+
+  private func handleVaultAction(_ action: VaultFeature.Action, state: inout State) -> Effect<Action> {
+    var completion: DecoyHiddenEntryCompletion?
+    switch action {
+    case .hiddenVerificationCompleted(let sessionGeneration, let requestGeneration, let attemptID, let result):
+      guard state.pendingHiddenAttemptID == attemptID, state.pendingHiddenSessionGeneration == sessionGeneration,
+        state.vault.sessionGeneration == sessionGeneration,
+        state.vault.hiddenVerificationRequestGeneration == requestGeneration
+      else { return .none }
+
+      state.pendingHiddenAttemptID = nil
+      state.pendingHiddenSessionGeneration = nil
+      completion = DecoyHiddenEntryCompletion(attemptID: attemptID, result: result)
+    case .beginAuthentication, .beginSetup:
+      state.pendingHiddenSessionGeneration = nil
+      if let attemptID = state.pendingHiddenAttemptID {
         state.pendingHiddenAttemptID = nil
-        state.pendingHiddenSessionGeneration = nil
-
-        let lock = state.vault
-            .commitGlobalLock(
-                advanceResourceLoadGeneration: mediaLibrary.advanceResourceLoadGeneration,
-                advanceBrowserProfileConfigurationGeneration: browserProfileConfigurationFence.advance,
-                gridPreferencesClient: mediaLibrary.gridPreferences,
-            )
-            .map(Action.vault)
-        let update = updateTriggerConfiguration(state: state)
-        guard let pendingAttemptID else {
-            return .merge(lock, update)
-        }
-
-        return .merge(
-            lock,
-            update,
-            deliver(
-                attemptID: pendingAttemptID,
-                result: .failure(.evaluationFailed),
-                to: state.decoySession,
-            ),
-        )
+        completion = DecoyHiddenEntryCompletion(attemptID: attemptID, result: .failure(.evaluationFailed))
+      }
+    case .lock:
+      state.autoLockBackgroundStartedAt = nil
+      state.autoLockTimeoutAtBackground = nil
+      state.pendingHiddenSessionGeneration = nil
+      if let attemptID = state.pendingHiddenAttemptID {
+        state.pendingHiddenAttemptID = nil
+        completion = DecoyHiddenEntryCompletion(attemptID: attemptID, result: .failure(.evaluationFailed))
+      }
+    default: break
     }
 
-    private func handle(
-        _ attempt: DecoyHiddenEntryAttempt,
-        state: inout State,
-    ) -> Effect<Action> {
-        let declarations = definition.declaredTriggers.filter { $0.id == attempt.triggerID }
-        guard declarations.count == 1,
-              let descriptor = declarations.first,
-              descriptor.intentKind == attempt.intent.kind
-        else {
-            return deliver(attemptID: attempt.id, result: .success(false), to: state.decoySession)
+    let update = updateTriggerConfiguration(state: state)
+    guard let completion else { return update }
+
+    return .merge(update, deliver(completion, to: state.decoySession))
+  }
+
+  private func triggerConfiguration(for vault: VaultFeature.State) -> DecoyHiddenEntryTriggerConfiguration {
+    let authenticationEntryIsValid = vault.phase == .unconfigured || vault.phase == .locked
+    let enabledTriggerIDs = Set(
+      definition.declaredTriggers.compactMap { descriptor in
+        switch descriptor.intentKind {
+        case .authenticationRequest: authenticationEntryIsValid ? descriptor.id : nil
+        case .credentialCandidate: vault.canUseHiddenEntry ? descriptor.id : nil
         }
+      }
+    )
+    return DecoyHiddenEntryTriggerConfiguration(
+      declaredTriggers: definition.declaredTriggers,
+      enabledTriggerIDs: enabledTriggerIDs,
+    )
+  }
 
-        let configuration = triggerConfiguration(for: state.vault)
-        guard configuration.isEnabled(attempt.triggerID) else {
-            return deliver(attemptID: attempt.id, result: .success(false), to: state.decoySession)
-        }
+  private func updateTriggerConfiguration(state: State) -> Effect<Action> {
+    let session = state.decoySession
+    let configuration = triggerConfiguration(for: state.vault)
+    return .run { _ in await session.updateTriggerConfiguration(configuration) }
+  }
 
-        switch attempt.intent {
-        case .authenticationRequest:
-            let nextPhase: VaultFeature.Action
-            switch state.vault.phase {
-            case .unconfigured:
-                nextPhase = .beginSetup
-            case .locked:
-                nextPhase = .beginAuthentication
-            case .loading,
-                 .unavailable,
-                 .setup,
-                 .authentication,
-                 .authenticated:
-                return deliver(attemptID: attempt.id, result: .success(false), to: state.decoySession)
-            }
+  private func deliver(
+    attemptID: DecoyHiddenEntryAttempt.ID,
+    result: Result<Bool, DecoyHiddenEntryError>,
+    to session: AnyDecoySession,
+  ) -> Effect<Action> { deliver(.init(attemptID: attemptID, result: result), to: session) }
 
-            let supersededAttemptID = state.pendingHiddenAttemptID
-            state.pendingHiddenAttemptID = nil
-            state.pendingHiddenSessionGeneration = nil
-            if let supersededAttemptID {
-                return .concatenate(
-                    .send(.vault(nextPhase)),
-                    deliver(
-                        attemptID: supersededAttemptID,
-                        result: .failure(.evaluationFailed),
-                        to: state.decoySession,
-                    ),
-                    deliver(attemptID: attempt.id, result: .success(true), to: state.decoySession),
-                )
-            }
-
-            return .concatenate(
-                .send(.vault(nextPhase)),
-                deliver(attemptID: attempt.id, result: .success(true), to: state.decoySession),
-            )
-        case let .credentialCandidate(candidate):
-            guard state.vault.canUseHiddenEntry,
-                  !state.vault.isWorking,
-                  state.pendingHiddenAttemptID == nil
-            else {
-                return deliver(attemptID: attempt.id, result: .success(false), to: state.decoySession)
-            }
-
-            state.pendingHiddenAttemptID = attempt.id
-            state.pendingHiddenSessionGeneration = state.vault.sessionGeneration
-            return .send(.vault(.verifyHidden(attemptID: attempt.id, candidate: candidate)))
-        }
-    }
-
-    private func handleVaultAction(
-        _ action: VaultFeature.Action,
-        state: inout State,
-    ) -> Effect<Action> {
-        var completion: DecoyHiddenEntryCompletion?
-        switch action {
-        case let .hiddenVerificationCompleted(
-            sessionGeneration,
-            requestGeneration,
-            attemptID,
-            result,
-        ):
-            guard state.pendingHiddenAttemptID == attemptID,
-                  state.pendingHiddenSessionGeneration == sessionGeneration,
-                  state.vault.sessionGeneration == sessionGeneration,
-                  state.vault.hiddenVerificationRequestGeneration == requestGeneration
-            else {
-                return .none
-            }
-
-            state.pendingHiddenAttemptID = nil
-            state.pendingHiddenSessionGeneration = nil
-            completion = DecoyHiddenEntryCompletion(attemptID: attemptID, result: result)
-        case .beginAuthentication,
-             .beginSetup:
-            state.pendingHiddenSessionGeneration = nil
-            if let attemptID = state.pendingHiddenAttemptID {
-                state.pendingHiddenAttemptID = nil
-                completion = DecoyHiddenEntryCompletion(
-                    attemptID: attemptID,
-                    result: .failure(.evaluationFailed),
-                )
-            }
-        case .lock:
-            state.autoLockBackgroundStartedAt = nil
-            state.autoLockTimeoutAtBackground = nil
-            state.pendingHiddenSessionGeneration = nil
-            if let attemptID = state.pendingHiddenAttemptID {
-                state.pendingHiddenAttemptID = nil
-                completion = DecoyHiddenEntryCompletion(
-                    attemptID: attemptID,
-                    result: .failure(.evaluationFailed),
-                )
-            }
-        default:
-            break
-        }
-
-        let update = updateTriggerConfiguration(state: state)
-        guard let completion else {
-            return update
-        }
-
-        return .merge(update, deliver(completion, to: state.decoySession))
-    }
-
-    private func triggerConfiguration(
-        for vault: VaultFeature.State,
-    ) -> DecoyHiddenEntryTriggerConfiguration {
-        let authenticationEntryIsValid = vault.phase == .unconfigured || vault.phase == .locked
-        let enabledTriggerIDs = Set(definition.declaredTriggers.compactMap { descriptor in
-            switch descriptor.intentKind {
-            case .authenticationRequest:
-                authenticationEntryIsValid ? descriptor.id : nil
-            case .credentialCandidate:
-                vault.canUseHiddenEntry ? descriptor.id : nil
-            }
-        })
-        return DecoyHiddenEntryTriggerConfiguration(
-            declaredTriggers: definition.declaredTriggers,
-            enabledTriggerIDs: enabledTriggerIDs,
-        )
-    }
-
-    private func updateTriggerConfiguration(state: State) -> Effect<Action> {
-        let session = state.decoySession
-        let configuration = triggerConfiguration(for: state.vault)
-        return .run { _ in
-            await session.updateTriggerConfiguration(configuration)
-        }
-    }
-
-    private func deliver(
-        attemptID: DecoyHiddenEntryAttempt.ID,
-        result: Result<Bool, DecoyHiddenEntryError>,
-        to session: AnyDecoySession,
-    ) -> Effect<Action> {
-        deliver(.init(attemptID: attemptID, result: result), to: session)
-    }
-
-    private func deliver(
-        _ completion: DecoyHiddenEntryCompletion,
-        to session: AnyDecoySession,
-    ) -> Effect<Action> {
-        .run { _ in
-            await session.deliver(completion)
-        }
-    }
+  private func deliver(_ completion: DecoyHiddenEntryCompletion, to session: AnyDecoySession) -> Effect<Action> {
+    .run { _ in await session.deliver(completion) }
+  }
 }
 
 /// Creates the active decoy session and root store once for the application lifetime.
 @MainActor
 public enum RootComposition {
-    /// Composes the root around the shipping decoy's statically registered definition.
-    ///
-    /// - Parameter vault: The initial vault state, primarily supplied by deterministic tests.
-    /// - Returns: A root store whose decoy session remains stable across view updates.
-    public static func makeStore(vault: VaultFeature.State = .init()) -> StoreOf<RootFeature> {
-        makeStore(definition: ShippingDecoyRegistry.defaultDefinition, vault: vault)
-    }
+  /// Composes the root around the shipping decoy's statically registered definition.
+  ///
+  /// - Parameter vault: The initial vault state, primarily supplied by deterministic tests.
+  /// - Returns: A root store whose decoy session remains stable across view updates.
+  public static func makeStore(vault: VaultFeature.State = .init()) -> StoreOf<RootFeature> {
+    makeStore(definition: ShippingDecoyRegistry.defaultDefinition, vault: vault)
+  }
 
-    static func makeStore(
-        definition: DecoyDefinition,
-        vault: VaultFeature.State,
-    ) -> StoreOf<RootFeature> {
-        let relay = DecoyAttemptRelay()
-        let initialConfiguration = DecoyHiddenEntryTriggerConfiguration(
-            declaredTriggers: definition.declaredTriggers,
-            enabledTriggerIDs: [],
-        )
-        let context = DecoySessionContext(
-            triggerConfiguration: initialConfiguration,
-            attemptSink: { relay.submit($0) },
-        )
-        let session = definition.makeSession(context)
-        let store = Store(
-            initialState: RootFeature.State(decoySession: session, vault: vault),
-        ) {
-            RootFeature(definition: definition)
-        }
-        relay.store = store
-        return store
+  static func makeStore(definition: DecoyDefinition, vault: VaultFeature.State) -> StoreOf<RootFeature> {
+    let relay = DecoyAttemptRelay()
+    let initialConfiguration = DecoyHiddenEntryTriggerConfiguration(
+      declaredTriggers: definition.declaredTriggers,
+      enabledTriggerIDs: [],
+    )
+    let context = DecoySessionContext(triggerConfiguration: initialConfiguration, attemptSink: { relay.submit($0) })
+    let session = definition.makeSession(context)
+    let store = Store(initialState: RootFeature.State(decoySession: session, vault: vault)) {
+      RootFeature(definition: definition)
     }
+    relay.store = store
+    return store
+  }
 }
 
 @MainActor
 private final class DecoyAttemptRelay {
-    weak var store: StoreOf<RootFeature>?
+  weak var store: StoreOf<RootFeature>?
 
-    func submit(_ attempt: DecoyHiddenEntryAttempt) {
-        store?.send(.decoyAttempt(attempt))
-    }
+  func submit(_ attempt: DecoyHiddenEntryAttempt) { store?.send(.decoyAttempt(attempt)) }
 }
 
 /// The surface selected by the application's lifecycle state.
 @MainActor
 public struct RootView: View {
-    private let store: StoreOf<RootFeature>
-    @Dependency(\.mediaLibrary)
-    private var mediaLibrary
-    @Environment(\.scenePhase)
-    private var scenePhase
+  private let store: StoreOf<RootFeature>
+  @Dependency(\.mediaLibrary)
+  private var mediaLibrary
+  @Environment(\.scenePhase)
+  private var scenePhase
 
-    /// Creates the root view from the application's single root store.
-    ///
-    /// - Parameter store: The store that owns the root composition.
-    public init(store: StoreOf<RootFeature>) {
-        self.store = store
+  /// Creates the root view from the application's single root store.
+  ///
+  /// - Parameter store: The store that owns the root composition.
+  public init(store: StoreOf<RootFeature>) { self.store = store }
+
+  /// Renders the decoy session, credential surface, or authenticated shell.
+  public var body: some View {
+    ZStack {
+      surface.padding(
+        .top,
+        RootSurfaceLayout.browserTopInset(vaultPhase: store.vault.phase, selectedTab: store.vault.shell.selectedTab),
+      )
+      .safeAreaInset(edge: .top, spacing: 0) {
+        if store.vault.phase == .authenticated, store.vault.shell.selectedTab == .browser, !privacyCoverIsVisible {
+          HStack {
+            lockButton
+            Spacer()
+          }
+          .padding(.horizontal, 16).padding(.vertical, 4).background(.bar)
+        }
+      }
+      .accessibilityHidden(privacyCoverIsVisible).allowsHitTesting(!privacyCoverIsVisible)
+      if privacyCoverIsVisible { Color.black.ignoresSafeArea().accessibilityHidden(true).allowsHitTesting(true) }
     }
+    .background { ScenePrivacyCover(isCovered: privacyCoverIsVisible) { store.send(.nativeViewerConcealed) } }
+    .task { await store.send(.task).finish() }
+  }
 
-    /// Renders the decoy session, credential surface, or authenticated shell.
-    public var body: some View {
-        ZStack {
-            surface
-                .padding(
-                    .top,
-                    RootSurfaceLayout.browserTopInset(
-                        vaultPhase: store.vault.phase,
-                        selectedTab: store.vault.shell.selectedTab,
-                    ),
-                )
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    if store.vault.phase == .authenticated,
-                       store.vault.shell.selectedTab == .browser,
-                       !privacyCoverIsVisible {
-                        HStack {
-                            lockButton
-                            Spacer()
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 4)
-                        .background(.bar)
-                    }
-                }
-                .accessibilityHidden(privacyCoverIsVisible)
-                .allowsHitTesting(!privacyCoverIsVisible)
-            if privacyCoverIsVisible {
-                Color.black
-                    .ignoresSafeArea()
-                    .accessibilityHidden(true)
-                    .allowsHitTesting(true)
-            }
-        }
-        .background {
-            ScenePrivacyCover(isCovered: privacyCoverIsVisible) {
-                store.send(.nativeViewerConcealed)
-            }
-        }
-        .task {
-            await store.send(.task).finish()
-        }
+  private var privacyCoverIsVisible: Bool { scenePhase != .active || store.applicationReturnPending }
+
+  private var lockButton: some View {
+    Button {
+      store.send(.vault(.lock))
+    } label: {
+      Label("Lock", systemImage: "lock.fill")
     }
+    .buttonStyle(.bordered).accessibilityLabel("Lock")
+    .accessibilityHint("Locks the vault and returns to the calculator.").accessibilityIdentifier("vault.lock")
+    .accessibilityHidden(privacyCoverIsVisible).allowsHitTesting(!privacyCoverIsVisible)
+  }
 
-    private var privacyCoverIsVisible: Bool {
-        scenePhase != .active || store.applicationReturnPending
+  /// Routes an observer callback through the root's current gesture and vault-phase checks.
+  func routeEmergencyLockGesture(_ gesture: VaultEmergencyLockGesture, isForeground: Bool) {
+    _ = store.send(.emergencyLockGestureRecognized(gesture: gesture, isForeground: isForeground))
+  }
+
+  @ViewBuilder
+  private var surface: some View {
+    switch store.vault.phase {
+    case .setup, .authentication: VaultCredentialView(store: store.scope(state: \.vault, action: \.vault))
+    case .authenticated:
+      VaultShellView(
+        store: store.scope(state: \.vault.shell, action: \.vault.shell),
+        sessionSettings: store.vault.sessionSettings,
+        isPrivacyCovered: privacyCoverIsVisible,
+        viewerClient: mediaLibrary,
+        onLock: { store.send(.vault(.lock)) },
+        onEmergencyLockGesture: { gesture, isForeground in
+          routeEmergencyLockGesture(gesture, isForeground: isForeground)
+        },
+        onSessionSettingsChanged: { store.send(.vault(.sessionSettingsChanged($0))) },
+      )
+    case .unavailable: decoySurface.safeAreaInset(edge: .bottom) { vaultUnavailablePanel }
+    case .loading, .unconfigured, .locked: decoySurface
     }
+  }
 
-    private var lockButton: some View {
-        Button {
-            store.send(.vault(.lock))
-        } label: {
-            Label("Lock", systemImage: "lock.fill")
-        }
+  private var decoySurface: some View { store.decoySession.rootView }
+
+  private var vaultUnavailablePanel: some View {
+    VStack(spacing: 8) {
+      Text("Vault unavailable").font(.headline).foregroundStyle(.red)
+      Text("Credential storage could not be read. Try again when it is available.").font(.subheadline)
+        .foregroundStyle(.secondary).multilineTextAlignment(.center)
+      Button("Retry vault configuration", systemImage: "arrow.clockwise") { store.send(.vault(.retryConfiguration)) }
         .buttonStyle(.bordered)
-        .accessibilityLabel("Lock")
-        .accessibilityHint("Locks the vault and returns to the calculator.")
-        .accessibilityIdentifier("vault.lock")
-        .accessibilityHidden(privacyCoverIsVisible)
-        .allowsHitTesting(!privacyCoverIsVisible)
     }
-
-    /// Routes an observer callback through the root's current gesture and vault-phase checks.
-    func routeEmergencyLockGesture(_ gesture: VaultEmergencyLockGesture, isForeground: Bool) {
-        _ = store.send(.emergencyLockGestureRecognized(gesture: gesture, isForeground: isForeground))
-    }
-
-    @ViewBuilder
-    private var surface: some View {
-        switch store.vault.phase {
-        case .setup,
-             .authentication:
-            VaultCredentialView(store: store.scope(state: \.vault, action: \.vault))
-        case .authenticated:
-            VaultShellView(
-                store: store.scope(state: \.vault.shell, action: \.vault.shell),
-                sessionSettings: store.vault.sessionSettings,
-                isPrivacyCovered: privacyCoverIsVisible,
-                viewerClient: mediaLibrary,
-                onLock: { store.send(.vault(.lock)) },
-                onEmergencyLockGesture: { gesture, isForeground in
-                    routeEmergencyLockGesture(gesture, isForeground: isForeground)
-                },
-                onSessionSettingsChanged: {
-                    store.send(.vault(.sessionSettingsChanged($0)))
-                },
-            )
-        case .unavailable:
-            decoySurface
-                .safeAreaInset(edge: .bottom) {
-                    vaultUnavailablePanel
-                }
-        case .loading,
-             .unconfigured,
-             .locked:
-            decoySurface
-        }
-    }
-
-    private var decoySurface: some View {
-        store.decoySession.rootView
-    }
-
-    private var vaultUnavailablePanel: some View {
-        VStack(spacing: 8) {
-            Text("Vault unavailable")
-                .font(.headline)
-                .foregroundStyle(.red)
-            Text("Credential storage could not be read. Try again when it is available.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            Button("Retry vault configuration", systemImage: "arrow.clockwise") {
-                store.send(.vault(.retryConfiguration))
-            }
-            .buttonStyle(.bordered)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-        .background(.thinMaterial)
-    }
+    .frame(maxWidth: .infinity).padding(.vertical, 12).background(.thinMaterial)
+  }
 }
 
 /// Layout decisions shared by the root surface and its focused tests.
 enum RootSurfaceLayout {
-    /// Space reserved above an authenticated Browser surface for its lock bar.
-    static let authenticatedBrowserTopInset: CGFloat = 24
+  /// Space reserved above an authenticated Browser surface for its lock bar.
+  static let authenticatedBrowserTopInset: CGFloat = 24
 
-    /// Returns the top inset for the surface currently represented by vault state.
-    static func browserTopInset(
-        vaultPhase: VaultFeaturePhase,
-        selectedTab: VaultShellTab,
-    ) -> CGFloat {
-        if vaultPhase == .authenticated, selectedTab == .browser {
-            authenticatedBrowserTopInset
-        } else {
-            0
-        }
-    }
+  /// Returns the top inset for the surface currently represented by vault state.
+  static func browserTopInset(vaultPhase: VaultFeaturePhase, selectedTab: VaultShellTab) -> CGFloat {
+    if vaultPhase == .authenticated, selectedTab == .browser { authenticatedBrowserTopInset } else { 0 }
+  }
 }

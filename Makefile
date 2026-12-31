@@ -75,13 +75,18 @@ endef
 
 .PHONY: all build clean clean-test destination-test format lint lint-analyze lint-release-identity test test-snapshots test-native-snapshots tools verify-test-destination verify-snapshot-destination
 
-all: lint build test
+.PHONY: bootstrap quality lint-static
+
+all: quality build test
+
+bootstrap: tools
+	bash ./Scripts/bootstrap-format.sh
 
 tools:
 	bash ./Scripts/swift-tools.sh bootstrap
 
-format: tools
-	bash ./Scripts/swift-tools.sh format
+format lint:
+	python3 -B ./Scripts/swift-format.py $@
 
 # Build and test run against a temporary DerivedData directory that the recipe
 # removes on exit. A later run receives a fresh path. A directory left behind by
@@ -248,11 +253,13 @@ test-native-snapshots:
 	done; \
 	exit "$$status"
 
-lint: tools lint-release-identity
+quality: lint lint-release-identity lint-static lint-analyze
 	./Scripts/validate-whitespace.sh
 	git diff --check
-	bash ./Scripts/swift-tools.sh lint
-	bash ./Scripts/run-swiftlint-analysis.sh
+
+lint-static: tools
+	SWIFT_TOOLS_ROOT="$(CURDIR)"; source ./Scripts/swift-tools-local.sh && \
+		bash ./Scripts/swift-tools.sh configured swiftlint lint "$${SWIFT_TOOLS_SOURCE_PATHS[@]}"
 
 lint-release-identity:
 	./Scripts/validate-release-identity.sh

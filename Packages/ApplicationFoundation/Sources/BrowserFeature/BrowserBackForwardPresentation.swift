@@ -7,7 +7,7 @@
 
 /// Transient presentation of one projected side of WebKit's back-forward list.
 struct BrowserBackForwardPresentation: Equatable, Sendable {
-    var tabID: BrowserTabID
-    var direction: BrowserNavigationDirection
-    var entries: [BrowserBackForwardEntry]
+  var tabID: BrowserTabID
+  var direction: BrowserNavigationDirection
+  var entries: [BrowserBackForwardEntry]
 }

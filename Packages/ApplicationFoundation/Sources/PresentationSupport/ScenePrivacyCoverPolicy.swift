@@ -13,81 +13,65 @@
 /// the content is revealed only after both conditions are true and the scene is
 /// active.
 struct ScenePrivacyCoverPolicy {
-    private(set) var isCoveredByCaller: Bool
-    private(set) var isSceneActive: Bool
-    private(set) var isAwaitingPostDeactivationCoverageAcknowledgement: Bool
-    private(set) var hasPostDeactivationCoverageAcknowledgement: Bool
-    private(set) var hasUncoveredUpdateAfterCoverageAcknowledgement: Bool
+  private(set) var isCoveredByCaller: Bool
+  private(set) var isSceneActive: Bool
+  private(set) var isAwaitingPostDeactivationCoverageAcknowledgement: Bool
+  private(set) var hasPostDeactivationCoverageAcknowledgement: Bool
+  private(set) var hasUncoveredUpdateAfterCoverageAcknowledgement: Bool
 
-    init(isCoveredByCaller: Bool, isSceneActive: Bool) {
-        self.isCoveredByCaller = isCoveredByCaller
-        self.isSceneActive = isSceneActive
-        isAwaitingPostDeactivationCoverageAcknowledgement = !isSceneActive
-        hasPostDeactivationCoverageAcknowledgement = !isSceneActive && isCoveredByCaller
+  init(isCoveredByCaller: Bool, isSceneActive: Bool) {
+    self.isCoveredByCaller = isCoveredByCaller
+    self.isSceneActive = isSceneActive
+    isAwaitingPostDeactivationCoverageAcknowledgement = !isSceneActive
+    hasPostDeactivationCoverageAcknowledgement = !isSceneActive && isCoveredByCaller
+    hasUncoveredUpdateAfterCoverageAcknowledgement = false
+  }
+
+  /// Whether the scene should display its privacy-cover window.
+  var shouldShowCover: Bool {
+    guard isSceneActive else { return true }
+    guard !isCoveredByCaller else { return true }
+    guard isAwaitingPostDeactivationCoverageAcknowledgement else { return false }
+
+    return !(hasPostDeactivationCoverageAcknowledgement && hasUncoveredUpdateAfterCoverageAcknowledgement)
+  }
+
+  mutating func update(isCoveredByCaller: Bool) {
+    self.isCoveredByCaller = isCoveredByCaller
+
+    if isCoveredByCaller {
+      if isAwaitingPostDeactivationCoverageAcknowledgement {
+        hasPostDeactivationCoverageAcknowledgement = true
         hasUncoveredUpdateAfterCoverageAcknowledgement = false
+      }
+    } else if isAwaitingPostDeactivationCoverageAcknowledgement, hasPostDeactivationCoverageAcknowledgement {
+      hasUncoveredUpdateAfterCoverageAcknowledgement = true
     }
 
-    /// Whether the scene should display its privacy-cover window.
-    var shouldShowCover: Bool {
-        guard isSceneActive else {
-            return true
-        }
-        guard !isCoveredByCaller else {
-            return true
-        }
-        guard isAwaitingPostDeactivationCoverageAcknowledgement else {
-            return false
-        }
+    reconcileAfterEvent()
+  }
 
-        return
-            !(hasPostDeactivationCoverageAcknowledgement
-                && hasUncoveredUpdateAfterCoverageAcknowledgement)
-    }
+  mutating func sceneWillDeactivate() {
+    guard isSceneActive else { return }
 
-    mutating func update(isCoveredByCaller: Bool) {
-        self.isCoveredByCaller = isCoveredByCaller
+    isSceneActive = false
+    isAwaitingPostDeactivationCoverageAcknowledgement = true
+    hasPostDeactivationCoverageAcknowledgement = isCoveredByCaller
+    hasUncoveredUpdateAfterCoverageAcknowledgement = false
+  }
 
-        if isCoveredByCaller {
-            if isAwaitingPostDeactivationCoverageAcknowledgement {
-                hasPostDeactivationCoverageAcknowledgement = true
-                hasUncoveredUpdateAfterCoverageAcknowledgement = false
-            }
-        } else if isAwaitingPostDeactivationCoverageAcknowledgement,
-                  hasPostDeactivationCoverageAcknowledgement {
-            hasUncoveredUpdateAfterCoverageAcknowledgement = true
-        }
+  mutating func sceneDidActivate() {
+    isSceneActive = true
+    reconcileAfterEvent()
+  }
 
-        reconcileAfterEvent()
-    }
+  private mutating func reconcileAfterEvent() {
+    guard isSceneActive, !isCoveredByCaller, isAwaitingPostDeactivationCoverageAcknowledgement,
+      hasPostDeactivationCoverageAcknowledgement, hasUncoveredUpdateAfterCoverageAcknowledgement
+    else { return }
 
-    mutating func sceneWillDeactivate() {
-        guard isSceneActive else {
-            return
-        }
-
-        isSceneActive = false
-        isAwaitingPostDeactivationCoverageAcknowledgement = true
-        hasPostDeactivationCoverageAcknowledgement = isCoveredByCaller
-        hasUncoveredUpdateAfterCoverageAcknowledgement = false
-    }
-
-    mutating func sceneDidActivate() {
-        isSceneActive = true
-        reconcileAfterEvent()
-    }
-
-    private mutating func reconcileAfterEvent() {
-        guard isSceneActive,
-              !isCoveredByCaller,
-              isAwaitingPostDeactivationCoverageAcknowledgement,
-              hasPostDeactivationCoverageAcknowledgement,
-              hasUncoveredUpdateAfterCoverageAcknowledgement
-        else {
-            return
-        }
-
-        isAwaitingPostDeactivationCoverageAcknowledgement = false
-        hasPostDeactivationCoverageAcknowledgement = false
-        hasUncoveredUpdateAfterCoverageAcknowledgement = false
-    }
+    isAwaitingPostDeactivationCoverageAcknowledgement = false
+    hasPostDeactivationCoverageAcknowledgement = false
+    hasUncoveredUpdateAfterCoverageAcknowledgement = false
+  }
 }

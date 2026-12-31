@@ -7,8 +7,8 @@
 
 /// Bulk destructive confirmation presented by the app-owned Browser UI.
 enum BrowserDestructiveConfirmation: Equatable, Sendable {
-    case clearHistory
-    case deleteAllBookmarks(count: Int?)
-    case closeAllTabs(count: Int)
-    case closeOtherTabs(keeping: BrowserTabID, count: Int)
+  case clearHistory
+  case deleteAllBookmarks(count: Int?)
+  case closeAllTabs(count: Int)
+  case closeOtherTabs(keeping: BrowserTabID, count: Int)
 }
