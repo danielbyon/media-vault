@@ -12,12 +12,12 @@
 /// ``button(_:)``; the equals long press has its own event so it cannot also become an equals button
 /// action.
 public enum CalculatorInput: Equatable, Sendable {
-    /// A persistence retry request that can still cancel an active input policy.
-    case retryPersistence
+  /// A persistence retry request that can still cancel an active input policy.
+  case retryPersistence
 
-    /// A normal calculator button interaction.
-    case button(CalculatorButton)
+  /// A normal calculator button interaction.
+  case button(CalculatorButton)
 
-    /// A long press of the equals control.
-    case longPressEquals
+  /// A long press of the equals control.
+  case longPressEquals
 }

@@ -18,28 +18,23 @@ import UIKit
 /// to attach their windows to the host application's scene.
 @MainActor
 enum UIKitTestSupport {
-    /// Creates a window backed by the host application's first connected window scene.
-    ///
-    /// - Parameter frame: The frame assigned to the test window.
-    /// - Returns: A window that is attached to the host scene but not yet visible; call
-    ///   `makeKeyAndVisible()` when the test needs a visible, key window.
-    /// - Precondition: The calling process has a connected `UIWindowScene`. Fails the
-    ///   test run with an explanatory message when it does not, which is the case for
-    ///   SwiftPM test bundles that run without an application host.
-    static func makeWindow(frame: CGRect) -> UIWindow {
-        guard let windowScene = UIApplication.shared
-            .connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first
-        else {
-            preconditionFailure(
-                "UIKitTestSupport.makeWindow requires an application-hosted test process "
-                    + "with a connected UIWindowScene.",
-            )
-        }
-
-        let window = UIWindow(windowScene: windowScene)
-        window.frame = frame
-        return window
+  /// Creates a window backed by the host application's first connected window scene.
+  ///
+  /// - Parameter frame: The frame assigned to the test window.
+  /// - Returns: A window that is attached to the host scene but not yet visible; call
+  ///   `makeKeyAndVisible()` when the test needs a visible, key window.
+  /// - Precondition: The calling process has a connected `UIWindowScene`. Fails the
+  ///   test run with an explanatory message when it does not, which is the case for
+  ///   SwiftPM test bundles that run without an application host.
+  static func makeWindow(frame: CGRect) -> UIWindow {
+    guard let windowScene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
+      preconditionFailure(
+        "UIKitTestSupport.makeWindow requires an application-hosted test process " + "with a connected UIWindowScene."
+      )
     }
+
+    let window = UIWindow(windowScene: windowScene)
+    window.frame = frame
+    return window
+  }
 }

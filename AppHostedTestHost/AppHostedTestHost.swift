@@ -15,10 +15,4 @@ import SwiftUI
 /// presents no product interface; it exists to own the scene the tests attach their
 /// windows to.
 @main
-struct AppHostedTestHost: App {
-    var body: some Scene {
-        WindowGroup {
-            Color.clear
-        }
-    }
-}
+struct AppHostedTestHost: App { var body: some Scene { WindowGroup { Color.clear } } }
