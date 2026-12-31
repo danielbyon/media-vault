@@ -51,8 +51,46 @@ extension AppHostedUITests {
                 webKitCommands.withValue { $0.append(command) }
             }
 
+            let (configurationResponse, configurationResponseContinuation) = AsyncStream.makeStream(
+                of: VaultCredentialConfiguration?.self,
+                bufferingPolicy: .bufferingNewest(1),
+            )
+            let loadingStore = compositionStore(
+                vault: VaultFeature.State(phase: .loading),
+                defaults: defaults,
+                sessionLoad: sessionLoad,
+                webKitExecute: webKitExecute,
+                loadConfiguration: {
+                    var responseIterator = configurationResponse.makeAsyncIterator()
+                    return await responseIterator.next() ?? nil
+                },
+            )
+            do {
+                let loadingTask = loadingStore.send(.task)
+                defer {
+                    configurationResponseContinuation.finish()
+                }
+                #expect(loadingStore.state.vault.isWorking)
+
+                let (controller, window) = mountRootView(loadingStore)
+                defer {
+                    window.isHidden = true
+                    window.rootViewController = nil
+                }
+                controller.view.layoutIfNeeded()
+
+                #expect(loadingStore.state.vault.phase == .loading)
+                #expect(loadingStore.state.vault.shell.browser.openTabsEntryLifecycle == .notEntered)
+                #expect(!hasBrowserOmnibox(in: controller.view))
+                #expect(loadCount.value == 0)
+                #expect(navigatedURLs(in: webKitCommands.value).isEmpty)
+
+                configurationResponseContinuation.yield(VaultCredentialConfiguration?.none)
+                await loadingTask.finish()
+                #expect(loadingStore.state.vault.phase == .unconfigured)
+            }
+
             let gatedPhases = [
-                VaultFeature.State(phase: .loading),
                 VaultFeature.State(phase: .unconfigured),
                 VaultFeature.State(phase: .locked, configuredKind: .password),
                 VaultFeature.State(phase: .setup),
@@ -227,6 +265,7 @@ private func compositionStore(
     defaults: UserDefaults,
     sessionLoad: @escaping @Sendable () async -> BrowserOpenTabsSessionLoadOutcome = { .missing },
     webKitExecute: @escaping @Sendable (BrowserWebKitCommand) -> Void = { _ in },
+    loadConfiguration: @escaping @Sendable () async throws -> VaultCredentialConfiguration? = { nil },
     libraryLoadAssets: @escaping @Sendable () async throws -> [MediaAsset] = { [] },
     libraryResourceData: @escaping @Sendable (MediaResource) async throws -> Data = { _ in Data() },
     credentialVerify: @escaping @Sendable (String) async -> VaultCredentialVerificationResult = { _ in
@@ -236,7 +275,7 @@ private func compositionStore(
     withDependencies {
         $0.defaultAppStorage = defaults
         $0.uuid = .incrementing
-        $0.vaultCredential.loadConfiguration = { nil }
+        $0.vaultCredential.loadConfiguration = loadConfiguration
         $0.vaultCredential.verify = credentialVerify
         $0.calculatorPersistence.load = { nil }
         $0.calculatorPersistence.save = { _ in }
