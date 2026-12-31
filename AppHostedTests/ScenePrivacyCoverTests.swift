@@ -1294,7 +1294,7 @@ extension AppHostedUITests {
                 if [.dismissal, .finishingDismissal, .dismissalInterruptedByPanel].contains(surface) {
                     #expect(grid.convert(CGPoint.zero, to: host.window).y > restingY)
                 }
-                if surface == .finishingDismissal {
+                if surface == .finishingDismissal || surface == .dismissalInterruptedByPanel {
                     pager.finishDismissal(true)
                 }
                 if surface == .dismissalInterruptedByPanel {
