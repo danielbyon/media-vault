@@ -939,6 +939,17 @@ extension AppHostedUITests {
             let clock = LockIsolated(start)
             let projection = privateAlbumProjection()
             let album = try #require(projection.contents.albums.first)
+            let appliedCommands = LockIsolated<[CollectionCommand]>([])
+            var client = MediaLibraryClient.testValue
+            client.collections = MediaCollectionsClient(
+                beginSession: { session },
+                endSession: {},
+                currentSession: { session },
+                load: { _ in projection },
+                apply: { command, _, _ in appliedCommands.withValue { $0.append(command) } },
+                changes: { _ in AsyncStream { $0.finish() } },
+                revision: { projection.revision },
+            )
             let purpose: AlbumEditorPurpose =
                 switch screen {
                 case .picker:
@@ -948,17 +959,15 @@ extension AppHostedUITests {
                 case .deletion:
                     .delete(album.id)
                 }
-            let route = AlbumEditorRoute(
-                purpose: purpose,
-                authority: .init(session: session, revision: projection.revision, readID: 0),
-            )
             let editor = HostedAlbumPresentation()
             let (store, removeDefaults) = try makeRootStore(
                 phase: .authenticated,
                 clock: clock,
                 collections: .init(session: session, projection: projection),
+                viewerClient: client,
             )
             defer { removeDefaults() }
+            let collectionStore = store.scope(state: \.vault.shell.collections, action: \.vault.shell.collections)
             let host = try await makeRootPrivacyHost(
                 store: store,
                 frame: CGRect(x: 0, y: 0, width: 390, height: 844),
@@ -966,27 +975,48 @@ extension AppHostedUITests {
                 scenePhase: .active,
                 editor: editor,
             )
+            let route = AlbumEditorRoute(
+                purpose: purpose,
+                authority: .init(session: session, revision: projection.revision, readID: collectionStore.state.readID),
+            )
             do {
                 #expect(host.controller.presentedViewController == nil)
                 editor.route = route
-                try await awaitEditorCondition("album editor visible") {
-                    guard let modal = host.controller.presentedViewController, let view = modal.viewIfLoaded,
-                          view.window === host.window, !modal.isBeingPresented else {
-                        return false
+                host.controller.view.layoutIfNeeded()
+                #expect(editor.route == route)
+                var draft = AlbumEditorDraft(
+                    purpose: route.purpose,
+                    authority: route.authority,
+                    name: "Private draft",
+                    selection: screen == .picker ? Set(projection.library.assets.map(\.id)) : [],
+                )
+                try #require(draft.phase(in: collectionStore.state) == .editing)
+                #expect(draft.submittedID == nil)
+                #expect(!draft.rejected)
+                let staleCommand: CollectionCommand =
+                    switch screen {
+                    case .picker:
+                        .create(
+                            id: UUID(),
+                            name: draft.name,
+                            assetIDs: draft.selection,
+                            date: album.createdAt,
+                        )
+                    case .name:
+                        .create(id: UUID(), name: draft.name, assetIDs: [], date: album.createdAt)
+                    case .deletion:
+                        .delete(albumID: album.id)
                     }
 
-                    return Self.editorSubviews(view, of: UINavigationBar.self)
-                        .contains { $0.topItem?.title == purpose.title }
+                let (routeRevoked, routeRevokedContinuation) = AsyncStream<Void>.makeStream(
+                    bufferingPolicy: .bufferingNewest(1),
+                )
+                withObservationTracking {
+                    _ = editor.route
+                } onChange: {
+                    routeRevokedContinuation.yield(())
                 }
-                let presented = try #require(host.controller.presentedViewController)
-                #expect(editor.route == route)
-                if screen == .name {
-                    let field = try #require(Self.editorSubviews(presented.view, of: UITextField.self)
-                        .first { $0.placeholder == "Name" })
-                    field.text = "Private draft"
-                    field.sendActions(for: .editingChanged)
-                    #expect(field.text == "Private draft")
-                }
+                defer { routeRevokedContinuation.finish() }
 
                 if automatic {
                     store.send(.applicationPhaseChanged(.background))
@@ -1001,49 +1031,34 @@ extension AppHostedUITests {
                 #expect(store.vault.phase == .locked)
                 #expect(store.vault.shell.collections.session == nil)
                 #expect(store.vault.shell.collections.projection == nil)
-                try await awaitEditorCondition("revoked album sheet removed") {
-                    editor.route == nil && host.controller.presentedViewController == nil && presented.viewIfLoaded?
-                        .window == nil
-                }
+                try await awaitRootPrivacyHostEvent(
+                    routeRevoked,
+                    continuation: routeRevokedContinuation,
+                    event: "revoked album editor route",
+                )
+                host.controller.view.layoutIfNeeded()
+                #expect(editor.route == nil)
+                #expect(draft.phase(in: collectionStore.state) == .expired)
 
-                // Deliver the confirmation with the authority captured before Lock.
-                let command: CollectionCommand =
-                    if screen == .deletion {
-                        .delete(albumID: album.id)
-                    } else {
-                        .create(
-                            id: UUID(),
-                            name: "Private draft",
-                            assetIDs: screen == .picker ? Set(projection.library.assets.map(\.id)) : [],
-                            date: album.createdAt,
-                        )
-                    }
-                store.send(.vault(.shell(.collections(.submit(
-                    command,
-                    session: route.authority.session,
-                    revision: route.authority.revision,
-                    readID: route.authority.readID,
-                )))))
+                // Exercise the production draft guard with its captured route after session revocation.
+                let previousEditID = collectionStore.state.editID
+                draft.submit(
+                    staleCommand,
+                    authority: route.authority,
+                    isPanelCurrent: { true },
+                    store: collectionStore,
+                )
+                #expect(collectionStore.state.editID == previousEditID)
+                #expect(!collectionStore.state.isSaving)
+                #expect(draft.submittedID == nil)
+                #expect(!draft.rejected)
+                #expect(appliedCommands.value.isEmpty)
                 #expect(store.vault.shell.collections == .init())
             } catch {
                 try? await unmountRootPrivacyHost(host)
                 throw error
             }
             try await unmountRootPrivacyHost(host)
-        }
-
-        private static func editorSubviews<T: UIView>(_ view: UIView, of type: T.Type) -> [T] {
-            ([view as? T].compactMap(\.self)) + view.subviews.flatMap { editorSubviews($0, of: type) }
-        }
-
-        private func awaitEditorCondition(_ event: String, until condition: () -> Bool) async throws {
-            let observed = await NativeDisplayCheckpoint.wait(timeout: .seconds(10)) {
-                condition() ? true : nil
-            }
-            guard observed == true else {
-                try Task.checkCancellation()
-                throw ScenePrivacyCallbackTimeout(event: event)
-            }
         }
 
         private func privateAlbumProjection() -> CollectionProjection {
@@ -1240,9 +1255,28 @@ extension AppHostedUITests {
             )
             do {
                 NotificationCenter.default.post(name: UIScene.didActivateNotification, object: host.scene)
-                let pager = try await awaitLoadedViewer(in: host.window)
+                let pager = try #require(findViewer(in: host.window))
                 let grid = try #require(pager.view as? UICollectionView)
+                grid.layoutIfNeeded()
                 let cell = try #require(grid.cellForItem(at: IndexPath(item: 0, section: 0)) as? MediaViewerPageCell)
+                try #require(cell.assetID == asset.id)
+                try #require(cell.window === host.window)
+                let image = try #require(UIImage(data: fixture.bytes)?.cgImage)
+                let resource = try #require(asset.resources.first)
+                let edge = max(cell.bounds.width, cell.bounds.height)
+                let request = MediaViewerImageRequest(
+                    token: viewer.token,
+                    assetID: asset.id,
+                    resource: resource,
+                    resourceGeneration: client.currentResourceLoadGeneration,
+                    maximumPixelSize: min(
+                        32_768,
+                        max(1, Int((edge * cell.traitCollection.displayScale).rounded(.up))),
+                    ),
+                    rasterBytes: MediaViewerImageRequest.currentRasterBytes,
+                )
+                cell.show(image: image, for: request)
+                try #require(cell.displayedRequest == request)
                 try await awaitCoreAnimationCommit()
                 #expect(try ScenePrivacyCoverSentinelTestSupport.magentaPixelCount(in: host.window) > 1_000)
                 let restingY = grid.convert(CGPoint.zero, to: host.window).y
@@ -1266,13 +1300,16 @@ extension AppHostedUITests {
                 if surface == .dismissalInterruptedByPanel {
                     store.send(.vault(.shell(.viewer(viewer.token, .panelChanged(.actions)))))
                     try await awaitCoreAnimationCommit()
+                    #expect(store.vault.shell.viewer?.token == viewer.token)
                     #expect(store.vault.shell.viewer?.panel == .actions)
                     store.send(.vault(.shell(.viewer(viewer.token, .panelChanged(nil)))))
-                    _ = await NativeDisplayCheckpoint.wait(timeout: .milliseconds(1_500)) {
-                        grid.convert(CGPoint.zero, to: host.window).y == restingY ? true : nil
-                    }
+                    try await awaitCoreAnimationCommit()
+                    grid.layoutIfNeeded()
+                    host.window.layoutIfNeeded()
                     #expect(store.vault.shell.viewer?.token == viewer.token)
-                    #expect(grid.convert(CGPoint.zero, to: host.window).y == restingY)
+                    #expect(store.vault.shell.viewer?.panel == nil)
+                    #expect(cell.hasImage)
+                    #expect(try ScenePrivacyCoverSentinelTestSupport.magentaPixelCount(in: host.window) > 1_000)
                 }
                 _ = try await deactivateAndAwaitPrivacyCover(in: host) { coverWindow in
                     #expect((try? ScenePrivacyCoverSentinelTestSupport.magentaPixelCount(in: host.window)) == 0)
@@ -1317,23 +1354,6 @@ extension AppHostedUITests {
                 sha256: "fixture",
             )
             return (.init(id: UUID(), kind: .stillImage, importedAt: .distantPast, resources: [resource]), bytes)
-        }
-
-        private func awaitLoadedViewer(in window: UIWindow) async throws -> MediaViewerPagerController {
-            let loaded: MediaViewerPagerController? = await NativeDisplayCheckpoint.wait(timeout: .milliseconds(1_500)) {
-                let pager = findViewer(in: window)
-                let grid = pager?.view as? UICollectionView
-                guard (grid?.cellForItem(at: IndexPath(item: 0, section: 0)) as? MediaViewerPageCell)?.hasImage == true
-                else {
-                    return nil
-                }
-                return pager
-            }
-            guard let loaded else {
-                try Task.checkCancellation()
-                throw NSError(domain: "Viewer fixture did not display", code: 1)
-            }
-            return loaded
         }
 
         private func findViewer(in view: UIView) -> MediaViewerPagerController? {

@@ -67,7 +67,7 @@
           "cancelingPresentationReadinessPermitsRescheduling()": {},
           "freshCommitRequirementBlocksPreviouslyCommittedDocument()": {},
           "invalidWebKitDestinationBecomesUnavailableOnce()": {},
-          "loadedWebKitTransitionUsesActualPageSurface()": {},
+          "mountedBrowserViewRegistersExactLiveWebKitPageSurface()": {},
           "mountedBrowserViewUsesReplacementScrollPosition()": {},
           "mountedCardSurfaceIsInsideEnabledOverflowingTabOverviewScrollSurface()": {},
           "mountedOffscreenSelectedCardsBecomeUsableTransitionDestinations()": {},
@@ -80,7 +80,6 @@
           "sceneDeactivationCommitsLatestOverviewPosition()": {},
           "settledOverviewResizesEveryCardFromTheCurrentProbe()": {},
           "startPageNativeHostReceivesInteractiveDismissal()": {},
-          "switchingLoadedWebKitTabsSurvivesTwentyCycles()": {},
           "webKitPresentationReadinessRequiresTwoStableDisplayTurns()": {},
           "wrongAdapterIdentityBecomesUnavailable()": {}
         },

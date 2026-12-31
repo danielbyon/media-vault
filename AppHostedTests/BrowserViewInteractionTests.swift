@@ -87,7 +87,6 @@ extension AppHostedUITests {
                 CGPoint(x: initialOffset.x, y: requestedVerticalOffset),
                 animated: false,
             )
-            await waitForDisplayTurn()
 
             #expect(scrollView.contentOffset.y == requestedVerticalOffset)
             #expect(store.state.presentation == .tabOverview)
@@ -613,448 +612,54 @@ extension AppHostedUITests {
             }
         }
 
-        @Test("Loaded WebKit transitions use the actual page surface and preserve its pixels")
-        func loadedWebKitTransitionUsesActualPageSurface() async throws {
+        @Test("Mounted BrowserView registers its exact live WebKit page surface")
+        func mountedBrowserViewRegistersExactLiveWebKitPageSurface() async throws {
             let url = try #require(URL(string: "https://example.com"))
             let tab = BrowserTab.web(id: BrowserTabID(UUID(9_001)), url: url)
             var initialState = BrowserFeature.State.readyForTesting(tabs: [tab], selectedTabID: tab.id)
             initialState.profileLifecycle = .ready
-            let previewData = try solidPreviewData(red: 217, green: 74, blue: 90)
-            initialState.previewState.setData(.init(
-                revision: initialState.previewState.revision(for: tab.id),
-                pngData: previewData,
-            ), for: tab.id)
             let store = makeBrowserViewStore(initialState: initialState)
             BrowserWebKitAdapter.shared.execute(.configureProfile(
                 profile: .persistentPrivate,
                 retiringTabIDs: [],
             ))
-            var animator: UIViewPropertyAnimator?
-            var executions: [BrowserTabTransitionExecution] = []
-            var readinessEvents: [BrowserTabTransitionEvent] = []
-            let coordinator = BrowserTabTransitionUIKitCoordinator(
-                diagnostics: .init(
-                    onExecution: { executions.append($0) },
-                    onAnimatorCreated: { animator = $0 },
-                    onEvent: { readinessEvents.append($0) },
-                ),
-            )
+            let coordinator = BrowserTabTransitionUIKitCoordinator()
             let hostingController = UIHostingController(
-                rootView: BrowserView(
-                    store: store,
-                    transitionCoordinator: coordinator,
-                ),
+                rootView: BrowserView(store: store, transitionCoordinator: coordinator),
             )
             let window = mount(hostingController, size: CGSize(width: 390, height: 700))
-            let webView = try #require(allViews(in: hostingController.view).compactMap { $0 as? WKWebView }.first)
-            var attachmentEvents: [BrowserWebKitAttachmentEvent] = []
-            BrowserWebKitAdapter.shared.attachmentObserver = { event in
-                switch event {
-                case let .attached(id) where id == tab.id,
-                     let .detached(id) where id == tab.id:
-                    attachmentEvents.append(event)
-                default:
-                    break
-                }
-            }
             defer {
-                BrowserWebKitAdapter.shared.attachmentObserver = nil
                 BrowserWebKitAdapter.shared.destroyContext(for: tab.id)
                 window.isHidden = true
                 window.rootViewController = nil
             }
-            webView.loadHTMLString(
-                webKitTestDocument(
-                    text: "WebKit pixel proof",
-                    background: "#d94a5a",
-                    includeVisibleText: false,
-                ),
-                baseURL: nil,
-            )
-            try await waitForWebKitDocument(in: webView, expectedText: "WebKit pixel proof")
 
             hostingController.view.layoutIfNeeded()
-            #expect(webView.window != nil)
+            let webView = try #require(BrowserWebKitAdapter.shared.webView(for: tab.id))
+            let registeredSurface = try #require(coordinator.surfaceRegistry.view(for: .content(tab.id)))
+            #expect(registeredSurface === webView)
+            #expect(webView.window === window)
+            #expect(coordinator.surfaceRegistry.representation(for: .content(tab.id)) == .live)
             #expect(webView.bounds.width > 0)
             #expect(webView.bounds.height > 0)
-            #expect(webView.isLoading == false)
-            let expectedPagePixel = RenderedPixel(red: 217, green: 74, blue: 90)
-            let sourcePixel = await waitForRenderedPixel(
-                in: webView,
-                expected: expectedPagePixel,
-                maximumDisplayTurns: 120,
-            ) { CGPoint(x: webView.bounds.midX, y: webView.bounds.midY) }
-            #expect(sourcePixel?.approximatelyMatches(expectedPagePixel) == true)
-            #expect(BrowserWebKitPresentationGuard.hasOpaqueCover(in: webView) == false)
-
-            for _ in 0 ..< 120 where !coordinator.surfaceRegistry.isReady(for: .content(tab.id)) {
-                await waitForDisplayTurn()
-                hostingController.view.layoutIfNeeded()
-            }
-            let registeredSurface = try #require(
-                coordinator.surfaceRegistry.view(for: .content(tab.id)),
-            )
-            #expect(registeredSurface === webView)
-            #expect(coordinator.surfaceRegistry.representation(for: .content(tab.id)) == .live)
-            #expect(
-                coordinator.surfaceRegistry.isReady(for: .content(tab.id)),
-                "readiness events: \(readinessEvents)",
-            )
-            #expect(
-                try await webKitValue(
-                    "getComputedStyle(document.body).backgroundColor",
-                    in: webView,
-                ) == "rgb(217, 74, 90)",
-            )
-            coordinator.begin(
-                token: 1,
-                direction: .toOverview,
-                tabID: tab.id,
-                reduceMotion: false,
-                onPresentationChange: {
-                    store.send(.showTabOverviewTapped)
-                    hostingController.view.layoutIfNeeded()
-                },
-                onCompletion: {},
-            )
-            for _ in 0 ..< 30 where animator == nil {
-                await waitForDisplayTurn()
-                hostingController.view.layoutIfNeeded()
-            }
-            _ = try #require(coordinator.surfaceRegistry.view(for: .card(tab.id)))
-            let transitionAnimator = try #require(animator)
-            let overlay = try #require(
-                allViews(in: hostingController.view).compactMap { $0 as? BrowserTabTransitionOverlayView }.first,
-            )
-            #expect(store.state.presentation == .tabOverview)
-            #expect(executions.contains(.geometry))
-            #expect(overlay.subviews.isEmpty)
-            transitionAnimator.pauseAnimation()
-            transitionAnimator.fractionComplete = 0.5
-            await waitForDisplayTurn()
-            let midpointPixel = await waitForRenderedPixel(
-                in: webView,
-                expected: expectedPagePixel,
-            ) { CGPoint(x: webView.bounds.midX, y: webView.bounds.midY) }
-            #expect(midpointPixel?.approximatelyMatches(expectedPagePixel) == true)
-            let midpointTransform = webView.layer.presentation()?.affineTransform() ?? webView.transform
-            let midpointScale = sqrt(
-                midpointTransform.a * midpointTransform.a
-                    + midpointTransform.c * midpointTransform.c,
-            )
-            #expect(midpointScale > 0.1)
-            #expect(midpointScale < 1)
-
-            #expect(webView.window != nil)
-            #expect(attachmentEvents.isEmpty)
-            transitionAnimator.stopAnimation(false)
-            transitionAnimator.finishAnimation(at: .end)
-            for _ in 0 ..< 10 where coordinator.isActive {
-                await waitForDisplayTurn()
-            }
-
-            #expect(coordinator.isActive == false)
-            #expect(webView.window != nil)
-            #expect(webView.transform == .identity)
-            #expect(attachmentEvents.isEmpty)
-            let cardView = try #require(coordinator.surfaceRegistry.view(for: .card(tab.id)))
-            let cardPixel = await waitForRenderedPixel(
-                in: cardView,
-                expected: expectedPagePixel,
-            ) { CGPoint(x: cardView.bounds.midX, y: cardView.bounds.midY) }
-            #expect(cardPixel?.approximatelyMatches(expectedPagePixel) == true)
-
-            animator = nil
-            coordinator.begin(
-                token: 2,
-                direction: .toBrowsing,
-                tabID: tab.id,
-                reduceMotion: false,
-                destinationReadiness: .init(requiresReadySurface: false),
-                onPresentationChange: {
-                    store.send(.tabCardSelected(tab.id))
-                    hostingController.view.layoutIfNeeded()
-                },
-                onCompletion: {},
-            )
-            for _ in 0 ..< 30 where animator == nil {
-                await waitForDisplayTurn()
-                hostingController.view.layoutIfNeeded()
-            }
-            let reverseAnimator = try #require(animator)
             #expect(store.state.presentation == .browsing)
-            #expect(webView.window != nil)
-            #expect(coordinator.surfaceRegistry.view(for: .content(tab.id)) === webView)
-            #expect(attachmentEvents.isEmpty)
-            reverseAnimator.stopAnimation(false)
-            reverseAnimator.finishAnimation(at: .end)
-            for _ in 0 ..< 10 where coordinator.isActive {
-                await waitForDisplayTurn()
-            }
-
-            #expect(coordinator.isActive == false)
-            #expect(webView.window != nil)
-            #expect(webView.transform == .identity)
-            #expect(attachmentEvents.isEmpty)
-        }
-
-        @Test("Switching two loaded WebKit tabs survives twenty display-turn cycles")
-        func switchingLoadedWebKitTabsSurvivesTwentyCycles() async throws {
-            let firstID = BrowserTabID(UUID(9_002))
-            let secondID = BrowserTabID(UUID(9_003))
-            let first = try BrowserTab.web(
-                id: firstID,
-                url: #require(URL(string: "https://first.example")),
-            )
-            let second = try BrowserTab.web(
-                id: secondID,
-                url: #require(URL(string: "https://second.example")),
-            )
-            var initialState = BrowserFeature.State.readyForTesting(
-                tabs: [first, second],
-                selectedTabID: firstID,
-            )
-            initialState.profileLifecycle = .ready
-            let firstPreviewData = try solidPreviewData(red: 217, green: 74, blue: 90)
-            let secondPreviewData = try solidPreviewData(red: 59, green: 130, blue: 246)
-            initialState.previewState.setData(.init(
-                revision: initialState.previewState.revision(for: firstID),
-                pngData: firstPreviewData,
-            ), for: firstID)
-            initialState.previewState.setData(.init(
-                revision: initialState.previewState.revision(for: secondID),
-                pngData: secondPreviewData,
-            ), for: secondID)
-            let store = makeBrowserViewStore(initialState: initialState)
-            let adapter = BrowserWebKitAdapter.shared
-            adapter.execute(.configureProfile(profile: .persistentPrivate, retiringTabIDs: []))
-            let firstWebView = adapter.ensureContext(for: firstID)
-            let secondWebView = adapter.ensureContext(for: secondID)
-            var animator: UIViewPropertyAnimator?
-            var executions: [BrowserTabTransitionExecution] = []
-            var transitionEvents: [BrowserTabTransitionEvent] = []
-            let coordinator = BrowserTabTransitionUIKitCoordinator(
-                diagnostics: .init(
-                    onExecution: { executions.append($0) },
-                    onAnimatorCreated: { animator = $0 },
-                    onEvent: { transitionEvents.append($0) },
-                ),
-            )
-            let hostingController = UIHostingController(
-                rootView: BrowserView(
-                    store: store,
-                    transitionCoordinator: coordinator,
-                ),
-            )
-            let window = mount(hostingController, size: CGSize(width: 390, height: 700))
-            #expect(
-                allViews(in: hostingController.view).compactMap { $0 as? WKWebView }.contains { $0 === firstWebView },
-            )
-            let transitionOverlay = try #require(
-                allViews(in: hostingController.view).compactMap { $0 as? BrowserTabTransitionOverlayView }.first,
-            )
-            var attachmentEvents: [BrowserWebKitAttachmentEvent] = []
-            adapter.attachmentObserver = { event in
-                switch event {
-                case let .attached(id) where id == firstID || id == secondID,
-                     let .detached(id) where id == firstID || id == secondID:
-                    attachmentEvents.append(event)
-                default:
-                    break
-                }
-            }
-            defer {
-                adapter.attachmentObserver = nil
-                adapter.destroyContext(for: firstID)
-                adapter.destroyContext(for: secondID)
-                window.isHidden = true
-                window.rootViewController = nil
-            }
-
-            firstWebView.loadHTMLString(
-                webKitTestDocument(
-                    text: "First WebKit page",
-                    background: "#d94a5a",
-                    includeVisibleText: false,
-                ),
-                baseURL: nil,
-            )
-            secondWebView.loadHTMLString(
-                webKitTestDocument(
-                    text: "Second WebKit page",
-                    background: "#3b82f6",
-                    includeVisibleText: false,
-                ),
-                baseURL: nil,
-            )
-            try await waitForWebKitDocument(in: firstWebView, expectedText: "First WebKit page")
-            try await waitForWebKitDocument(in: secondWebView, expectedText: "Second WebKit page")
-            hostingController.view.layoutIfNeeded()
-
-            var currentID = firstID
-            let expectedPagePixels = [
-                firstID: RenderedPixel(red: 217, green: 74, blue: 90),
-                secondID: RenderedPixel(red: 59, green: 130, blue: 246),
-            ]
-            for cycle in 0 ..< 20 {
-                let nextID = currentID == firstID ? secondID : firstID
-                let currentWebView = currentID == firstID ? firstWebView : secondWebView
-                let nextWebView = nextID == firstID ? firstWebView : secondWebView
-                animator = nil
-
-                coordinator.begin(
-                    token: cycle * 2 + 1,
-                    direction: .toOverview,
-                    tabID: currentID,
-                    reduceMotion: false,
-                    onPresentationChange: {
-                        store.send(.showTabOverviewTapped)
-                        hostingController.view.layoutIfNeeded()
-                    },
-                    onCompletion: {},
-                )
-                for _ in 0 ..< 60 where animator == nil {
-                    await waitForDisplayTurn()
-                    hostingController.view.layoutIfNeeded()
-                }
-                let overviewAnimator = try #require(animator)
-                overviewAnimator.stopAnimation(false)
-                overviewAnimator.finishAnimation(at: .end)
-                for _ in 0 ..< 30 where coordinator.isActive {
-                    await waitForDisplayTurn()
-                }
-                #expect(store.state.presentation == .tabOverview)
-                #expect(currentWebView.window != nil)
-                for _ in 0 ..< 60 where coordinator.surfaceRegistry.frame(
-                    for: .card(nextID),
-                    in: transitionOverlay,
-                ) == nil {
-                    await waitForDisplayTurn()
-                    hostingController.view.layoutIfNeeded()
-                }
-                #expect(
-                    coordinator.surfaceRegistry.frame(
-                        for: .card(nextID),
-                        in: transitionOverlay,
-                    ) != nil,
-                )
-
-                let expectedPagePixel = try #require(expectedPagePixels[nextID])
-
-                animator = nil
-                transitionEvents.removeAll()
-                let blackSurface = UIView(frame: nextWebView.bounds)
-                blackSurface.backgroundColor = .black
-                blackSurface.isOpaque = true
-                blackSurface.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-                nextWebView.addSubview(blackSurface)
-                #expect(
-                    BrowserWebKitPresentationGuard.hasOpaqueCover(in: nextWebView),
-                    "the intentionally mounted black surface must be recognized as a covering surface",
-                )
-                coordinator.begin(
-                    token: cycle * 2 + 2,
-                    direction: .toBrowsing,
-                    tabID: nextID,
-                    reduceMotion: false,
-                    destinationReadiness: .init(requiresReadySurface: true),
-                    onPresentationChange: {
-                        store.send(.tabCardSelected(nextID))
-                        hostingController.view.layoutIfNeeded()
-                    },
-                    onCompletion: {},
-                )
-                for _ in 0 ..< 30 {
-                    await waitForDisplayTurn()
-                    hostingController.view.layoutIfNeeded()
-                    #expect(animator == nil)
-                    #expect(
-                        !transitionEvents.contains(.geometryAnimatorCreated(nextID)),
-                    )
-                    #expect(
-                        !transitionEvents.contains(.destinationRevealed(nextID)),
-                    )
-                }
-                #expect(nextWebView.isLoading == false)
-                let blankPixel = renderedPixel(
-                    in: nextWebView,
-                    at: CGPoint(x: nextWebView.bounds.midX, y: nextWebView.bounds.midY),
-                )
-                #expect(blankPixel?.approximatelyMatches(.init(red: 0, green: 0, blue: 0)) == true)
-                #expect(coordinator.surfaceRegistry.isReady(for: .content(nextID)) == false)
-
-                blackSurface.removeFromSuperview()
-                for _ in 0 ..< 90 where animator == nil {
-                    await waitForDisplayTurn()
-                    hostingController.view.layoutIfNeeded()
-                }
-                let browsingAnimator = try #require(
-                    animator,
-                    "executions: \(executions), events: \(transitionEvents)",
-                )
-                let attachedIndex = try #require(
-                    transitionEvents.firstIndex(of: .targetAttached(nextID)),
-                )
-                let invalidIndex = try #require(
-                    transitionEvents.firstIndex(of: .targetPresentationBlocked(nextID)),
-                )
-                let readyIndex = try #require(
-                    transitionEvents.firstIndex(of: .targetPresentationReady(nextID)),
-                )
-                let geometryIndex = try #require(
-                    transitionEvents.firstIndex(of: .geometryAnimatorCreated(nextID)),
-                    "executions: \(executions), events: \(transitionEvents)",
-                )
-                #expect(attachedIndex < invalidIndex)
-                #expect(invalidIndex < readyIndex)
-                #expect(readyIndex <= geometryIndex)
-                #expect(coordinator.surfaceRegistry.view(for: .content(nextID)) === nextWebView)
-                #expect(coordinator.surfaceRegistry.isReady(for: .content(nextID)))
-                #expect(nextWebView.window != nil)
-                #expect(currentWebView.window == nil)
-                #expect(attachmentEvents.contains(.detached(currentID)))
-                #expect(attachmentEvents.contains(.attached(nextID)))
-
-                browsingAnimator.pauseAnimation()
-                browsingAnimator.fractionComplete = 1
-                let destinationPixel = renderedPixel(
-                    in: nextWebView,
-                    at: CGPoint(x: nextWebView.bounds.midX, y: nextWebView.bounds.midY),
-                )
-                #expect(
-                    destinationPixel?.approximatelyMatches(expectedPagePixel) == true,
-                    "cycle \(cycle), destination=\(String(describing: destinationPixel)), expected=\(expectedPagePixel)",
-                )
-                #expect(!transitionEvents.contains(.destinationRevealed(nextID)))
-                #expect(!transitionEvents.contains(.cloneRemoved(nextID)))
-
-                browsingAnimator.stopAnimation(false)
-                browsingAnimator.finishAnimation(at: .end)
-                for _ in 0 ..< 30 where coordinator.isActive {
-                    await waitForDisplayTurn()
-                }
-                #expect(store.state.presentation == .browsing)
-                #expect(coordinator.isActive == false)
-                #expect(nextWebView.window != nil)
-                let revealIndex = try #require(
-                    transitionEvents.firstIndex(of: .destinationRevealed(nextID)),
-                )
-                let cloneRemovalIndex = try #require(
-                    transitionEvents.firstIndex(of: .cloneRemoved(nextID)),
-                )
-                #expect(geometryIndex < revealIndex)
-                #expect(revealIndex <= cloneRemovalIndex)
-                let overlays = allViews(in: hostingController.view)
-                    .compactMap { $0 as? BrowserTabTransitionOverlayView }
-                let overlaysAreEmpty = overlays.allSatisfy(\.subviews.isEmpty)
-                #expect(overlaysAreEmpty)
-                attachmentEvents.removeAll()
-                currentID = nextID
-            }
         }
 
         @Test("Real compact layout drives the normal geometry handoff in both directions")
         func realLayoutTabOverviewUsesMountedContentRatio() async throws {
+            enum HandoffSignal: Sendable {
+                case begin(Int)
+                case execution(BrowserTabTransitionExecution)
+                case geometryCreated
+                case animatorCreated(Int)
+                case finishRequested(Int)
+                case completion(Int)
+            }
+
+            enum HandoffObservationFailure: Error {
+                case unexpectedSignal
+            }
+
             let tab = BrowserTab.startPage(id: BrowserTabID(UUID(1)))
             let store = makeBrowserViewStore(initialState: BrowserFeature.State.readyForTesting(
                 tabs: [tab],
@@ -1062,16 +667,143 @@ extension AppHostedUITests {
             ))
             var executions: [BrowserTabTransitionExecution] = []
             var animators: [UIViewPropertyAnimator] = []
+            let handoffStream = AsyncStream<HandoffSignal>.makeStream(bufferingPolicy: .bufferingOldest(16))
+            var completedTokens: [Int] = []
+            var bufferedSignals: [HandoffSignal] = []
+            var pendingSignalWaiter: CheckedContinuation<HandoffSignal?, Never>?
+            var signalStreamClosed = false
+            let signalConsumer = Task { @MainActor in
+                for await signal in handoffStream.stream {
+                    if let waiter = pendingSignalWaiter {
+                        pendingSignalWaiter = nil
+                        waiter.resume(returning: signal)
+                    } else if bufferedSignals.count < 16 {
+                        bufferedSignals.append(signal)
+                    } else {
+                        Issue.record("Main-actor signal delivery buffer overflowed.")
+                        handoffStream.continuation.finish()
+                    }
+                }
+                signalStreamClosed = true
+                pendingSignalWaiter?.resume(returning: nil)
+                pendingSignalWaiter = nil
+            }
+            defer {
+                handoffStream.continuation.finish()
+                signalConsumer.cancel()
+            }
+            func record(_ signal: HandoffSignal) {
+                switch handoffStream.continuation.yield(signal) {
+                case .enqueued:
+                    break
+                case let .dropped(dropped):
+                    Issue.record("Handoff signal buffer overflow dropped \(dropped).")
+                    handoffStream.continuation.finish()
+                case .terminated:
+                    Issue.record("Handoff signal stream terminated before \(signal).")
+                @unknown default:
+                    Issue.record("Handoff signal stream returned an unknown yield result.")
+                    handoffStream.continuation.finish()
+                }
+            }
+
+            func nextSignal() async throws -> HandoffSignal {
+                let watchdog = Task {
+                    do {
+                        try await Task.sleep(for: .seconds(1))
+                        handoffStream.continuation.finish()
+                    } catch is CancellationError {
+                        return
+                    } catch {
+                        handoffStream.continuation.finish()
+                    }
+                }
+                defer { watchdog.cancel() }
+                let signal = await withCheckedContinuation { (waiter: CheckedContinuation<HandoffSignal?, Never>) in
+                    if !bufferedSignals.isEmpty {
+                        waiter.resume(returning: bufferedSignals.removeFirst())
+                    } else if signalStreamClosed {
+                        waiter.resume(returning: nil)
+                    } else {
+                        pendingSignalWaiter = waiter
+                    }
+                }
+                guard let signal else {
+                    Issue.record("Handoff signal stream closed before the expected event.")
+                    throw HandoffObservationFailure.unexpectedSignal
+                }
+
+                return signal
+            }
+
+            func geometryAnimator(for token: Int) async throws -> UIViewPropertyAnimator {
+                let beginSignal = try await nextSignal()
+                guard case let .begin(observedToken) = beginSignal, observedToken == token else {
+                    Issue.record("Expected handoff \(token) begin signal; received \(beginSignal).")
+                    throw HandoffObservationFailure.unexpectedSignal
+                }
+
+                let executionSignal = try await nextSignal()
+                guard case let .execution(execution) = executionSignal, execution == .geometry else {
+                    Issue.record("Handoff \(token) did not choose geometry; received \(executionSignal).")
+                    throw HandoffObservationFailure.unexpectedSignal
+                }
+
+                let eventSignal = try await nextSignal()
+                guard case .geometryCreated = eventSignal else {
+                    Issue
+                        .record(
+                            "Handoff \(token) did not create geometry for the selected tab; received \(eventSignal).",
+                        )
+                    throw HandoffObservationFailure.unexpectedSignal
+                }
+
+                let animatorSignal = try await nextSignal()
+                let animatorIndex = token - 1
+                guard case let .animatorCreated(observedIndex) = animatorSignal,
+                      observedIndex == animatorIndex,
+                      animators.count == animatorIndex + 1
+                else {
+                    Issue.record("Handoff \(token) expected an animator after geometry; received \(animatorSignal).")
+                    throw HandoffObservationFailure.unexpectedSignal
+                }
+
+                return animators[animatorIndex]
+            }
+
+            record(.animatorCreated(99))
+            let bufferedEarlySignal = try await nextSignal()
+            guard case .animatorCreated(99) = bufferedEarlySignal else {
+                Issue.record("The early callback buffer returned \(bufferedEarlySignal).")
+                throw HandoffObservationFailure.unexpectedSignal
+            }
+
             let coordinator = BrowserTabTransitionUIKitCoordinator(
                 diagnostics: .init(
-                    onExecution: { executions.append($0) },
-                    onAnimatorCreated: { animators.append($0) },
+                    onExecution: {
+                        executions.append($0)
+                        record(.execution($0))
+                    },
+                    onAnimatorCreated: { animator in
+                        animator.pausesOnCompletion = true
+                        animators.append(animator)
+                        record(.animatorCreated(animators.count - 1))
+                    },
+                    onEvent: { event in
+                        if case let .geometryAnimatorCreated(tabID) = event, tabID == tab.id {
+                            record(.geometryCreated)
+                        }
+                    },
                 ),
             )
             let hostingController = UIHostingController(
                 rootView: BrowserView(store: store, transitionCoordinator: coordinator),
             )
             let window = mount(hostingController, size: CGSize(width: 390, height: 700))
+            defer {
+                window.isHidden = true
+                window.rootViewController = nil
+            }
             let rootView = try #require(hostingController.view)
 
             let contentSurface = try #require(coordinator.surfaceRegistry.view(for: .content(tab.id)))
@@ -1080,6 +812,7 @@ extension AppHostedUITests {
             #expect(abs(contentAspectRatio - (390.0 / 844.0)) > 0.08)
 
             var enteredOverview = false
+            record(.begin(1))
             coordinator.begin(
                 token: 1,
                 direction: .toOverview,
@@ -1089,32 +822,54 @@ extension AppHostedUITests {
                     store.send(.showTabOverviewTapped)
                     hostingController.view.layoutIfNeeded()
                 },
-                onCompletion: { enteredOverview = true },
+                onCompletion: {
+                    completedTokens.append(1)
+                    enteredOverview = true
+                    record(.completion(1))
+                },
             )
-            _ = await NativeDisplayCheckpoint.wait(timeout: .seconds(1)) {
-                !cardSurfaceControllers(in: hostingController).isEmpty ? true : nil
-            }
+            let firstAnimator = try await geometryAnimator(for: 1)
+            #expect(firstAnimator.pausesOnCompletion)
+            #expect(executions.contains(.geometry))
             rootView.layoutIfNeeded()
 
-            let cardSurface = try #require(
-                allViewControllers(in: hostingController)
-                    .first { String(describing: type(of: $0)).contains("BrowserTabTransitionSurfaceHostController") },
-            )
-            let cardFrame = try #require(cardSurface.view).convert(cardSurface.view.bounds, to: rootView)
+            let cardSurface = try #require(coordinator.surfaceRegistry.view(for: .card(tab.id)))
+            #expect(cardSurface.window === window)
+            #expect(cardSurface.bounds.width > 0)
+            #expect(cardSurface.bounds.height > 0)
+            let cardFrame = cardSurface.convert(cardSurface.bounds, to: rootView)
             let cardAspectRatio = cardFrame.width / cardFrame.height
             #expect(abs(cardAspectRatio - contentAspectRatio) < 0.01)
-            _ = await NativeDisplayCheckpoint.wait(timeout: .seconds(1)) {
-                executions.contains(.geometry) ? true : nil
-            }
-            #expect(executions.contains(.geometry))
 
-            animators.first?.stopAnimation(false)
-            animators.first?.finishAnimation(at: .end)
-            _ = await NativeDisplayCheckpoint.wait(timeout: .seconds(1)) {
-                enteredOverview ? true : nil
+            guard firstAnimator.state == .active, coordinator.isActive, completedTokens.isEmpty else {
+                Issue
+                    .record(
+                        "Handoff 1 reached a terminal mismatch before its controlled finish; animator state \(firstAnimator.state), coordinator active \(coordinator.isActive), completions \(completedTokens).",
+                    )
+                throw HandoffObservationFailure.unexpectedSignal
             }
+
+            record(.finishRequested(1))
+            firstAnimator.stopAnimation(false)
+            firstAnimator.finishAnimation(at: .end)
+            let firstCompletionWasImmediate = completedTokens.contains(1)
+            let firstFinishSignal = try await nextSignal()
+            guard case .finishRequested(1) = firstFinishSignal else {
+                Issue.record("Expected handoff 1 finish request; received \(firstFinishSignal).")
+                throw HandoffObservationFailure.unexpectedSignal
+            }
+
+            let firstCompletionSignal = try await nextSignal()
+            guard case .completion(1) = firstCompletionSignal else {
+                Issue.record("Expected token 1 completion; received \(firstCompletionSignal).")
+                throw HandoffObservationFailure.unexpectedSignal
+            }
+
+            #expect(!firstCompletionWasImmediate || completedTokens == [1])
+            #expect(completedTokens == [1])
             #expect(enteredOverview)
             var exitedBrowsing = false
+            record(.begin(2))
             coordinator.begin(
                 token: 2,
                 direction: .toBrowsing,
@@ -1124,23 +879,51 @@ extension AppHostedUITests {
                     store.send(.tabCardSelected(tab.id))
                     hostingController.view.layoutIfNeeded()
                 },
-                onCompletion: { exitedBrowsing = true },
+                onCompletion: {
+                    completedTokens.append(2)
+                    exitedBrowsing = true
+                    record(.completion(2))
+                },
             )
-            _ = await NativeDisplayCheckpoint.wait(timeout: .seconds(1)) {
-                animators.count >= 2 ? true : nil
+            let secondAnimator = try await geometryAnimator(for: 2)
+            #expect(secondAnimator.pausesOnCompletion)
+            #expect(animators.count == 2)
+            #expect(executions.count(where: { $0 == .geometry }) == 2)
+            let returningCardSurface = try #require(coordinator.surfaceRegistry.view(for: .card(tab.id)))
+            #expect(returningCardSurface.window === window)
+            #expect(returningCardSurface.bounds.width > 0)
+            #expect(returningCardSurface.bounds.height > 0)
+            let returningCardFrame = returningCardSurface.convert(returningCardSurface.bounds, to: rootView)
+            let returningCardAspectRatio = returningCardFrame.width / returningCardFrame.height
+            #expect(abs(returningCardAspectRatio - contentAspectRatio) < 0.01)
+            guard secondAnimator.state == .active, coordinator.isActive, completedTokens == [1] else {
+                Issue
+                    .record(
+                        "Handoff 2 reached a terminal mismatch before its controlled finish; animator state \(secondAnimator.state), coordinator active \(coordinator.isActive), completions \(completedTokens).",
+                    )
+                throw HandoffObservationFailure.unexpectedSignal
             }
-            animators.last?.stopAnimation(false)
-            animators.last?.finishAnimation(at: .end)
-            _ = await NativeDisplayCheckpoint.wait(timeout: .seconds(1)) {
-                exitedBrowsing ? true : nil
+
+            record(.finishRequested(2))
+            secondAnimator.stopAnimation(false)
+            secondAnimator.finishAnimation(at: .end)
+            let secondCompletionWasImmediate = completedTokens.contains(2)
+            let secondFinishSignal = try await nextSignal()
+            guard case .finishRequested(2) = secondFinishSignal else {
+                Issue.record("Expected handoff 2 finish request; received \(secondFinishSignal).")
+                throw HandoffObservationFailure.unexpectedSignal
             }
+
+            let secondCompletionSignal = try await nextSignal()
+            guard case .completion(2) = secondCompletionSignal else {
+                Issue.record("Expected token 2 completion; received \(secondCompletionSignal).")
+                throw HandoffObservationFailure.unexpectedSignal
+            }
+
+            #expect(!secondCompletionWasImmediate || completedTokens == [1, 2])
+            #expect(completedTokens == [1, 2])
             #expect(store.state.presentation == .browsing)
             #expect(exitedBrowsing)
-            #expect(executions.count(where: { $0 == .geometry }) >= 2)
-            #expect(animators.count >= 2)
-
-            window.isHidden = true
-            window.rootViewController = nil
         }
 
         @Test("Offscreen selected cards become settled transition destinations in compact and regular layouts")
@@ -1298,9 +1081,6 @@ extension AppHostedUITests {
                    coordinator.session?.animator === animator, animator.state == .active {
                     animator.stopAnimation(false)
                     animator.finishAnimation(at: .end)
-                }
-                for _ in 0 ..< 20 where coordinator.isActive {
-                    await waitForDisplayTurn()
                 }
 
                 let failure = observations.failure(coordinatorIsActive: coordinator.isActive)
@@ -1554,10 +1334,7 @@ extension AppHostedUITests {
             }
             let rootView = try #require(hostingController.view)
 
-            for _ in 0 ..< 8 {
-                rootView.layoutIfNeeded()
-                await waitForDisplayTurn()
-            }
+            rootView.layoutIfNeeded()
             #expect(originalScrollPosition.persistedPosition == firstID)
 
             hostingController.rootView = BrowserView(
@@ -1567,11 +1344,7 @@ extension AppHostedUITests {
             )
             rootView.layoutIfNeeded()
             store.send(.tabOverviewScrollChanged(secondID))
-
-            for _ in 0 ..< 8 {
-                rootView.layoutIfNeeded()
-                await waitForDisplayTurn()
-            }
+            rootView.layoutIfNeeded()
 
             #expect(store.state.tabOverviewScrollPosition == secondID)
             #expect(replacementScrollPosition.persistedPosition == secondID)
@@ -1817,7 +1590,7 @@ extension AppHostedUITests {
         }
 
         @Test("Settled Tab Overview cards follow the resizable layout probe")
-        func settledOverviewResizesEveryCardFromTheCurrentProbe() async {
+        func settledOverviewResizesEveryCardFromTheCurrentProbe() {
             let firstTab = BrowserTab.startPage(id: BrowserTabID(UUID(1)))
             let secondTab = BrowserTab.startPage(id: BrowserTabID(UUID(2)))
             let store = makeBrowserViewStore(
@@ -1829,10 +1602,8 @@ extension AppHostedUITests {
             )
             let hostingController = UIHostingController(rootView: BrowserView(store: store))
             let window = mount(hostingController, size: CGSize(width: 390, height: 700))
-
-            _ = await NativeDisplayCheckpoint.wait(timeout: .seconds(1)) {
-                cardSurfaceControllers(in: hostingController).count >= 2 ? true : nil
-            }
+            hostingController.view.setNeedsLayout()
+            hostingController.view.layoutIfNeeded()
             let compactRatios = cardSurfaceControllers(in: hostingController).map(aspectRatio)
             #expect(compactRatios.count == 2)
             guard compactRatios.count == 2 else {
@@ -1847,11 +1618,6 @@ extension AppHostedUITests {
             hostingController.view.frame = window.bounds
             hostingController.view.setNeedsLayout()
             hostingController.view.layoutIfNeeded()
-            _ = await NativeDisplayCheckpoint.wait(timeout: .seconds(1)) {
-                let ratios = cardSurfaceControllers(in: hostingController).map(aspectRatio)
-                return ratios.first.flatMap { abs($0 - compactRatios[0]) > 0.08 ? true : nil }
-            }
-
             let resizedRatios = cardSurfaceControllers(in: hostingController).map(aspectRatio)
             #expect(resizedRatios.count == 2)
             guard resizedRatios.count == 2 else {

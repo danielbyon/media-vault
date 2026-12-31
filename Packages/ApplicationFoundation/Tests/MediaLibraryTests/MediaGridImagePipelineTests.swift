@@ -213,11 +213,12 @@ struct MediaGridImagePipelineTests {
         )
         collectionView.layoutIfNeeded()
 
-        let itemCount = await NativeDisplayCheckpoint.wait(timeout: .seconds(1)) {
-            let count = collectionView.numberOfItems(inSection: 0)
-            return count == assets.count ? count : nil
-        }
-        try #require(itemCount == assets.count)
+        try #require(collectionView.numberOfSections == 1)
+        try #require(collectionView.numberOfItems(inSection: 0) == assets.count)
+        let diffableSource = try #require(
+            collectionView.dataSource as? UICollectionViewDiffableDataSource<Int, UUID>,
+        )
+        #expect(diffableSource.snapshot().itemIdentifiers == assets.map(\.id))
 
         let indexPaths = assets.indices.map { IndexPath(item: $0, section: 0) }
         coordinator.collectionView(collectionView, prefetchItemsAt: indexPaths)

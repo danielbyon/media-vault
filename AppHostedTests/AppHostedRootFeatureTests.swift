@@ -51,8 +51,46 @@ extension AppHostedUITests {
                 webKitCommands.withValue { $0.append(command) }
             }
 
+            let (configurationResponse, configurationResponseContinuation) = AsyncStream.makeStream(
+                of: VaultCredentialConfiguration?.self,
+                bufferingPolicy: .bufferingNewest(1),
+            )
+            let loadingStore = compositionStore(
+                vault: VaultFeature.State(phase: .loading),
+                defaults: defaults,
+                sessionLoad: sessionLoad,
+                webKitExecute: webKitExecute,
+                loadConfiguration: {
+                    var responseIterator = configurationResponse.makeAsyncIterator()
+                    return await responseIterator.next() ?? nil
+                },
+            )
+            do {
+                let loadingTask = loadingStore.send(.task)
+                defer {
+                    configurationResponseContinuation.finish()
+                }
+                #expect(loadingStore.state.vault.isWorking)
+
+                let (controller, window) = mountRootView(loadingStore)
+                defer {
+                    window.isHidden = true
+                    window.rootViewController = nil
+                }
+                controller.view.layoutIfNeeded()
+
+                #expect(loadingStore.state.vault.phase == .loading)
+                #expect(loadingStore.state.vault.shell.browser.openTabsEntryLifecycle == .notEntered)
+                #expect(!hasBrowserOmnibox(in: controller.view))
+                #expect(loadCount.value == 0)
+                #expect(navigatedURLs(in: webKitCommands.value).isEmpty)
+
+                configurationResponseContinuation.yield(VaultCredentialConfiguration?.none)
+                await loadingTask.finish()
+                #expect(loadingStore.state.vault.phase == .unconfigured)
+            }
+
             let gatedPhases = [
-                VaultFeature.State(phase: .loading),
                 VaultFeature.State(phase: .unconfigured),
                 VaultFeature.State(phase: .locked, configuredKind: .password),
                 VaultFeature.State(phase: .setup),
@@ -65,8 +103,10 @@ extension AppHostedUITests {
                     sessionLoad: sessionLoad,
                     webKitExecute: webKitExecute,
                 )
+                await store.send(.task).finish()
+                #expect(store.state.vault.shell.browser.openTabsEntryLifecycle == .notEntered)
                 let (controller, window) = mountRootView(store)
-                await settle(controller)
+                controller.view.layoutIfNeeded()
 
                 #expect(!hasBrowserOmnibox(in: controller.view))
                 #expect(loadCount.value == 0)
@@ -84,8 +124,10 @@ extension AppHostedUITests {
                 sessionLoad: sessionLoad,
                 webKitExecute: webKitExecute,
             )
+            await beforeBrowserEntry.send(.task).finish()
+            #expect(beforeBrowserEntry.state.vault.shell.browser.openTabsEntryLifecycle == .notEntered)
             let (shellController, shellWindow) = mountRootView(beforeBrowserEntry)
-            await settle(shellController)
+            shellController.view.layoutIfNeeded()
             #expect(!hasBrowserOmnibox(in: shellController.view))
             #expect(loadCount.value == 0)
             #expect(navigatedURLs(in: webKitCommands.value).isEmpty)
@@ -99,14 +141,30 @@ extension AppHostedUITests {
                 sessionLoad: sessionLoad,
                 webKitExecute: webKitExecute,
             )
+            let browserEntryUpdates = AsyncStream.makeStream(of: RootFeature.State.self)
+            let browserEntryObservation = browserEntry.publisher.sink { state in
+                browserEntryUpdates.continuation.yield(state)
+            }
+            defer {
+                browserEntryObservation.cancel()
+                browserEntryUpdates.continuation.finish()
+            }
             let (browserController, browserWindow) = mountRootView(browserEntry)
-            await settleUntilBrowserEntryCompletes(browserEntry, browserController)
+            defer {
+                browserWindow.isHidden = true
+                browserWindow.rootViewController = nil
+            }
+            _ = try await waitForStreamValue(
+                browserEntryUpdates.stream,
+                description: "completed Browser entry",
+                timeout: .seconds(10),
+                matching: { $0.vault.shell.browser.openTabsEntryLifecycle == .completed },
+            )
+            browserController.view.layoutIfNeeded()
             #expect(hasBrowserOmnibox(in: browserController.view))
             #expect(browserEntry.state.vault.shell.browser.profileLifecycle == .ready)
             #expect(browserEntry.state.vault.shell.browser.openTabsEntryLifecycle == .completed)
             #expect(loadCount.value == 1)
-            browserWindow.isHidden = true
-            browserWindow.rootViewController = nil
         }
 
         @Test("The Library reloads assets after authentication without reading originals")
@@ -209,6 +267,7 @@ private func compositionStore(
     defaults: UserDefaults,
     sessionLoad: @escaping @Sendable () async -> BrowserOpenTabsSessionLoadOutcome = { .missing },
     webKitExecute: @escaping @Sendable (BrowserWebKitCommand) -> Void = { _ in },
+    loadConfiguration: @escaping @Sendable () async throws -> VaultCredentialConfiguration? = { nil },
     libraryLoadAssets: @escaping @Sendable () async throws -> [MediaAsset] = { [] },
     libraryResourceData: @escaping @Sendable (MediaResource) async throws -> Data = { _ in Data() },
     credentialVerify: @escaping @Sendable (String) async -> VaultCredentialVerificationResult = { _ in
@@ -218,7 +277,7 @@ private func compositionStore(
     withDependencies {
         $0.defaultAppStorage = defaults
         $0.uuid = .incrementing
-        $0.vaultCredential.loadConfiguration = { nil }
+        $0.vaultCredential.loadConfiguration = loadConfiguration
         $0.vaultCredential.verify = credentialVerify
         $0.calculatorPersistence.load = { nil }
         $0.calculatorPersistence.save = { _ in }
@@ -258,24 +317,6 @@ private func mountRootView(
     controller.view.frame = window.bounds
     controller.view.layoutIfNeeded()
     return (controller, window)
-}
-
-@MainActor
-private func settle(_ controller: UIViewController) async {
-    for _ in 0 ..< 8 {
-        await Task.yield()
-        controller.view.layoutIfNeeded()
-    }
-}
-
-@MainActor
-private func settleUntilBrowserEntryCompletes(
-    _ store: StoreOf<RootFeature>,
-    _ controller: UIViewController,
-) async {
-    await settleUntil(controller, "completed Browser entry") {
-        store.state.vault.shell.browser.openTabsEntryLifecycle == .completed
-    }
 }
 
 private enum StreamWaitOutcome<Value: Sendable>: Sendable {
@@ -368,23 +409,6 @@ private func waitForLibraryAssets(
         timeout: timeout,
         matching: { $0.vault.shell.library.assets.contains(where: { $0.id == assetID }) },
     )
-}
-
-@MainActor
-private func settleUntil(
-    _ controller: UIViewController,
-    _ description: String,
-    timeoutIterations: Int = 1_000,
-    condition: () -> Bool,
-) async {
-    for _ in 0 ..< timeoutIterations {
-        await Task.yield()
-        controller.view.layoutIfNeeded()
-        if condition() {
-            return
-        }
-    }
-    Issue.record("Timed out waiting for \(description) after \(timeoutIterations) yields")
 }
 
 @MainActor
