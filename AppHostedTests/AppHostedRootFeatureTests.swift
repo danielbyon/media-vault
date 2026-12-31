@@ -150,6 +150,10 @@ extension AppHostedUITests {
                 browserEntryUpdates.continuation.finish()
             }
             let (browserController, browserWindow) = mountRootView(browserEntry)
+            defer {
+                browserWindow.isHidden = true
+                browserWindow.rootViewController = nil
+            }
             _ = try await waitForStreamValue(
                 browserEntryUpdates.stream,
                 description: "completed Browser entry",
@@ -161,8 +165,6 @@ extension AppHostedUITests {
             #expect(browserEntry.state.vault.shell.browser.profileLifecycle == .ready)
             #expect(browserEntry.state.vault.shell.browser.openTabsEntryLifecycle == .completed)
             #expect(loadCount.value == 1)
-            browserWindow.isHidden = true
-            browserWindow.rootViewController = nil
         }
 
         @Test("The Library reloads assets after authentication without reading originals")
